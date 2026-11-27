@@ -76,6 +76,10 @@ Icon công cụ/vật phẩm/kỹ năng và HUD giữ nguyên Phase 3.
 
 ### 3.5G Final Polish — ⚪ chưa bắt đầu
 
+### 3.5H-A Visual Audit & Design Planning — 🟢 xong (chờ duyệt)
+- Phân tích nguyên nhân pet/icon/Fireball/particle/nguyên tố trông thiếu chuyên nghiệp, kiểm kê 6 pet, 30 kỹ năng, 6 nguyên tố. Kế hoạch: `docs/VISUAL_OVERHAUL_PLAN.md` (vòng H-B → H-F).
+- Git: khởi tạo repository, thêm `.gitattributes` (LF), `.gitignore` bỏ qua `Claude outputs/` và `.claude/settings.local.json`; baseline commit `ca6c3f6`.
+
 ### Ảnh so sánh
 `Claude outputs/p35_before_*.png` (trước) và `Claude outputs/p35_after_*.png` (sau): `game`, `gallery_chars`, `gallery_env`, `gallery_items`, `gallery_pets`, cùng `p35_after_game_owl.png`, `p35_after_starter.png`.
 
