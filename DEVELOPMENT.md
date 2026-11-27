@@ -3,8 +3,8 @@
 Theo dõi tiến độ phát triển. Tài liệu thiết kế chính thức: [`GAME_DESIGN.md`](GAME_DESIGN.md). Hướng dẫn build: [`README.md`](README.md).
 
 **Phase hiện tại:** Phase 3.5 — Visual Overhaul (từ 2026-11-27 phát triển bằng Claude Code).
-- Vòng 1 (audit) và Vòng 2 (Pet Soul Redesign) đã xong.
-- **Việc tiếp theo: Vòng 3 — Skill Icon Overhaul.**
+- Vòng 1 (audit), Vòng 2 (Pet Soul Redesign) và Vòng 3 (Skill Icon Overhaul) đã xong. Vòng 3 đang chờ chủ dự án duyệt.
+- Việc tiếp theo: chủ dự án quyết định.
 - Phase 2.1 và Phase 3 đã code xong, vẫn chờ chủ dự án chơi thử theo checklist §3D.6.
 
 **Tiến độ đã kiểm chứng:** [`docs/PROGRESS.md`](docs/PROGRESS.md). **Điểm vào cho session mới:** [`CLAUDE.md`](CLAUDE.md).
@@ -21,7 +21,7 @@ Theo dõi tiến độ phát triển. Tài liệu thiết kế chính thức: [`
 | 2 | Resources and Equipment | 🟢 Hoàn thành (build, `ctest` và chơi thử trên Windows đạt) |
 | 2.1 | Bổ sung Design Update 1 cho Phase 2: Apple, Apple Crossbow, hotbar 6 ô | 🟡 Đã code và test sandbox, chờ chơi thử trên Windows |
 | 3 | Starter Pet System (gồm Skill Point theo Design Update 1) | 🟡 Đã code và test sandbox, chờ chơi thử trên Windows |
-| 3.5 | Complete Visual & Art Overhaul (chèn trước Phase 4 theo yêu cầu chủ dự án) | 🟡 Đang làm: lượt 1 + Vòng 1, 2 xong; Vòng 3 (Skill Icon) tiếp theo. Chi tiết: `docs/PROGRESS.md` §3 |
+| 3.5 | Complete Visual & Art Overhaul (chèn trước Phase 4 theo yêu cầu chủ dự án) | 🟡 Đang làm: lượt 1 + Vòng 1, 2, 3 xong. Chi tiết: `docs/PROGRESS.md` §3 |
 | 4 | Combat and Bosses | ⚪ Chưa bắt đầu |
 | 5 | Evolution | ⚪ Chưa bắt đầu |
 | 6 | Extended Pet Collection | ⚪ Chưa bắt đầu |
@@ -358,7 +358,7 @@ Death & Respawn, Save/Load JSON (backup, ghi file tạm), Audio, đầy đủ Se
 - [x] Phase 3.5 lượt 1: Art Direction, Graphics Preview, player/môi trường/pet lượt 1
 - [x] Phase 3.5 Vòng 1: audit + `docs/VISUAL_OVERHAUL_PLAN.md`
 - [x] Phase 3.5 Vòng 2: Pet Soul Redesign (SVG rig, Red Fox C được chọn, 6 pet "Spirit series")
-- [ ] Phase 3.5 Vòng 3: Skill Icon Overhaul (brief: `docs/VISUAL_OVERHAUL_PLAN.md` §8)
+- [x] Phase 3.5 Vòng 3: Skill Icon Overhaul (30 icon SVG minh họa + Skill HUD; chờ chủ dự án duyệt)
 - [ ] Các vòng đồ họa còn lại (VFX/Fireball, ngôn ngữ nguyên tố, rung màn hình, polish): chủ dự án quyết định thứ tự
 
 ## 6. Git
@@ -390,4 +390,5 @@ Repository khởi tạo ngày 2026-11-27 (trong Claude Code).
 | 2026-11-27 | 3.5 | Tiếp nhận dự án sang Claude Code (`CLAUDE.md`, `docs/PROGRESS.md`). Phase 3.5 lượt 1: `docs/ART_DIRECTION.md`, Graphics Preview (`--gallery`), screenshot tự động, vẽ lại Player, 6 pet (chân/cánh/chớp mắt/squash), cây, bụi, đá; bóng đổ màu rừng. Không đổi gameplay. | Xem `docs/PROGRESS.md` §3 | HUD/icon (3.5F), mục tiêu Training Ground, mặt đất |
 | 2026-11-27 | 3.5 Vòng 1 | Audit đồ họa + `docs/VISUAL_OVERHAUL_PLAN.md`; phân tích 3 ảnh tham khảo. Chủ dự án chốt: rung màn hình có tùy chọn tắt; icon kỹ năng minimal; VFX dạng hình có viền. Khởi tạo git (baseline `ca6c3f6`). | `docs/VISUAL_OVERHAUL_PLAN.md`, `.gitignore`, `.gitattributes` | — |
 | 2026-11-27 | 3.5 Vòng 2 | Pet Soul Redesign: `gfx/SvgLite` (SVG riêng), rig nhiều bộ phận (`gfx/PetRig`, `render/PetRenderer.cpp`), 3 biến thể Red Fox → chủ dự án chọn C "Spirit Ember"; vẽ lại 5 pet còn lại cùng phong cách; HUD và màn chọn pet dùng rig; Graphics Preview trang 5; script sinh SVG trong `tools/`. Commit `eac2b75`. | `assets/svg/pets/**`, `src/gfx/{SvgLite,PetRig}.cpp`, `src/render/{PetRenderer,GalleryScene,CombatRenderer}.cpp`, `src/ui/{HUD,StarterSelect}.cpp` | Chủ dự án duyệt 5 pet còn lại; xem animation chạy thật |
+| 2026-11-27 | 3.5 Vòng 3 | Skill Icon Overhaul. Chủ dự án yêu cầu icon minh họa cartoon fantasy thay cho glyph minimal. Red Fox làm trước và được khen, sau đó làm 5 pet còn lại. Thêm layer cho SvgLite, plate theo nguyên tố, Skill HUD mới (khung bezel, cooldown quét tròn, trạng thái chưa học màu xám, Lv chip, ổ khóa, nút +, hover, tooltip có icon), Graphics Preview trang 6, các cờ dev `--hud-demo`, `--ui-mouse`, `--shot-crop`, `--gallery-pet`, `--gallery-gray`. Không đổi gameplay. | `assets/svg/icons/**`, `tools/gen_skill_icons.py`, `src/gfx/{SkillIcons,SvgLite}.cpp`, `src/ui/{SkillSlot,HUD}.cpp`, `src/render/GalleryScene.cpp`, `src/core/Game.cpp`, `src/main.cpp` | Chủ dự án duyệt 5 bộ icon mới |
 | 2026-11-27 | 3 | Starter Pet System: màn chọn pet + nhập tên, 6 pet vẽ mới, pets.json/skills.json (30 kỹ năng), FSM, lệnh click phải/Space, Q/E/F với Indicator/Instant, Skill Point + tooltip, 15 status effect, Training Ground, HUD pet và thanh kỹ năng, 187 unit test. | Xem 3D.4 | Xem 3D.3 |

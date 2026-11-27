@@ -12,6 +12,9 @@
 #include "gfx/Shapes.h"
 #include "render/SpriteDraw.h"
 #include "render/WorldRenderer.h"
+#include "gfx/SkillIcons.h"
+#include "systems/CombatSystem.h"
+#include "ui/SkillSlot.h"
 
 namespace elymon {
 
@@ -20,7 +23,7 @@ using namespace elymon::math;
 namespace {
 
 const char* kPageNames[GalleryScene::kPageCount] = {"Characters & Pets", "Environment", "Items & Icons",
-                                                    "Pet Close-ups", "Red Fox Design Variants"};
+                                                    "Pet Close-ups", "Red Fox Design Variants", "Skill Icons"};
 const char* kExpressionNames[] = {"Auto", "Open", "Blink", "Happy", "Focus"};
 
 constexpr float kZoomSteps[] = {1.0f, 2.0f, 3.0f};
@@ -42,6 +45,7 @@ std::vector<PlayerPose> gPoses;
 void GalleryScene::Init(const AssetManager& assets, const PetDatabase& pets, const GameConfig& config,
                         const EquipmentConfig& equipment) {
     assets_ = &assets;
+    db_ = &pets;
     config_ = config;
     equipment_ = equipment;
     font_ = &assets.GetFont(FontRole::UI);
@@ -122,6 +126,10 @@ GalleryScene::Action GalleryScene::Update(float dt, const InputManager& input) {
         zoom_ = kZoomSteps[(idx + 1) % 3];
     }
     if (IsKeyPressed(KEY_X)) forcedExpression_ = (forcedExpression_ + 2) % 5 - 1;
+    if (IsKeyPressed(KEY_G)) iconsGray_ = !iconsGray_;
+    for (int k = 0; k < 6; ++k) {
+        if (IsKeyPressed(KEY_ONE + k)) iconPet_ = k;
+    }
     if (IsKeyPressed(KEY_R)) {
         zoom_ = 1.0f;
         pan_ = {0.0f, 0.0f};
@@ -383,10 +391,120 @@ void GalleryScene::DrawPetVariants(WorldRenderer& renderer, float time) {
     Label(std::string("3x expression: ") + kExpressionNames[forcedExpression_ + 1] + "  (press X)", {0.0f, 150.0f}, 15.0f);
 }
 
+void GalleryScene::DrawSkillIcons(ui::Context& ctx) {
+    ClearBackground(Color{24, 27, 34, 255});
+    if (db_ == nullptr) return;
+    const float screenH = static_cast<float>(ctx.screenHeight);
+    const float top = ctx.S(84.0f);
+    const float rowH = (screenH - top - ctx.S(10.0f)) / 6.0f;
+    const float big = std::min(rowH - ctx.S(26.0f), ctx.S(112.0f));
+    const char* slotNames[5] = {"Basic", "Passive", "Q", "E", "F"};
+
+    if (zoom_ > 1.5f && iconPet_ < static_cast<int>(pets_.size())) {
+        // Focus: one pet, icons at 256 px (top row) and at 48 px (bottom row, the readability target).
+        const PetData* pet = pets_[static_cast<std::size_t>(iconPet_)].Data();
+        const std::string ids[5] = {pet->basicAttack, pet->passive, pet->skills[0], pet->skills[1], pet->skills[2]};
+        const float size = std::min(ctx.S(300.0f), 256.0f);
+        const float gap = ctx.S(24.0f);
+        float x = (static_cast<float>(ctx.screenWidth) - 5.0f * size - 4.0f * gap) * 0.5f;
+        ui::DrawTextOutlined(*ctx.font, std::string(pet->name) + "  -  " + ElementName(pet->element) + "   (keys 1-6: pet)",
+                             {x, top}, ctx.S(26.0f), ui::theme::kText, ui::theme::kOutline, ctx.S(1.5f));
+        for (int i = 0; i < 5; ++i, x += size + gap) {
+            const SkillData* skill = db_->Skill(ids[i]);
+            if (skill == nullptr) continue;
+            const Sprite& s = assets_->Get(assets_->Find(sprites::SkillIcon(ids[i])));
+            const float y = top + ctx.S(48.0f);
+            ui::DrawSkillIconSprite(s, {x, y, size, size}, IsAuthoredSkillIcon(ids[i]), iconsGray_ ? 1.0f : 0.0f, 1.0f);
+            ui::DrawTextCentered(*ctx.font, std::string(slotNames[i]) + ": " + skill->name, {x + size * 0.5f, y + size + ctx.S(18.0f)},
+                                 ctx.S(18.0f), ui::theme::kTextMuted, ui::theme::kOutline, ctx.S(1.0f));
+            ui::DrawSkillIconSprite(s, {x + size * 0.5f - 24.0f, y + size + ctx.S(48.0f), 48.0f, 48.0f},
+                                    IsAuthoredSkillIcon(ids[i]), iconsGray_ ? 1.0f : 0.0f, 1.0f);
+        }
+        return;
+    }
+
+    for (std::size_t p = 0; p < pets_.size() && p < 6; ++p) {
+        const PetData* pet = pets_[p].Data();
+        const float y = top + rowH * static_cast<float>(p);
+        if (p % 2 == 1) DrawRectangleRec({0.0f, y - ctx.S(4.0f), static_cast<float>(ctx.screenWidth), rowH}, Color{30, 34, 42, 255});
+        const Color accent = CombatSystem::ElementAccent(pet->element);
+        ui::DrawTextOutlined(*ctx.font, pet->name, {ctx.S(24.0f), y + big * 0.5f - ctx.S(22.0f)}, ctx.S(24.0f),
+                             ui::theme::kText, ui::theme::kOutline, ctx.S(1.5f));
+        ui::DrawTextOutlined(*ctx.font, ElementName(pet->element), {ctx.S(24.0f), y + big * 0.5f + ctx.S(6.0f)}, ctx.S(17.0f),
+                             accent, ui::theme::kOutline, ctx.S(1.0f));
+
+        // Large icons (review size); G toggles the grayscale test.
+        const std::string ids[5] = {pet->basicAttack, pet->passive, pet->skills[0], pet->skills[1], pet->skills[2]};
+        float x = ctx.S(190.0f);
+        for (int i = 0; i < 5; ++i, x += big + ctx.S(20.0f)) {
+            const SkillData* skill = db_->Skill(ids[i]);
+            if (skill == nullptr) continue;
+            const Sprite& s = assets_->Get(assets_->Find(sprites::SkillIcon(ids[i])));
+            ui::DrawSkillIconSprite(s, {x, y, big, big}, IsAuthoredSkillIcon(ids[i]), iconsGray_ ? 1.0f : 0.0f, 1.0f);
+            std::string label = std::string(slotNames[i]) + ": " + skill->name;
+            const float fs = ctx.S(14.0f);
+            while (label.size() > 4 && ui::MeasureText(*ctx.font, label, fs).x > big + ctx.S(18.0f)) label.pop_back();
+            ui::DrawTextCentered(*ctx.font, label, {x + big * 0.5f, y + big + ctx.S(11.0f)}, fs, ui::theme::kTextMuted,
+                                 ui::theme::kOutline, ctx.S(1.0f));
+        }
+
+        // The same icons in real HUD slots, at in-game size, each in a different state.
+        x += ctx.S(24.0f);
+        const float cy = y + big * 0.5f;
+        for (int i = 1; i < 5; ++i) {
+            const SkillData* skill = db_->Skill(ids[i]);
+            if (skill == nullptr) continue;
+            ui::SkillSlotView v;
+            const float size = ctx.S(i == 1 ? 58.0f : 72.0f);
+            v.rect = {x, cy - size * 0.5f - ctx.S(6.0f), size, size};
+            v.round = i == 1;
+            v.icon = &assets_->Get(assets_->Find(sprites::SkillIcon(ids[i])));
+            v.iconFillsTexture = IsAuthoredSkillIcon(ids[i]);
+            v.accent = CombatSystem::ElementAccent(skill->element);
+            if (i > 1) {
+                v.key = slotNames[i];
+                v.maxRank = 5;
+                v.rank = 2;
+            }
+            if (i == 3) {  // E: cooldown, about 60% left
+                v.cooldown = 5.4f;
+                v.cooldownTotal = 9.0f;
+            } else if (i == 4) {  // F: not learned yet
+                v.learned = false;
+                v.rank = 0;
+                v.unlockLevel = 10;
+            }
+            ui::DrawSkillSlot(ctx, v);
+            x += size + ctx.S(18.0f);
+        }
+        ui::SkillSlotView r;
+        r.rect = {x, cy - ctx.S(42.0f), ctx.S(72.0f), ctx.S(72.0f)};
+        r.key = "R";
+        r.locked = true;
+        r.learned = false;
+        r.maxRank = 3;
+        ui::DrawSkillSlot(ctx, r);
+    }
+}
+
 void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt) {
     (void)dt;
     const float screenW = static_cast<float>(ctx.screenWidth);
     const float screenH = static_cast<float>(ctx.screenHeight);
+    if (page_ == 5) {
+        DrawSkillIcons(ctx);
+        const Rectangle bar{0.0f, 0.0f, screenW, ctx.S(64.0f)};
+        DrawRectangleRec(bar, Color{16, 20, 26, 225});
+        const std::string title = std::string("ELYMON  Graphics Preview  -  ") + kPageNames[page_] + "  (" +
+                                  std::to_string(page_ + 1) + "/" + std::to_string(kPageCount) + ")";
+        ui::DrawTextOutlined(*ctx.font, title, {ctx.S(24.0f), ctx.S(10.0f)}, ctx.S(28.0f), ui::theme::kGold,
+                             ui::theme::kOutline, ctx.S(2.0f));
+        const std::string help = std::string("Large icons | real HUD size: Passive, Q ready, E cooldown, F not learned, R locked   ") +
+                                 "G: grayscale test" + (iconsGray_ ? " (ON)" : "") + "   A/D: page   ESC: exit";
+        ui::DrawTextOutlined(*ctx.font, help, {ctx.S(24.0f), ctx.S(40.0f)}, ctx.S(17.0f), ui::theme::kTextMuted,
+                             ui::theme::kOutline, ctx.S(1.5f));
+        return;
+    }
     Camera2D cam{};
     cam.offset = {screenW * 0.5f, screenH * 0.5f + ctx.S(30.0f)};
     cam.target = pan_;

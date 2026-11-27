@@ -9,6 +9,7 @@
 #include "gfx/PetArt.h"
 #include "gfx/PetRig.h"
 #include "gfx/ProceduralArt.h"
+#include "gfx/SkillIcons.h"
 #include "rlgl.h"
 
 namespace elymon {
@@ -45,6 +46,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     settings_.uiScale = config_.ui.baseScale;
 
     RegisterProceduralArt(assets_, config_.world.greenForest, equipmentConfig_);
+    RegisterSkillIcons(assets_, pets_, Paths::Assets());  // before RegisterPetArt: SVG icons win
     RegisterPetArt(assets_, pets_);
     RegisterPetRigs(assets_, Paths::Assets());
     assets_.LoadFonts();
@@ -67,6 +69,8 @@ Game::Game(GameConfig config, LaunchOptions options)
     gallery_.Init(assets_, pets_, config_, equipmentConfig_);
     gallery_.SetView(options_.galleryPage, options_.galleryZoom, {options_.galleryPanX, options_.galleryPanY});
     gallery_.SetForcedExpression(options_.galleryExpression);
+    gallery_.SetIconPet(options_.galleryPet);
+    gallery_.SetIconsGray(options_.galleryGray);
     galleryActive_ = options_.gallery;
     if (options_.starterSelect && !galleryActive_) {
         starterSelect_.Reset();
@@ -75,7 +79,23 @@ Game::Game(GameConfig config, LaunchOptions options)
     if (!options_.quickstartPet.empty() && !galleryActive_) {
         StartNewGame(options_.quickstartPet, config_.player.defaultName);
         fade_ = 0.0f;
+        if (options_.hudDemo > 0) SetUpHudDemo();
     }
+}
+
+void Game::SetUpHudDemo() {
+    // Development aid (--hud-demo 1|2): puts the skill bar into a mix of states for screenshots,
+    // through the same calls a player would trigger (levels, Ctrl+Q/E/F, cooldowns).
+    // Pet level 12: Q rank 2 and E, F rank 1 learned, one Skill Point left for E (+ button).
+    session_.DevAddPetLevels(11);
+    session_.UpgradeSkill(SkillSlot::Q);
+    session_.UpgradeSkill(SkillSlot::Q);
+    session_.UpgradeSkill(SkillSlot::E);
+    session_.UpgradeSkill(SkillSlot::F);
+    Pet& pet = session_.ActivePet();
+    pet.StartCooldown(SkillSlot::Q, pet.CooldownTotal(SkillSlot::Q) > 0.0f ? pet.CooldownTotal(SkillSlot::Q) : 5.5f);
+    if (options_.hudDemo == 2) pet.TickCooldowns(4.2f);  // Q almost ready: shows tenths of a second
+    pet.StartCooldown(SkillSlot::F, 15.0f);
 }
 
 void Game::CaptureScreenshotIfRequested() {
@@ -83,6 +103,13 @@ void Game::CaptureScreenshotIfRequested() {
     if (options_.screenshotPath.empty() || frameIndex_ != options_.screenshotFrame) return;
     rlDrawRenderBatchActive();  // flush queued UI draws, or they are missing from the capture
     Image image = LoadImageFromScreen();
+    if (options_.shotCropW > 0.0f && options_.shotCropH > 0.0f) {
+        // --shot-crop X Y W H [scale]: close-up of one screen region (e.g. the skill bar).
+        ImageCrop(&image, {options_.shotCropX, options_.shotCropY, options_.shotCropW, options_.shotCropH});
+        const float k = std::max(1.0f, options_.shotCropScale);
+        ImageResize(&image, static_cast<int>(static_cast<float>(image.width) * k),
+                    static_cast<int>(static_cast<float>(image.height) * k));
+    }
     if (ExportImage(image, options_.screenshotPath.c_str())) {
         TraceLog(LOG_INFO, "ELYMON: Screenshot saved to '%s'", options_.screenshotPath.c_str());
     }
@@ -242,6 +269,7 @@ ui::Context Game::MakeUIContext(float dt) const {
     ctx.screenWidth = GetScreenWidth();
     ctx.screenHeight = GetScreenHeight();
     ctx.mouse = input_.MouseScreen();
+    if (options_.uiMouseX >= 0.0f) ctx.mouse = {options_.uiMouseX, options_.uiMouseY};  // --ui-mouse (screenshots)
     ctx.mousePressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     return ctx;
 }

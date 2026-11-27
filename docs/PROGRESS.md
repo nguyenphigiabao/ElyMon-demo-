@@ -3,8 +3,8 @@
 Tiến độ **đã kiểm tra trên mã nguồn và bản build thật**, đối chiếu roadmap `GAME_DESIGN.md` §30 và Design Update 1 §9.
 Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa: `docs/VISUAL_OVERHAUL_PLAN.md`. Quy tắc mỹ thuật: `docs/ART_DIRECTION.md`.
 
-**Cập nhật:** 2026-11-27, bàn giao sau Vòng 2 (Pet Soul Redesign).
-**Việc tiếp theo:** **Vòng 3 — Skill Icon Overhaul** (brief: `VISUAL_OVERHAUL_PLAN.md` §8). Chưa bắt đầu; chờ chủ dự án giao.
+**Cập nhật:** 2026-11-27, Vòng 3 (Skill Icon Overhaul, 3.5H-C) đã làm xong cả 30 icon và Skill HUD. Đang chờ chủ dự án duyệt.
+**Việc tiếp theo:** chủ dự án quyết định.
 
 ---
 
@@ -17,7 +17,7 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
 | Build | release + debug: 0 lỗi, 0 cảnh báo (`-Wall -Wextra -Wpedantic`) |
 | Test | `ctest --preset release` đạt (187 kiểm tra, `tests/test_main.cpp`) |
 | Chạy | Cửa sổ 1766×993 trên màn 1920×1200. ~140 FPS khi cắm sạc; ~70 FPS khi chạy pin (do Windows giới hạn, không phải code) |
-| Git | `master` = baseline `ca6c3f6`. Nhánh hiện tại `phase-3.5h-b-pet-soul` (`f14ab47`, `eac2b75`), chưa merge, chưa có remote |
+| Git | `master` = baseline `ca6c3f6`. Nhánh hiện tại `phase-3.5h-b-pet-soul` (`f14ab47`, `eac2b75`, `41f609b`), chưa merge, chưa có remote. Vòng 3 chưa commit |
 
 ## 2. Đối chiếu roadmap
 
@@ -82,13 +82,68 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
   - `p35hb_ingame_{fox_a,fox_b,fox_c,snowy_owl,cobra}.png`;
   - `p35hb_fox_variants_overview.png`, `p35hb_fox_3x_*.png`.
 
-### 3.4 Vòng 3 — Skill Icon Overhaul — ⚪ TIẾP THEO
-Brief đầy đủ: `VISUAL_OVERHAUL_PLAN.md` §8.
-- Hiện trạng: 30 icon trong `gfx/PetArt.cpp::SkillIconArt`, glyph chọn theo `behavior`, nên chỉ có khoảng 11 hình khác nhau.
-- Mục tiêu đã chốt: glyph minimal **riêng cho từng kỹ năng**, đẹp, rõ ở 48 px.
+### 3.4 Vòng 3 — Skill Icon Overhaul (3.5H-C) — 🟢 xong, chờ chủ dự án duyệt
+- **Yêu cầu mới của chủ dự án** (thay cho hướng "glyph minimal" cũ):
+  - Icon minh họa cartoon fantasy vector: cel shading nhiều lớp, viền ink, một chủ thể rõ cho mỗi kỹ năng.
+  - Không dùng hình hình học sơ sài.
+  - Làm lại cả khu Skill HUD.
+- **Quy trình:**
+  - Red Fox làm trước và chủ dự án đã khen: "đẹp, có hồn, chỉn chu".
+  - Sau đó làm 5 pet còn lại cùng phong cách.
+- **Kỹ thuật:**
+  - `gfx/SvgLite` có thêm **layer** (`<g data-layer>`): mỗi bộ phận được vẽ ra target riêng rồi ghép lại, nên bóng clip không lem sang bộ phận khác. Thêm hàm `RasterizeToImage`. SVG pet cũ không bị ảnh hưởng.
+  - `gfx/SkillIcons` ghép **plate** nền (`assets/svg/icons/plates/<nguyên tố>_<square|round|basic>.svg`) với hình minh họa (`assets/svg/icons/skills/<id>.svg`).
+    - Vẽ ở 768 px rồi thu nhỏ còn 384 px để khử răng cưa.
+    - Vẫn dùng id sprite `icons/skills/<id>`, nên HUD, màn chọn pet, tooltip và gallery tự nhận icon mới.
+    - Kỹ năng không có SVG thì dùng icon procedural cũ làm fallback.
+  - Icon Red Fox và plate lửa được vẽ tay. 25 icon còn lại và 15 plate do `tools/gen_skill_icons.py` sinh ra (sửa trong script rồi chạy lại).
+- **Hình dạng ô:** Q/E/F/R vuông bo góc, Passive tròn, Basic vát góc.
+- **30 icon:**
+
+| Pet | Basic | Passive | Q | E | F |
+|---|---|---|---|---|---|
+| Red Fox | Tia lửa hình giọt | Dấu chân cáo trên ngọn lửa | Cầu lửa có đuôi sao chổi 3 lưỡi | Quạt lửa có dải nhiệt | Đầu cáo Spirit Ember lao + vệt lửa |
+| Snowy Owl | Lông vũ băng đầu tinh thể | Tinh thể tuyết 6 cánh | Mũi băng nhiều mặt + mảnh vụn | Luồng gió xoắn ốc | Nền băng lục giác nứt + 3 cột tinh thể |
+| Otter | Bong bóng nước | Giọt nước mang dấu cộng | Cầu nước + đuôi sóng | Sóng cuộn có bọt + dấu cộng | Khiên nước |
+| Pangolin | Cục đá có bụi | Các hàng vảy giáp có khe hổ phách | Tảng đá rêu + mây bụi | Khiên đá nhiều lớp + ngọc hổ phách | Mặt đất nứt, đá bắn lên |
+| Cheetah | 3 vết vuốt điện | Tia sét + vệt tốc độ | Đầu báo lao + vệt sét | Tia sét nối 3 điểm | Lõi điện bung tia |
+| Cobra | Giọt nọc bay | 2 nanh nhỏ nọc | Cầu độc nhỏ giọt | Vũng độc sủi bọt | Mắt rắn khe dọc |
+
+- **Skill HUD** (module mới `ui/SkillSlot`, dùng chung cho HUD và Graphics Preview):
+  - Khung bezel 2 tông có viền ink. Nhãn phím Q/E/F/R ở góc trên trái.
+  - Rank hiện bằng các vạch dưới ô. Nút + là đồng vàng.
+  - Ô kỹ năng chưa học hiện màu xám (shader), kèm chip "Lv N" nếu chưa đủ level.
+  - Ô R khóa có ổ khóa vẽ mới.
+  - Rê chuột vào ô thì ô nhô lên và phát sáng theo màu nguyên tố. Khi đang ngắm, viền chuyển vàng và nhấp nháy.
+  - Tooltip có icon và đường kẻ theo màu nguyên tố.
+- **Cooldown:**
+  - Lớp tối quét theo chiều kim đồng hồ.
+  - Icon chỉ bị khử màu một phần nên vẫn nhận ra được.
+  - Số đếm ngược; dưới 1 giây thì hiện số thập phân màu vàng.
+  - Lúc hết cooldown có hiệu ứng chớp sáng.
+- **Giữ nguyên:** phím, vùng bấm nút +, nâng rank, gameplay, `skills.json`.
+- **Graphics Preview trang 6 "Skill Icons"** (`--gallery-page 5`):
+  - Đủ 6 pet × 5 icon, kèm ô HUD cỡ thật ở các trạng thái Q sẵn sàng, E cooldown, F chưa học, R khóa.
+  - Phím **G**: grayscale test. Phím **Z**: xem một pet ở 256 px và 48 px. Phím **1–6**: chọn pet.
+- **Cờ dev mới:**
+  - `--hud-demo 1|2`: pet Lv 12, Q/E/F đã học, Q và F đang cooldown; số `2` để Q còn dưới 1 giây.
+  - `--ui-mouse X Y`: cố định vị trí chuột của UI để chụp hover/tooltip.
+  - `--shot-crop X Y W H [k]`: chỉ chụp một vùng màn hình, phóng to k lần.
+  - `--gallery-pet n`, `--gallery-gray`: chọn pet và bật grayscale test cho trang Skill Icons.
+- **Kiểm tra:**
+  - Build release và debug không lỗi, không cảnh báo. `ctest` đạt ở cả hai bản.
+  - 143 FPS trong game.
+  - Grayscale test: cả 30 icon vẫn phân biệt được khi tắt màu.
+- **Ảnh** (trong `Claude outputs/`):
+  - Toàn bộ icon: `p35hc_icons_all.png`, `p35hc_icons_grayscale.png`.
+  - Từng pet ở 256 px: `p35hc_focus_0..5.png`.
+  - Cận cảnh HUD: `p35hc_hud_fresh.png` (chưa học/Lv/+), `p35hc_hud_cooldown.png`, `p35hc_hud_cooldown_tenths.png`, `p35hc_hud_hover_tooltip.png`.
+  - Toàn màn hình: `p35hc_ingame_cobra.png`, `p35hc_starter_select.png`.
+  - So sánh với trước: `p35hc_before_hud.png`, `p35hc_before_icons.png`.
 
 ## 4. Kiến trúc đồ họa hiện tại (tóm tắt)
-- `gfx/SvgLite`: parser + rasterizer SVG con. Lớp trong `<g clip-path>` vẽ source-atop (cel shading gọn trong silhouette).
+- `gfx/SvgLite`: parser + rasterizer SVG con. Lớp trong `<g clip-path>` vẽ source-atop (cel shading gọn trong silhouette). `<g data-layer>` + `RasterizeToImage` ghép từng layer riêng.
+- `gfx/SkillIcons`: icon kỹ năng = plate nguyên tố + hình minh họa SVG; `ui/SkillSlot`: vẽ ô kỹ năng (HUD + gallery).
 - `gfx/PetRig`: registry rig, đọc `assets/svg/pets/<pet>/<variant>/*.svg`, pivot từ `data-pivot`, tham số chuyển động `RigMotion`.
 - `render/PetRenderer.cpp`: `DrawRiggedPet` (lò xo trong `PetAnimState`), `DrawSpriteBent` (đuôi uốn trên dải quad), `DrawPetRigStill` (HUD/thẻ chọn pet).
 - Chi tiết và quy ước: `CLAUDE.md` mục "Art pipeline" và "SVG pet rigs".
@@ -96,7 +151,6 @@ Brief đầy đủ: `VISUAL_OVERHAUL_PLAN.md` §8.
 ## 5. Còn thiếu / chưa làm (đồ họa)
 | Hạng mục | Ghi chú |
 |---|---|
-| Icon kỹ năng (Vòng 3) | Spec ở §8 của kế hoạch |
 | VFX + Fireball nhiều lớp | Particle v2, emitter, ribbon, decal, VfxDirector, VFX Lab; phong cách "outlined cartoon VFX" (kế hoạch §3.4) |
 | Ngôn ngữ hình ảnh nguyên tố cho 30 kỹ năng | Kế hoạch §3.5 |
 | Rung màn hình + "Screen Shake: On/Off" trong Settings | Đã chốt (kế hoạch §3.6); chưa code |
@@ -110,7 +164,7 @@ Brief đầy đủ: `VISUAL_OVERHAUL_PLAN.md` §8.
 
 ## 6. Vấn đề cần lưu ý
 1. Checklist Phase 3 (`DEVELOPMENT.md` §3D.6) vẫn chờ chủ dự án chơi thử xác nhận.
-2. `git config user.name` trên máy đang là chữ mẫu "Tên của bạn" (commit `f14ab47`, `eac2b75` mang tên này). Chỉ sửa khi chủ dự án đồng ý.
+2. `git config user.name` nay là `NguyenPhiGiaBao`. Hai commit cũ `f14ab47`, `eac2b75` vẫn mang tên mẫu "Tên của bạn" (giữ nguyên lịch sử).
 3. Chữ "Training Ground" bị bảng tài nguyên góc phải che khi đứng ở spawn (có từ trước).
 4. `GalleryScene.cpp` dùng biến tĩnh cấp file cho pose player (chỉ chế độ dev).
 5. Màu ink trong SVG là `#2B1D1A`; `palette::kInk` trong code là `#2B211E`. Hai màu gần như trùng nhau; giữ nguyên.

@@ -39,6 +39,13 @@ struct LaunchOptions {
     float galleryPanY = 0.0f;
     int galleryExpression = -1;  // -1 auto, 0 open, 1 blink, 2 happy, 3 focus
     std::vector<std::pair<std::string, std::string>> petVariants;  // --pet-variant red_fox=b
+    bool galleryGray = false; // --gallery-gray: Skill Icons page starts in the grayscale test
+    int galleryPet = 0;      // --gallery-pet n: pet shown on the Skill Icons page at zoom 2x
+    int hudDemo = 0;         // --hud-demo 1|2: skill bar in mixed states (with --quickstart)
+    float uiMouseX = -1.0f;   // --ui-mouse X Y: fixed UI cursor (hover / tooltip screenshots)
+    float uiMouseY = -1.0f;
+    float shotCropX = 0.0f, shotCropY = 0.0f, shotCropW = 0.0f, shotCropH = 0.0f;  // --shot-crop
+    float shotCropScale = 2.0f;
 };
 
 // Owns every system and runs the main loop: input -> update -> render.
@@ -62,6 +69,7 @@ private:
     };
 
     void DrawLoadingFrame();
+    void SetUpHudDemo();
     void CaptureScreenshotIfRequested();
     void HandleGlobalInput();
     void HandleDevTools();

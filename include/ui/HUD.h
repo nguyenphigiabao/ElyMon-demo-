@@ -80,6 +80,9 @@ private:
     std::array<float, kHotbarSlots> slotAnim_{};
     std::array<float, 5> skillFlash_{};
     std::array<int, 5> lastRank_{};
+    std::array<float, 5> skillHover_{};     // eased 0..1 hover per slot (visual only)
+    std::array<float, 5> readyFlash_{};     // 1 -> 0 when a cooldown has just finished
+    std::array<float, 5> lastCooldown_{};
     int hoveredSkill_ = -1;
 };
 

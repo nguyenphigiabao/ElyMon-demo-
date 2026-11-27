@@ -10,8 +10,8 @@ Game UI text is **English**. Docs and all conversation with the owner are in **V
 - **Phase 3.5 visual overhaul** in progress. Owner's round numbering ("Vòng"):
   - Vòng 1 — Visual audit & plan → done (`docs/VISUAL_OVERHAUL_PLAN.md`).
   - Vòng 2 — Pet Soul Redesign → done: all 6 starters are SVG rigs in the approved "Spirit series" style (Red Fox C).
-  - **Vòng 3 — Skill Icon Overhaul → NEXT.** Brief: `docs/VISUAL_OVERHAUL_PLAN.md` §8. Wait for the owner's go/brief before coding.
-  - Not started: VFX/Fireball rework, element visual language, screen shake + Settings toggle, Y-sort, HUD polish (see PROGRESS §5).
+  - Vòng 3 — Skill Icon Overhaul → done, awaiting the owner's review. The owner replaced the "minimal glyph" idea with illustrated cartoon-fantasy icons: 30 SVG icons on element plates, plus a new Skill HUD (PROGRESS §3.4, ART_DIRECTION §9b). Not committed yet.
+  - Not started: VFX/Fireball rework, element visual language, screen shake + Settings toggle, Y-sort, rest of the HUD polish (see PROGRESS §5).
 - **Phase 4 (combat/bosses) must not be started** until the owner asks.
 
 ## Hard rules from the owner
@@ -41,7 +41,8 @@ Dev-tools build: `cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON` (F6 resource
 ./build/release/ELYMON.exe --pet-variant red_fox=a|b|c|classic
 ... --shot "<absolute path>.png" --shot-frame 200      # auto screenshot, then quit
 ```
-Gallery pages (`--gallery-page` is 0-based): 0 Characters & Pets (idle + run rows), 1 Environment, 2 Items & Icons (all 30 skill icons — use it for Vòng 3), 3 Pet Close-ups, 4 Red Fox design variants. Keys: A/D page, Z zoom 1×/2×/3×, wheel zoom, RMB pan, X expression, ESC exit.
+Gallery pages (`--gallery-page` is 0-based): 0 Characters & Pets (idle + run rows), 1 Environment, 2 Items & Icons, 3 Pet Close-ups, 4 Red Fox design variants, 5 Skill Icons (all 30 icons + real-size HUD slot states; G grayscale test, Z one pet at 256 px, keys 1-6 pet). Keys: A/D page, Z zoom 1×/2×/3×, wheel zoom, RMB pan, X expression, ESC exit.
+More dev flags: `--gallery-pet n`, `--gallery-gray`, `--quickstart <pet> --hud-demo 1|2` (pet Lv 12, Q/E/F learned, Q+F cooling down; 2 = Q under 1 s), `--ui-mouse X Y` (fixed UI cursor for hover/tooltip shots), `--shot-crop X Y W H [scale]` (close-up of a screen region).
 Save evidence screenshots in `Claude outputs/` (git-ignored). Read them back with the Read tool before reporting.
 
 Shell notes: `python - <<EOF` heredocs hang in the Bash tool (Python drops into its REPL) — write scripts with the Write tool and run `python file.py </dev/null`. `git commit -F - <<'MSG'` heredocs work. Avoid `cd` into subfolders (it changes the session cwd).
@@ -63,7 +64,9 @@ Shell notes: `python - <<EOF` heredocs hang in the Bash tool (Python drops into 
    - **not** supported: `<rect>`, arcs `A`, gradients, holes/even-odd, text → use paths/polygons;
    - elements inside `<g clip-path="...">` are drawn **source-atop** (custom rlgl blend): shading stays inside what is already drawn. Files stay valid SVG (the clipPath references the silhouette) so they preview correctly in a browser/Inkscape;
    - convention: `<defs><path id="sil"/>` → `<use href="#sil" fill>` → `<g clip-path>` shading → `<use href="#sil" stroke="#2B1D1A">` outline last.
-3. **PNG override**: any sprite id can be replaced by `assets/<id>.png`.
+   - `<g data-layer="...">` (Vòng 3): each layer is rasterised alone and composited (`svg::RasterizeToImage`), so clip shading only sees that layer — use one layer per body part.
+3. **Skill icons** (`gfx/SkillIcons`, registered before `RegisterPetArt`): `assets/svg/icons/plates/<element>_<square|round|basic>.svg` + `assets/svg/icons/skills/<id>.svg`, 128×128, baked 768 → 384 px; missing SVG → procedural fallback. Red Fox icons and the fire plates are hand-written; the rest come from `tools/gen_skill_icons.py` (edit there, re-run). Skill slots are drawn by `ui/SkillSlot` (HUD + gallery).
+4. **PNG override**: any sprite id can be replaced by `assets/<id>.png`.
 Never load or bake assets inside the game loop.
 
 ## SVG pet rigs (Vòng 2 result)
@@ -80,14 +83,14 @@ Never load or bake assets inside the game loop.
 - One ink colour `#2B1D1A`/`palette::kInk` for creatures, items and icons; inner detail lines are thin and tinted, not black.
 - Approved pet style = **"Spirit series"** (Red Fox C): pale face mask, element markings without outline, one glowing accent, contrasting eye colour (details in ART_DIRECTION §10c).
 - VFX direction (not built yet) = **outlined cartoon VFX** (shapes with ink outlines, 2–3 flat tones; additive glow only as a thin under-layer).
-- Skill icons (Vòng 3) = **minimal, one glyph per skill**, polished, readable at 48 px (owner decision; spec in VISUAL_OVERHAUL_PLAN §3.3/§8).
+- Skill icons (Vòng 3) = **illustrated cartoon-fantasy icon, one subject per skill**, layered cel shading on an element plate, readable at 48 px. The owner overrode the earlier "minimal glyph" spec; Red Fox's set is the reference (ART_DIRECTION §9b).
 - Screen shake: yes, only for explosive/impact skills, with a Settings on/off toggle (not built yet).
 
 ## Git
 - `master`: `ca6c3f6` baseline (Phases 1–3 + Phase 3.5 pass 1).
 - `phase-3.5h-b-pet-soul` (current branch, not merged, no remote): `f14ab47` plan docs, `eac2b75` SVG pet rigs.
 - `.gitattributes` forces LF; `.gitignore` excludes `build/`, `Claude outputs/`, saves, `.claude/settings.local.json`.
-- Local `user.name` is currently the placeholder text "Tên của bạn" (the owner copied an example command) — mention it if commits are made; don't change git config without asking.
+- `41f609b` handoff docs after Vòng 2. Local `user.name` is now `NguyenPhiGiaBao`; `f14ab47`/`eac2b75` still carry the old placeholder "Tên của bạn" (history left as is).
 
 ## Gotchas
 - `LoadImageFromScreen` misses UI unless `rlDrawRenderBatchActive()` is called first (`Game::CaptureScreenshotIfRequested`).

@@ -13,7 +13,7 @@ Phong cách: **Premium 2D Top-down Cartoon Vector** — lấy cảm hứng từ 
 | Đá | **Cụm đá nhiều mặt**: 1 tảng chính + 1–2 tảng nhỏ, mặt trên sáng, mặt bên tối, có vết nứt; biến thể có rêu. |
 | Player | "Explorer" đầu tròn, tóc mái lượn sóng, **mầm 2 lá** trên đỉnh, **ba lô + cuộn chăn xanh lá** phía sau, tay màu da có **vòng cổ tay xanh lá**. |
 | Pet | **"Spirit series"** (đã duyệt, xem §10c): mỗi pet là linh thú nguyên tố vẽ bằng SVG nhiều bộ phận, có mặt nạ sáng, vạch dấu nguyên tố, một điểm phát sáng, mắt màu tương phản có 2 điểm sáng. |
-| Icon kỹ năng | Glyph **minimal**, riêng cho từng kỹ năng (đã chốt, xem §9b). Sẽ làm ở Vòng 3 (chưa bắt đầu). |
+| Icon kỹ năng | **Icon minh họa cartoon fantasy**, mỗi kỹ năng một chủ thể, cel shading nhiều lớp trên plate theo nguyên tố (Vòng 3, xem §9b). |
 | VFX | **Outlined cartoon VFX** (đã chốt, xem §9c). Chưa triển khai. |
 
 ## 2. Bảng màu chính
@@ -91,27 +91,33 @@ Mắt pet tối thiểu ~4 px bán kính trên màn hình.
 ## 9. Phong cách UI
 
 - Panel tối bo góc (`ui::theme::kPanel`), viền vàng `kBorder`, chữ kem `kText` có viền ink.
-- Icon kỹ năng: huy hiệu bo góc màu nguyên tố + glyph kem.
+- Icon kỹ năng: xem §9b (icon minh họa trên plate nguyên tố, khung bezel của `ui/SkillSlot`).
 - Thanh máu: bo tròn, nền tối, màu theo vai trò (player cam, pet xanh lá, mục tiêu đỏ).
 - (Phase 3.5F sẽ nâng cấp HUD/hotbar/inventory theo cùng quy tắc.)
 
-## 9b. Icon kỹ năng (quyết định của chủ dự án, áp dụng từ Vòng 3)
+## 9b. Icon kỹ năng (Vòng 3, đã làm)
 
-- **Minimal, một chủ thể duy nhất cho mỗi kỹ năng**, chỉn chu, rõ ở 48 px trên thanh kỹ năng. Không minh họa chi tiết, không khung trang trí.
-- **Glyph:**
-  - Silhouette path có viền ink.
-  - Tối đa 2 tông (kem + một tông sáng của nguyên tố) và 1 điểm nhấn trắng nhỏ.
-  - Chiếm khoảng 62% ô, căn giữa theo cảm nhận thị giác.
-- **Nền:**
-  - Màu nguyên tố, 2 mảng phẳng (nửa trên sáng hơn khoảng 8%).
-  - Viền trong mảnh tông tối và viền ink ngoài.
-  - Không gradient nhiều màu.
-- **Hình ô phân biệt loại:**
-  - Q/E/F: vuông bo góc.
-  - Passive: tròn.
-  - Basic: vuông nhỏ hơn, góc vát.
-- **Grayscale test:** chuyển sang đen trắng vẫn phân biệt được cả 30 icon. Không hai kỹ năng nào dùng chung glyph.
-- Màu nền theo nguyên tố, lấy từ bảng §2 (Fire, Ice, Water, Earth, Lightning, Poison).
+Chủ dự án đã đổi hướng "glyph minimal" ban đầu sang **icon minh họa cartoon fantasy**. Bộ Red Fox là mẫu chuẩn đã được khen ("đẹp, có hồn, chỉn chu").
+
+- **Một chủ thể duy nhất cho mỗi kỹ năng**, thể hiện đúng chức năng thật. Ví dụ: Fireball có lõi sáng và đuôi sao chổi 3 lưỡi; Blazing Dash là đầu cáo đang lao.
+  - Chi tiết vừa đủ, rõ ở 48 px.
+  - Không dùng hình học sơ sài (vòng tròn, mũi tên, đường thẳng) làm hình chính. Không dùng emoji.
+- **Chủ thể:**
+  - Mỗi bộ phận nằm trong một `<g data-layer>`, theo thứ tự: fill → bóng clip trong silhouette → viền ink `#2B1D1A` (5/128).
+  - 2–3 tông phẳng của nguyên tố, một lớp bóng phủ bán trong suốt ở phía dưới-phải, một điểm sáng trắng.
+  - Thêm 1–3 tia/hạt nhỏ có viền (sao 4 cánh, chấm) để có chuyển động.
+- **Plate** (`assets/svg/icons/plates/`):
+  - Nền tối theo nguyên tố, có vòm sáng 3 vòng sau chủ thể.
+  - Bóng cel ở góc dưới-phải, viền sáng mảnh ở góc trên-trái, viền ink 4.
+- **Hình ô theo loại:** Q/E/F/R vuông bo góc, Passive tròn, Basic vát góc.
+- **Pet có trong icon** (dash): dùng đúng bảng màu của pet, ví dụ mặt nạ kem và mắt ngọc lam của cáo, đốm và vạch nước mắt của báo.
+- **Bảng màu icon theo nguyên tố:** khai báo trong `tools/gen_skill_icons.py` (ICE, WATER, EARTH, BOLT, VENOM); Fire nằm trong các file SVG của Red Fox.
+- **Grayscale test:** khi tắt màu vẫn phân biệt được cả 30 icon (Graphics Preview trang 6, phím G).
+- **Skill HUD:**
+  - Khung bezel 2 tông có viền ink.
+  - Cooldown là lớp tối quét theo chiều kim đồng hồ; icon chỉ khử màu một phần nên vẫn nhận ra.
+  - Kỹ năng chưa học hiện màu xám.
+  - Khi đang ngắm, viền chuyển vàng.
 
 ## 9c. VFX (quyết định của chủ dự án, chưa triển khai)
 

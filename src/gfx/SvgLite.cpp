@@ -330,6 +330,9 @@ struct Style {
     float strokeWidth = 1.0f;
     float opacity = 1.0f;
     bool clipped = false;
+    int layer = 0;            // valid when inLayer
+    bool inLayer = false;     // inside a <g data-layer>
+    bool opensLayer = false;  // this <g> started the layer
 };
 
 void ApplyPresentation(const Attrs& a, Style& st) {
@@ -343,8 +346,9 @@ void ApplyPresentation(const Attrs& a, Style& st) {
     }
 }
 
-void EmitShape(const std::string& name, const Attrs& a, const Style& st, Document& doc) {
+void EmitShape(const std::string& name, const Attrs& a, const Style& st, int looseLayer, Document& doc) {
     Shape shape;
+    shape.layer = st.inLayer ? st.layer : looseLayer;
     if (name == "path") {
         const auto it = a.find("d");
         if (it == a.end()) return;
@@ -401,13 +405,18 @@ Document Parse(const std::string& text) {
     std::vector<Style> stack{Style{}};
     std::vector<std::string> openTags;
     int defsDepth = 0;
+    int nextLayer = 1;   // next id handed to a <g data-layer> or to the shapes after one
+    int looseLayer = 0;  // layer of shapes outside any data-layer group
     std::size_t pos = 0;
     Tag tag;
     bool sawSvg = false;
     while (NextTag(text, pos, tag)) {
         if (tag.closing) {
             if (tag.name == "defs") defsDepth = std::max(0, defsDepth - 1);
-            if (tag.name == "g" && stack.size() > 1 && defsDepth == 0) stack.pop_back();
+            if (tag.name == "g" && stack.size() > 1 && defsDepth == 0) {
+                if (stack.back().opensLayer) looseLayer = nextLayer++;
+                stack.pop_back();
+            }
             continue;
         }
         ExpandStyle(tag.attrs);
@@ -435,6 +444,12 @@ Document Parse(const std::string& text) {
             if (tag.attrs.count("transform")) st.m = st.m * ParseTransform(tag.attrs["transform"]);
             ApplyPresentation(tag.attrs, st);
             if (tag.attrs.count("clip-path")) st.clipped = true;
+            st.opensLayer = false;
+            if (tag.attrs.count("data-layer") && !st.inLayer) {
+                st.inLayer = true;
+                st.opensLayer = true;
+                st.layer = nextLayer++;
+            }
             if (!tag.selfClosing) stack.push_back(st);
             continue;
         }
@@ -460,8 +475,18 @@ Document Parse(const std::string& text) {
             ApplyPresentation(attrs, st);
         }
         if (attrs.count("clip-path")) st.clipped = true;
-        EmitShape(name, attrs, st, doc);
+        EmitShape(name, attrs, st, looseLayer, doc);
     }
+    // Renumber the layers that actually hold shapes as 0..n-1 (document order is preserved).
+    std::vector<int> used;
+    for (const Shape& s : doc.shapes) {
+        if (std::find(used.begin(), used.end(), s.layer) == used.end()) used.push_back(s.layer);
+    }
+    std::sort(used.begin(), used.end());
+    for (Shape& s : doc.shapes) {
+        s.layer = static_cast<int>(std::lower_bound(used.begin(), used.end(), s.layer) - used.begin());
+    }
+    doc.layerCount = std::max(1, static_cast<int>(used.size()));
     doc.ok = sawSvg;
     if (!sawSvg) doc.error = "no <svg> root element";
     return doc;
@@ -541,7 +566,7 @@ std::vector<Vector2> Triangulate(const std::vector<Vector2>& input) {
     return tris;
 }
 
-void Rasterize(const Document& doc, Vector2 origin, float ppu) {
+void Rasterize(const Document& doc, Vector2 origin, float ppu, int layer) {
     auto map = [&](Vector2 p) { return Vector2{origin.x + (p.x - doc.viewBox.x) * ppu, origin.y + (p.y - doc.viewBox.y) * ppu}; };
     auto tri = [](Vector2 a, Vector2 b, Vector2 c, Color col) {
         const float cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -568,6 +593,7 @@ void Rasterize(const Document& doc, Vector2 origin, float ppu) {
                      static_cast<unsigned char>(c.b * a), c.a};
     };
     for (const Shape& s : doc.shapes) {
+        if (layer >= 0 && s.layer != layer) continue;
         setMode(s.clipped);
         if (s.fill.a > 0) {
             const Color fill = prepare(s.fill, s.clipped);
@@ -594,6 +620,36 @@ void Rasterize(const Document& doc, Vector2 origin, float ppu) {
         }
     }
     setMode(false);
+}
+
+Image RasterizeToImage(const Document& doc, int width, int height) {
+    width = std::max(1, width);
+    height = std::max(1, height);
+    Image result = GenImageColor(width, height, BLANK);
+    if (doc.viewBox.width <= 0.0f || doc.viewBox.height <= 0.0f) return result;
+    const float ppu = std::min(static_cast<float>(width) / doc.viewBox.width, static_cast<float>(height) / doc.viewBox.height);
+    const Vector2 origin{(static_cast<float>(width) - doc.viewBox.width * ppu) * 0.5f,
+                         (static_cast<float>(height) - doc.viewBox.height * ppu) * 0.5f};
+    RenderTexture2D target = LoadRenderTexture(width, height);
+    if (target.id == 0) return result;
+    for (int layer = 0; layer < doc.layerCount; ++layer) {
+        BeginTextureMode(target);
+        ClearBackground(BLANK);
+        Rasterize(doc, origin, ppu, doc.layerCount > 1 ? layer : -1);
+        EndTextureMode();
+        Image img = LoadImageFromTexture(target.texture);
+        ImageFlipVertical(&img);  // render textures are stored upside down
+        if (layer == 0) {
+            UnloadImage(result);
+            result = img;
+        } else {
+            ImageDrawImage(&result, img, 0, 0, WHITE);  // alpha "over" composite
+            UnloadImage(img);
+        }
+        if (doc.layerCount <= 1) break;
+    }
+    UnloadRenderTexture(target);
+    return result;
 }
 
 }  // namespace elymon::svg

@@ -23,6 +23,10 @@ namespace {
 //   --gallery-pan <x> <y>  gallery camera target (world units)
 //   --pet-variant <pet>=<v> pet art: classic, a, b or c (e.g. red_fox=b)
 //   --gallery-expression <n> force the 3x pet expression: 0 open, 1 blink, 2 happy, 3 focus
+//   --hud-demo <1|2>       with --quickstart: pet Lv 12, Q/E/F learned, Q and F cooling down (2: Q < 1 s)
+//   --ui-mouse <x> <y>     fixed UI cursor position (hover / tooltip screenshots)
+//   --shot-crop <x> <y> <w> <h> [scale]  save only that screen region, enlarged (default 2x)
+//   --gallery-pet <n>      Skill Icons page at zoom 2x: which pet (0-5)
 elymon::LaunchOptions ParseArgs(int argc, char** argv) {
     elymon::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -49,6 +53,21 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             const std::string spec = argv[++i];
             const std::size_t eq = spec.find('=');
             if (eq != std::string::npos) options.petVariants.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
+        } else if (arg == "--shot-crop" && i + 4 < argc) {
+            options.shotCropX = static_cast<float>(std::atof(argv[++i]));
+            options.shotCropY = static_cast<float>(std::atof(argv[++i]));
+            options.shotCropW = static_cast<float>(std::atof(argv[++i]));
+            options.shotCropH = static_cast<float>(std::atof(argv[++i]));
+            if (i + 1 < argc && argv[i + 1][0] != '-') options.shotCropScale = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--gallery-gray") {
+            options.galleryGray = true;
+        } else if (arg == "--gallery-pet" && hasValue) {
+            options.galleryPet = std::atoi(argv[++i]);
+        } else if (arg == "--hud-demo" && hasValue) {
+            options.hudDemo = std::atoi(argv[++i]);
+        } else if (arg == "--ui-mouse" && i + 2 < argc) {
+            options.uiMouseX = static_cast<float>(std::atof(argv[++i]));
+            options.uiMouseY = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--gallery-zoom" && hasValue) {
             options.galleryZoom = static_cast<float>(std::atof(argv[++i]));
         } else {

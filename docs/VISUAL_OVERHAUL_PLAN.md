@@ -61,7 +61,7 @@ Chủ dự án tự công bố từng vòng và thứ tự. **Không đề xuấ
 |---|---|---|
 | 1 | Visual Audit & Design Planning (tài liệu này) | 🟢 xong |
 | 2 | Pet Soul Redesign: SVG rig, 3 biến thể Red Fox → chọn **C "Spirit Ember"**, áp dụng "Spirit series" cho cả 6 pet | 🟢 xong (chờ chủ dự án duyệt 5 pet còn lại) |
-| **3** | **Skill Icon Overhaul** (§3.3 + brief §8) | ⚪ **tiếp theo** |
+| 3 | Skill Icon Overhaul (3.5H-C): theo yêu cầu mới của chủ dự án, làm icon minh họa cartoon fantasy thay cho glyph minimal của §3.3. Gồm 30 icon SVG, plate theo nguyên tố, Skill HUD mới. Chi tiết: `PROGRESS.md` §3.4 | 🟢 xong (chờ chủ dự án duyệt) |
 | — | VFX Foundation + Fireball, ngôn ngữ nguyên tố, rung màn hình + Settings, Y-sort, thanh HP, polish | ⚪ chưa xếp lịch |
 
 ## 1. Kiểm kê
@@ -356,7 +356,7 @@ Không rung cho đòn thường, buff, hồi máu, vùng đất kéo dài.
 | Hạng mục | Nội dung | Tiêu chí hoàn thành | Trạng thái |
 |---|---|---|---|
 | Pet lượt 2 | Rig SVG, lò xo, biểu cảm, Red Fox mẫu → 5 pet còn lại | Silhouette rõ, đứng yên vẫn "sống", không clipping | 🟢 Vòng 2 |
-| **Icon kỹ năng** | 30 glyph minimal + ô nền theo nguyên tố + phân biệt Q/E/F, passive, basic | Rõ ở 48 px, không trùng hình, qua grayscale test | ⚪ **Vòng 3** (brief §8) |
+| Icon kỹ năng | 30 icon minh họa + plate theo nguyên tố + phân biệt Q/E/F, passive, basic + Skill HUD | Rõ ở 48 px, không trùng hình, qua grayscale test | 🟢 Vòng 3 |
 | VFX Foundation + Fireball | Particle v2 (hình có viền + glow phụ), emitter, ribbon, decal, lớp vẽ, VfxDirector, VFX Lab, Fireball 6 lớp + cast + impact | Fireball đọc rõ trên nền cỏ; ≥ 60 FPS khi bắn liên tục; `ctest` đạt | ⚪ |
 | Ngôn ngữ nguyên tố | Áp §3.5 cho 30 kỹ năng: đạn, nón, dash, vùng đất, buff/heal/shield, chain, debuff, status | Nhận ra nguyên tố khi tắt màu | ⚪ |
 | Rung màn hình + Settings | §3.6 | Chỉ chiêu nổ/chấn động; tắt được trong Settings | ⚪ |
@@ -379,9 +379,9 @@ Không rung cho đòn thường, buff, hồi máu, vùng đất kéo dài.
 4. ~~Thứ tự vòng~~ → chủ dự án tự công bố từng vòng (Vòng 2 = Pet Soul Redesign, Vòng 3 = Skill Icon Overhaul).
 5. ~~Phong cách pet~~ → Red Fox C "Spirit Ember", áp dụng "Spirit series" cho cả 6 pet.
 
-## 8. Brief Vòng 3 — Skill Icon Overhaul (cho session mới)
+## 8. Brief Vòng 3 — Skill Icon Overhaul (lưu lại để tham khảo)
 
-Chưa bắt đầu. Chờ chủ dự án giao vòng (có thể kèm yêu cầu riêng; yêu cầu của chủ dự án luôn ưu tiên hơn brief này).
+Đã làm xong. Chủ dự án yêu cầu icon minh họa chi tiết hơn, thay cho hướng minimal của brief này. Kết quả: `PROGRESS.md` §3.4, quy tắc: `ART_DIRECTION.md` §9b.
 
 ### 8.1 Mục tiêu và ràng buộc
 - Mỗi kỹ năng một glyph **minimal**, chỉn chu, rõ ở 48 px (quy tắc: `ART_DIRECTION.md` §9b, chi tiết §3.3 ở trên).

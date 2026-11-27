@@ -15,6 +15,8 @@
 #include "gfx/Shapes.h"
 #include "render/PetPortrait.h"
 #include "render/SpriteDraw.h"
+#include "gfx/SkillIcons.h"
+#include "ui/SkillSlot.h"
 
 namespace elymon {
 
@@ -28,10 +30,11 @@ constexpr float kSlotGap = 10.0f;
 constexpr float kPanelPad = 12.0f;
 constexpr float kLabelH = 28.0f;
 constexpr float kBottomMargin = 14.0f;
-constexpr float kSkillSize = 70.0f;
-constexpr float kPassiveSize = 56.0f;
-constexpr float kSkillGap = 12.0f;
-constexpr float kSkillFooter = 24.0f;
+constexpr float kSkillSize = 72.0f;
+constexpr float kPassiveSize = 58.0f;
+constexpr float kSkillGap = 16.0f;
+constexpr float kSkillFooter = 26.0f;
+constexpr float kSkillPanelPad = 16.0f;
 constexpr float kPetPanelY = 140.0f;
 constexpr float kPetPanelH = 136.0f;
 constexpr Color kSlotFill{30, 33, 40, 235};
@@ -144,16 +147,16 @@ int HUD::HotbarSlotAt(const ui::Context& ctx, Vector2 point) {
 }
 
 Rectangle HUD::SkillPanelRect(const ui::Context& ctx) {
-    const float w = ctx.S(kPassiveSize + 4.0f * kSkillSize + 4.0f * kSkillGap + kPanelPad * 2.0f);
-    const float h = ctx.S(kPanelPad + kSkillSize + kSkillFooter + 4.0f);
+    const float w = ctx.S(kPassiveSize + 4.0f * kSkillSize + 4.0f * kSkillGap + kSkillPanelPad * 2.0f);
+    const float h = ctx.S(kSkillPanelPad + kSkillSize + kSkillFooter + 4.0f);
     return {static_cast<float>(ctx.screenWidth) - ctx.S(18.0f) - w,
             static_cast<float>(ctx.screenHeight) - ctx.S(kBottomMargin) - h, w, h};
 }
 
 Rectangle HUD::SkillSlotRect(const ui::Context& ctx, int index) {
     const Rectangle panel = SkillPanelRect(ctx);
-    const float x0 = panel.x + ctx.S(kPanelPad);
-    const float y0 = panel.y + ctx.S(kPanelPad);
+    const float x0 = panel.x + ctx.S(kSkillPanelPad);
+    const float y0 = panel.y + ctx.S(kSkillPanelPad);
     if (index <= 0) {
         const float d = ctx.S(kSkillSize - kPassiveSize) * 0.5f;
         return {x0, y0 + d, ctx.S(kPassiveSize), ctx.S(kPassiveSize)};
@@ -557,16 +560,22 @@ void HUD::DrawPetPanel(ui::Context& ctx, const GameSession& session) {
 
 void HUD::DrawSkillIcon(const std::string& skillId, Vector2 center, float size, Color tint) {
     if (assets_ == nullptr || skillId.empty()) return;
-    DrawSpriteCentered(assets_->Get(Lookup(sprites::SkillIcon(skillId))), center, size * 0.5f / 1.1f, 0.0f, tint);
+    const Rectangle dst{center.x - size * 0.5f, center.y - size * 0.5f, size, size};
+    const float bright = static_cast<float>(tint.r) / 255.0f;
+    ui::DrawSkillIconSprite(assets_->Get(Lookup(sprites::SkillIcon(skillId))), dst, IsAuthoredSkillIcon(skillId), 0.0f,
+                            bright);
 }
 
 void HUD::DrawSkillBar(ui::Context& ctx, const GameSession& session) {
     const Pet& pet = session.ActivePet();
     const SkillSystem& skills = session.Skills();
     const Rectangle panel = SkillPanelRect(ctx);
-    DrawRectangleRounded({panel.x, panel.y + ctx.S(6.0f), panel.width, panel.height}, ui::Roundness(panel, ctx.S(20.0f)),
-                         12, Color{0, 0, 0, 80});
-    ui::DrawPanel(panel, ctx.S(20.0f), ctx.S(2.0f), Color{14, 16, 22, 225}, Color{70, 74, 86, 255});
+    const float panelR = ctx.S(22.0f);
+    DrawRectangleRounded({panel.x, panel.y + ctx.S(6.0f), panel.width, panel.height}, ui::Roundness(panel, panelR), 12,
+                         Color{0, 0, 0, 80});
+    ui::DrawPanel(panel, panelR, ctx.S(2.0f), Color{16, 17, 22, 228}, Color{78, 72, 64, 255});
+    DrawRectangleRounded({panel.x + ctx.S(3.0f), panel.y + ctx.S(3.0f), panel.width - ctx.S(6.0f), ctx.S(10.0f)}, 1.0f, 12,
+                         Color{255, 255, 255, 10});
 
     const int points = pet.AvailableSkillPoints();
     if (points > 0) {
@@ -578,94 +587,85 @@ void HUD::DrawSkillBar(ui::Context& ctx, const GameSession& session) {
                              theme::kOutline, ctx.S(1.5f));
     }
 
-    // Passive
+    auto easeHover = [&](int index, bool hovered) {
+        float& h = skillHover_[static_cast<std::size_t>(index)];
+        h = Lerp(h, hovered ? 1.0f : 0.0f, ExpSmoothing(16.0f, ctx.dt));
+        return h;
+    };
+
+    // Passive (round)
     {
         const Rectangle r = SkillSlotRect(ctx, 0);
         const SkillData* passive = skills.Passive(pet);
-        DrawRectangleRounded(r, ui::Roundness(r, ctx.S(12.0f)), 12, kSlotFill);
-        if (passive != nullptr) DrawSkillIcon(passive->id, {r.x + r.width * 0.5f, r.y + r.height * 0.5f}, r.width, WHITE);
-        ui::DrawRoundedBorder(r, ctx.S(12.0f), ctx.S(2.0f), Color{150, 140, 110, 255});
-        ui::DrawTextCentered(*ctx.font, "Passive", {r.x + r.width * 0.5f, r.y + r.height + ctx.S(14.0f)}, ctx.S(14.0f),
+        const bool hovered = CheckCollisionPointRec(ctx.mouse, r);
+        ui::SkillSlotView view;
+        view.rect = r;
+        view.round = true;
+        if (passive != nullptr) {
+            view.icon = &assets_->Get(Lookup(sprites::SkillIcon(passive->id)));
+            view.iconFillsTexture = IsAuthoredSkillIcon(passive->id);
+            view.accent = CombatSystem::ElementAccent(passive->element);
+        }
+        view.knockedOut = pet.IsKnockedOut();
+        view.hover = easeHover(0, hovered);
+        ui::DrawSkillSlot(ctx, view);
+        ui::DrawTextCentered(*ctx.font, "Passive", {r.x + r.width * 0.5f, r.y + r.height + ctx.S(16.0f)}, ctx.S(14.0f),
                              theme::kTextMuted, theme::kOutline, ctx.S(1.0f));
-        if (CheckCollisionPointRec(ctx.mouse, r)) hoveredSkill_ = 0;
+        if (hovered) hoveredSkill_ = 0;
     }
 
     for (int i = 0; i < kSkillSlotCount; ++i) {
         const SkillSlot slot = static_cast<SkillSlot>(i);
         const int index = i + 1;
+        const std::size_t si = static_cast<std::size_t>(index);
         const Rectangle r = SkillSlotRect(ctx, index);
         const SkillData* skill = skills.Skill(pet, slot);
         const int rank = pet.SkillRank(slot);
         const bool locked = skill == nullptr;  // R before Mythical evolution
         const bool learned = rank > 0;
-        const bool aiming = session.AimingSlot() == i;
-        const float radius = ctx.S(14.0f);
 
-        float& flash = skillFlash_[static_cast<std::size_t>(index)];
-        int& last = lastRank_[static_cast<std::size_t>(index)];
+        // Visual-only bookkeeping: rank-up flash, "ready" flash when a cooldown ends.
+        float& flash = skillFlash_[si];
+        int& last = lastRank_[si];
         if (rank > last) flash = 1.0f;
         last = rank;
         flash = std::max(0.0f, flash - ctx.dt * 1.8f);
-
-        DrawRectangleRounded(r, ui::Roundness(r, radius), 12, kSlotFill);
-        if (!locked) {
-            const Color tint = learned ? WHITE : Color{95, 95, 95, 230};
-            DrawSkillIcon(skill->id, {r.x + r.width * 0.5f, r.y + r.height * 0.5f}, r.width, tint);
-        } else {
-            const Vector2 lc{r.x + r.width * 0.5f, r.y + r.height * 0.5f + ctx.S(4.0f)};
-            DrawRing({lc.x, lc.y - ctx.S(9.0f)}, ctx.S(7.0f), ctx.S(11.0f), 180.0f, 360.0f, 16, theme::kTextMuted);
-            DrawRectangleRounded({lc.x - ctx.S(14.0f), lc.y - ctx.S(9.0f), ctx.S(28.0f), ctx.S(22.0f)}, 0.3f, 6,
-                                 theme::kTextMuted);
-        }
-
-        // Cooldown overlay + seconds
         const float cd = pet.CooldownRemaining(slot);
-        const float total = pet.CooldownTotal(slot);
-        if (learned && cd > 0.0f && total > 0.0f) {
-            const float k = Clamp(cd / total, 0.0f, 1.0f);
-            DrawRectangleRounded({r.x, r.y + r.height * (1.0f - k), r.width, r.height * k}, ui::Roundness(r, radius), 12,
-                                 Color{0, 0, 0, 150});
-            char text[16];
-            std::snprintf(text, sizeof(text), cd < 1.0f ? "%.1f" : "%.0f", cd < 1.0f ? cd : std::ceil(cd));
-            ui::DrawTextCentered(*ctx.font, text, {r.x + r.width * 0.5f, r.y + r.height * 0.5f}, ctx.S(26.0f), WHITE,
-                                 theme::kOutline, ctx.S(2.5f));
-        }
-        if (pet.IsKnockedOut() && learned) {
-            DrawRectangleRounded(r, ui::Roundness(r, radius), 12, Color{60, 0, 0, 110});
-        }
-        if (flash > 0.0f) DrawRectangleRounded(r, ui::Roundness(r, radius), 12, gfx::WithAlpha(theme::kGold, 0.55f * flash));
+        if (lastCooldown_[si] > 0.0f && cd <= 0.0f && learned) readyFlash_[si] = 1.0f;
+        lastCooldown_[si] = cd;
+        readyFlash_[si] = std::max(0.0f, readyFlash_[si] - ctx.dt * 2.2f);
 
         const bool hovered = CheckCollisionPointRec(ctx.mouse, r);
-        const Color border = aiming ? kGoldBorder
-                                    : (hovered ? Color{170, 170, 180, 255}
-                                               : (learned ? Color{110, 114, 126, 255} : Color{70, 72, 80, 255}));
-        ui::DrawRoundedBorder(r, radius, ctx.S(aiming ? 3.5f : 2.0f), border);
+        ui::SkillSlotView view;
+        view.rect = r;
+        view.key = SkillSlotKey(slot);
+        view.locked = locked;
+        view.learned = learned;
+        view.rank = rank;
+        view.maxRank = pet.MaxRank(slot);
+        view.aiming = session.AimingSlot() == i;
+        view.knockedOut = pet.IsKnockedOut();
+        view.hover = easeHover(index, hovered);
+        view.cooldown = cd;
+        view.cooldownTotal = pet.CooldownTotal(slot);
+        view.rankFlash = flash;
+        view.readyFlash = readyFlash_[si];
+        if (!locked) {
+            view.icon = &assets_->Get(Lookup(sprites::SkillIcon(skill->id)));
+            view.iconFillsTexture = IsAuthoredSkillIcon(skill->id);
+            view.accent = CombatSystem::ElementAccent(skill->element);
+        }
+        const UpgradeBlock block = pet.CanUpgrade(slot);
+        if (!learned && !locked && block != UpgradeBlock::None) view.unlockLevel = pet.NextRankLevel(slot);
+        if (view.unlockLevel > 0 && pet.Level() >= view.unlockLevel) view.unlockLevel = 0;  // only waiting for a point
+        ui::DrawSkillSlot(ctx, view);
         if (hovered) hoveredSkill_ = index;
 
-        // Key letter top-left
-        ui::DrawTextOutlined(*ctx.font, SkillSlotKey(slot), {r.x + ctx.S(7.0f), r.y + ctx.S(3.0f)}, ctx.S(19.0f),
-                             theme::kText, theme::kOutline, ctx.S(2.0f));
-
-        // Rank pips under the slot
-        const int maxRank = pet.MaxRank(slot);
-        const float pipR = ctx.S(4.0f);
-        const float pipGap = ctx.S(11.0f);
-        const float startX = r.x + r.width * 0.5f - pipGap * static_cast<float>(maxRank - 1) * 0.5f;
-        for (int k = 0; k < maxRank; ++k) {
-            const Vector2 pp{startX + pipGap * static_cast<float>(k), r.y + r.height + ctx.S(12.0f)};
-            gfx::FillCircleOutlined(pp, pipR, ctx.S(1.5f), k < rank ? theme::kGold : Color{50, 52, 60, 255}, theme::kOutline);
-        }
-
         // + button
-        if (pet.CanUpgrade(slot) == UpgradeBlock::None) {
+        if (block == UpgradeBlock::None) {
             const Rectangle pr = SkillPlusRect(ctx, slot);
             const bool hot = CheckCollisionPointRec(ctx.mouse, pr);
-            const Vector2 c{pr.x + pr.width * 0.5f, pr.y + pr.height * 0.5f};
-            const float pulse = 1.0f + 0.08f * std::sin(ctx.time * 6.0f);
-            gfx::FillCircleOutlined(c, pr.width * 0.5f * pulse, ctx.S(2.5f), hot ? theme::kGoldLight : theme::kGold,
-                                    theme::kOutline);
-            DrawRectangleRec({c.x - ctx.S(6.5f), c.y - ctx.S(1.8f), ctx.S(13.0f), ctx.S(3.6f)}, theme::kOutline);
-            DrawRectangleRec({c.x - ctx.S(1.8f), c.y - ctx.S(6.5f), ctx.S(3.6f), ctx.S(13.0f)}, theme::kOutline);
+            ui::DrawSkillPlusButton(ctx, pr, hot);
             if (hot) {
                 ctx.wantsHandCursor = true;
                 hoveredSkill_ = index;
@@ -765,15 +765,35 @@ void HUD::DrawSkillTooltip(ui::Context& ctx, const GameSession& session, int ind
 
     float height = pad * 1.6f;
     for (const Line& l : lines) height += ctx.S(l.size) * 1.28f;
+    const float iconSize = ctx.S(56.0f);
+    const bool withIcon = skill != nullptr;
+    if (withIcon) height += ctx.S(17.0f);  // header block is taller than the two text lines
     const Rectangle bar = SkillPanelRect(ctx);
     Rectangle r{bar.x + bar.width - width, bar.y - ctx.S(52.0f) - height, width, height};
     r.y = std::max(ctx.S(8.0f), r.y);
     ui::DrawPanel(r, ctx.S(12.0f), ctx.S(2.0f), theme::kPanelSolid, theme::kBorder);
     float y = r.y + pad * 0.8f;
-    for (const Line& l : lines) {
+    if (withIcon) {
+        // Header: icon on the left of the name / slot lines, element-coloured rule below.
+        const Rectangle ir{r.x + pad, y, iconSize, iconSize};
+        DrawRectangleRounded({ir.x - ctx.S(2.0f), ir.y - ctx.S(2.0f), ir.width + ctx.S(4.0f), ir.height + ctx.S(4.0f)},
+                             passiveSlot ? 1.0f : 0.4f, 12, theme::kOutline);
+        const bool learnedIcon = passiveSlot || pet.SkillRank(slot) > 0;
+        ui::DrawSkillIconSprite(assets_->Get(Lookup(sprites::SkillIcon(skill->id))), ir, IsAuthoredSkillIcon(skill->id),
+                                learnedIcon ? 0.0f : 1.0f, learnedIcon ? 1.0f : 0.7f);
+        const float ruleY = y + iconSize + ctx.S(6.0f);
+        DrawRectangleRec({r.x + pad, ruleY, r.width - pad * 2.0f, ctx.S(2.0f)},
+                         gfx::WithAlpha(CombatSystem::ElementAccent(skill->element), 0.55f));
+    }
+    for (std::size_t li = 0; li < lines.size(); ++li) {
+        const Line& l = lines[li];
         const float size = ctx.S(l.size);
+        const bool header = withIcon && li < 2;
+        const float lx = r.x + pad + (header ? iconSize + ctx.S(12.0f) : 0.0f);
+        if (header && li == 0) y += ctx.S(2.0f);
+        if (withIcon && li == 2) y = std::max(y, r.y + pad * 0.8f + iconSize + ctx.S(14.0f));
         if (!l.left.empty()) {
-            ui::DrawTextOutlined(*ctx.font, l.left, {r.x + pad, y}, size, l.leftColor, theme::kOutline,
+            ui::DrawTextOutlined(*ctx.font, l.left, {lx, y}, size, l.leftColor, theme::kOutline,
                                  l.size >= 22.0f ? ctx.S(1.5f) : 0.0f);
         }
         if (!l.right.empty()) {

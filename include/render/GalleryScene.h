@@ -33,17 +33,25 @@ public:
     Action Update(float dt, const InputManager& input);
     void Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt);
 
-    static constexpr int kPageCount = 5;
+    static constexpr int kPageCount = 6;
 
 private:
     void DrawCharacters(WorldRenderer& renderer, float time);
     void DrawEnvironment(WorldRenderer& renderer, float time);
     void DrawItems(float time);
     void DrawPetVariants(WorldRenderer& renderer, float time);
+    void DrawSkillIcons(ui::Context& ctx);  // page 6, screen space: every skill icon + HUD slot states
     void DrawGround(Rectangle view);
     void Label(const std::string& text, Vector2 worldPos, float size = 18.0f);
 
     const AssetManager* assets_ = nullptr;
+    const PetDatabase* db_ = nullptr;
+    bool iconsGray_ = false;  // G: grayscale test on the Skill Icons page
+    int iconPet_ = 0;         // Skill Icons page at zoom 2x/3x: one pet's icons at review size (keys 1-6)
+public:
+    void SetIconPet(int index) { iconPet_ = index < 0 || index > 5 ? 0 : index; }
+    void SetIconsGray(bool gray) { iconsGray_ = gray; }
+private:
     GameConfig config_;
     EquipmentConfig equipment_;
     std::vector<Pet> pets_;
