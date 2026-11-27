@@ -9,6 +9,7 @@
 #include "core/AssetManager.h"
 #include "core/Config.h"
 #include "core/GameTypes.h"
+#include "gfx/PetRig.h"
 #include "world/World.h"
 
 namespace elymon {
@@ -54,7 +55,11 @@ public:
     // Call inside BeginMode2D.
     void PreviewProp(const WorldProp& prop, float time, bool withShadow = true);
     void PreviewPlayer(const Player& player, HeldItem item, int tier, float time);
-    void PreviewPet(const Pet& pet, float time);
+    void PreviewPet(const Pet& pet, float time, PetAnimState* anim = nullptr, float scaleMul = 1.0f);
+
+    // Which art a pet uses: "classic" (Phase 3.5 procedural) or an SVG rig variant ("a", "b", "c").
+    void SetPetVariant(const std::string& petId, const std::string& variant);
+    std::string PetVariant(const std::string& petId) const;
     void PreviewUnit(const Unit& unit, float time);
     void PreviewShadow(Vector2 position, float radius, float alpha) { DrawShadow(position, radius, alpha); }
 
@@ -76,7 +81,9 @@ private:
     void DrawIndicators(const GameSession& session, float time);
     void DrawUnits(const GameSession& session, float time);
     void DrawUnit(const Unit& unit, float time);
-    void DrawPet(const Pet& pet, float time);
+    void DrawPet(const Pet& pet, float time, PetAnimState* anim = nullptr, float scaleMul = 1.0f);
+    void DrawRiggedPet(const Pet& pet, const PetRig& rig, float time, PetAnimState& state, float scaleMul);
+    void DrawPetAura(const Pet& pet, Vector2 ground, float radius, float time);
     void DrawProjectiles(const GameSession& session, float time);
     void DrawCombatEffects(const EffectsSystem& effects);
     void DrawStatusVisuals(const StatusEffects& status, Vector2 position, float radius, float time);
@@ -107,6 +114,8 @@ private:
         SpriteHandle wing = kInvalidSprite;
     };
     std::unordered_map<std::string, PetSprites> petSprites_;
+    std::unordered_map<std::string, std::string> petVariants_;
+    PetAnimState sessionPetAnim_;
 
     std::vector<int> visible_;
     std::vector<float> canopyAlpha_;

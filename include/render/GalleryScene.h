@@ -7,6 +7,7 @@
 #include "core/Config.h"
 #include "entities/Pet.h"
 #include "entities/Player.h"
+#include "gfx/PetRig.h"
 #include "raylib.h"
 #include "systems/UnitSystem.h"
 #include "ui/UI.h"
@@ -28,15 +29,17 @@ public:
     void Init(const AssetManager& assets, const PetDatabase& pets, const GameConfig& config,
               const EquipmentConfig& equipment);
     void SetView(int page, float zoom, Vector2 pan = {0.0f, 0.0f});
+    void SetForcedExpression(int expression) { forcedExpression_ = expression < -1 || expression > 3 ? -1 : expression; }
     Action Update(float dt, const InputManager& input);
     void Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt);
 
-    static constexpr int kPageCount = 4;
+    static constexpr int kPageCount = 5;
 
 private:
     void DrawCharacters(WorldRenderer& renderer, float time);
     void DrawEnvironment(WorldRenderer& renderer, float time);
     void DrawItems(float time);
+    void DrawPetVariants(WorldRenderer& renderer, float time);
     void DrawGround(Rectangle view);
     void Label(const std::string& text, Vector2 worldPos, float size = 18.0f);
 
@@ -54,6 +57,10 @@ private:
     float simTime_ = 0.0f;
     const Font* font_ = nullptr;
     float labelScale_ = 1.0f;
+    // Page 5 (pet design variants): one animation memory per drawn instance.
+    PetAnimState variantAnim_[4][5];
+    PetAnimState listAnim_[3][8];  // pages 1 and 4: idle row, run row, close-ups
+    int forcedExpression_ = -1;  // X cycles Auto / Open / Closed / Happy / Focus
 };
 
 }  // namespace elymon

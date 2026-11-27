@@ -13,6 +13,7 @@
 #include "gfx/ProceduralArt.h"
 #include "systems/CombatSystem.h"
 #include "gfx/Shapes.h"
+#include "render/PetPortrait.h"
 #include "render/SpriteDraw.h"
 
 namespace elymon {
@@ -459,6 +460,11 @@ void HUD::DrawPetPortrait(const Pet& pet, Vector2 pc, float pr, float time) {
     const float bob = 1.0f + 0.02f * std::sin(time * 3.0f);
     const float scale = pr / sprites::kPetArtRadius * 0.68f;
     const Vector2 body{pc.x, pc.y + pr * 0.08f};
+    if (const PetRig* rig = ApprovedPetRig(pet.Data()->id)) {
+        // SVG rig: a head-and-shoulders style portrait (head only, facing up).
+        DrawPetRigStill(*assets_, *rig, {pc.x, pc.y + pr * 0.06f}, pr * 1.12f, -kPi * 0.5f, time, 0.0f, true);
+        return;
+    }
     const PetLook& look = PetLookFor(pet.Data()->id);
     const float artR = sprites::kPetArtRadius * scale;
     DrawSprite(assets_->Get(Lookup(sprites::PetTail(pet.Data()->id))), {body.x, body.y - look.tailBase * artR}, artR,

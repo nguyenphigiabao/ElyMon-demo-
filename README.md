@@ -151,7 +151,7 @@ Hình nên là hình vuông, với vật thể nằm giữa và chừa viền tr
 .\build\release\ELYMON.exe --quickstart red_fox # vào game ngay với pet đã chọn
 ```
 
-Thêm `--shot "<đường dẫn>.png" --shot-frame 150` để tự chụp màn hình rồi thoát. Quy tắc mỹ thuật: [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md). Tiến độ thực tế: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+Thêm `--shot "<đường dẫn>.png" --shot-frame 150` để tự chụp màn hình rồi thoát. Trang 5 của Graphics Preview so sánh các biến thể thiết kế Red Fox. Chọn biến thể trong game bằng `--pet-variant red_fox=a` (hoặc `b`, `c`, `classic`). Nguồn SVG của pet nằm trong `assets/svg/pets/`. Quy tắc mỹ thuật: [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md). Tiến độ thực tế: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## 6. Xử lý sự cố
 

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "core/AssetManager.h"
 #include "core/Config.h"
@@ -35,6 +37,8 @@ struct LaunchOptions {
     float galleryZoom = 1.0f;
     float galleryPanX = 0.0f;
     float galleryPanY = 0.0f;
+    int galleryExpression = -1;  // -1 auto, 0 open, 1 blink, 2 happy, 3 focus
+    std::vector<std::pair<std::string, std::string>> petVariants;  // --pet-variant red_fox=b
 };
 
 // Owns every system and runs the main loop: input -> update -> render.

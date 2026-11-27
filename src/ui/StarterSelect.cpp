@@ -9,6 +9,7 @@
 #include "data/PetDatabase.h"
 #include "gfx/PetArt.h"
 #include "gfx/Shapes.h"
+#include "render/PetPortrait.h"
 #include "render/SpriteDraw.h"
 #include "systems/CombatSystem.h"
 
@@ -116,6 +117,12 @@ void StarterSelect::DrawPet(const PetData& pet, Vector2 center, float radius, fl
     const float scale = radius / sprites::kPetArtRadius;
     const float bob = 1.0f + 0.035f * std::sin(time * (3.0f + 9.0f * run));
     const float facing = facingDeg * kDegToRad;
+    if (const PetRig* rig = ApprovedPetRig(pet.id)) {
+        // Body centre sits a little behind the head so the whole pet fits the card.
+        DrawPetRigStill(*assets_, *rig, Add(center, Scale(FromAngle(facing), radius * 0.25f)), radius * 0.92f, facing, time,
+                        run);
+        return;
+    }
     const PetLook& look = PetLookFor(pet.id);
     const Vector2 forward = FromAngle(facing);
     const Vector2 side{-forward.y, forward.x};

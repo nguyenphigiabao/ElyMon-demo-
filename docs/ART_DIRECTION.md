@@ -99,6 +99,39 @@ Mắt pet tối thiểu ~4 px bán kính trên màn hình.
 - Thay thế bằng file: đặt PNG nền trong suốt cùng id vào `assets/` (xem README §5). Nếu sau này dùng SVG, giữ file `.svg` nguồn cạnh PNG đã rasterize.
 - Kiểm tra mọi asset trong **Graphics Preview**: `ELYMON.exe --gallery` (xem CLAUDE.md).
 
+## 10b. Pet vẽ bằng SVG (Phase 3.5H-B)
+
+- Pet thế hệ mới vẽ tay bằng SVG trong `assets/svg/pets/<pet>/<biến thể>/`. Mỗi bộ phận là một file riêng: thân, đầu, tai, đuôi, chân, ngọn lửa trên trán, mắt (4 biểu cảm).
+- Mỗi bộ phận gồm:
+  1. Silhouette Bézier, một màu nền.
+  2. Các lớp bóng clip trong silhouette:
+     - sườn tối;
+     - vùng tối sâu ở mép;
+     - sống lưng/đỉnh đầu sáng (ánh sáng chính từ trên xuống);
+     - một vệt sáng nhỏ;
+     - bóng che khuất ở chỗ nối (cổ, gốc đuôi).
+  3. Viền ink stroke 12–13 đơn vị SVG (≈ 3 art unit). Nét lông bên trong mảnh (3.5–4) và **cùng tông** màu lông, không đen.
+- Mắt: viền ink → iris 2 tông → con ngươi → 2 điểm sáng trắng.
+- Biểu cảm là sprite mắt riêng, không vẽ đè lên đầu.
+- Dấu hiệu nguyên tố của mỗi pet phải đọc được ở zoom 1× (ví dụ ngọn lửa trên trán, đuôi lửa).
+
+## 10c. "Spirit series" — phong cách pet đã duyệt (Red Fox C)
+
+Mỗi pet là một **linh thú nguyên tố** với cấu trúc cơ thể riêng (không dùng chung khung rồi đổi màu), nhưng chung các quy ước sau:
+
+1. **Mặt nạ hoặc vùng mặt sáng** để mắt nổi bật: mặt nạ kem (cáo, rái cá, báo), đĩa mặt (cú), mặt nhạt (tê tê).
+2. **Vạch dấu nguyên tố không viền**, vẽ như hoa văn trên lông: vạch má/đốm lửa (Fire), chevron sương (Ice), vạch sóng và giọt nước (Water), khe phát sáng và rêu (Earth), vệt điện (Lightning), chevron và hoa văn "kính" (Poison).
+3. **Một điểm phát sáng** đặc trưng: tai trong phát sáng, tinh thể băng, giọt nước trên trán, khe vảy hổ phách, tia sét trên trán, mắt và hoa văn mang vàng chanh.
+4. **Mắt màu tương phản** với lông: ngọc lam / vàng / mật ong / ngọc bích / xanh điện / vàng chanh. Luôn có 2 điểm sáng trắng.
+5. **Đầu tai, đầu đuôi nhuốm màu nguyên tố** khi phù hợp với loài.
+6. Chuyển động theo tính cách loài:
+   - cú xoay đầu rộng và vỗ cánh;
+   - tê tê nặng, chậm;
+   - báo nhanh, đuôi quất;
+   - rắn uốn mình, thè lưỡi;
+   - rái cá nảy tưng;
+   - cáo tinh nghịch, ngó quanh.
+
 ## 11. Checklist chất lượng (trước khi coi một asset là xong)
 
 Silhouette nhận ra được khi tô đen? Đẹp khi đứng yên? Viền đều và đúng màu ink? Bảng màu hài hòa? Có ≥2 tông tạo khối? Các bộ phận nối tự nhiên? Animation mượt? Rõ ở kích thước thật (zoom 1×)? Cùng phong cách với phần còn lại? Không clipping/viền răng cưa/halo?

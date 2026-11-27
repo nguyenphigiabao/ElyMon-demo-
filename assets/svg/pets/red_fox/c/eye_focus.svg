@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 -54 52 52" data-units="4" data-pivot="64 -27">
+  <!-- Red Fox C - left eye, focused: lid lowered, pupil narrowed to a glowing slit. -->
+  <path d="M 56,-42 Q 50,-50 40,-51" fill="none" stroke="#D9362B" stroke-width="4.5"/>
+  <ellipse cx="64" cy="-27" rx="17" ry="15.5" fill="#2B1D1A"/>
+  <ellipse cx="65.5" cy="-27" rx="13" ry="12" fill="#3FC7BE"/>
+  <ellipse cx="68" cy="-27" rx="7" ry="2.6" fill="#123B3A"/>
+  <path d="M 44,-48 L 63,-44 Q 59,-27 63,-10 L 44,-6 Z" fill="#FFF6E6"/>
+  <path d="M 63,-45 Q 59,-27 64,-9" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="72.5" cy="-21.5" r="2" fill="#FFFFFF"/>
+</svg>

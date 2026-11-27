@@ -21,6 +21,8 @@ namespace {
 //   --gallery-page <n>     first gallery page
 //   --gallery-zoom <x>     gallery zoom
 //   --gallery-pan <x> <y>  gallery camera target (world units)
+//   --pet-variant <pet>=<v> pet art: classic, a, b or c (e.g. red_fox=b)
+//   --gallery-expression <n> force the 3x pet expression: 0 open, 1 blink, 2 happy, 3 focus
 elymon::LaunchOptions ParseArgs(int argc, char** argv) {
     elymon::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -41,6 +43,12 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
         } else if (arg == "--gallery-pan" && i + 2 < argc) {
             options.galleryPanX = static_cast<float>(std::atof(argv[++i]));
             options.galleryPanY = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--gallery-expression" && hasValue) {
+            options.galleryExpression = std::atoi(argv[++i]);
+        } else if (arg == "--pet-variant" && hasValue) {
+            const std::string spec = argv[++i];
+            const std::size_t eq = spec.find('=');
+            if (eq != std::string::npos) options.petVariants.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
         } else if (arg == "--gallery-zoom" && hasValue) {
             options.galleryZoom = static_cast<float>(std::atof(argv[++i]));
         } else {

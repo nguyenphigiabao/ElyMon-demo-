@@ -243,9 +243,17 @@ void WorldRenderer::DrawUnit(const Unit& u, float time) {
     DrawStatusVisuals(u.status, u.position, u.radius, time);
 }
 
-void WorldRenderer::DrawPet(const Pet& pet, float time) {
+void WorldRenderer::DrawPet(const Pet& pet, float time, PetAnimState* anim, float scaleMul) {
     if (!pet.Valid()) return;
     const std::string& id = pet.Data()->id;
+    // Phase 3.5H-B: SVG rig when one is selected for this species.
+    const std::string variant = PetVariant(id);
+    if (variant != "classic") {
+        if (const PetRig* rig = FindPetRig(id, variant)) {
+            DrawRiggedPet(pet, *rig, time, anim != nullptr ? *anim : sessionPetAnim_, scaleMul);
+            return;
+        }
+    }
     auto it = petSprites_.find(id);
     if (it == petSprites_.end()) {
         PetSprites s;
@@ -259,7 +267,7 @@ void WorldRenderer::DrawPet(const Pet& pet, float time) {
     const PetLook& look = PetLookFor(id);
 
     // Visual size is larger than the collision circle (palette::kPetVisualScale); gameplay is untouched.
-    const float R = pet.Radius() * palette::kPetVisualScale;
+    const float R = pet.Radius() * palette::kPetVisualScale * scaleMul;
     const float speed = Length(pet.velocity);
     const float moving = Clamp(speed / 150.0f, 0.0f, 1.0f);
     const float gait = pet.animTime * (9.0f + 5.0f * moving);

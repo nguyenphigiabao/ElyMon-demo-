@@ -20,7 +20,8 @@ using namespace elymon::math;
 namespace {
 
 const char* kPageNames[GalleryScene::kPageCount] = {"Characters & Pets", "Environment", "Items & Icons",
-                                                    "Pet Close-ups"};
+                                                    "Pet Close-ups", "Red Fox Design Variants"};
+const char* kExpressionNames[] = {"Auto", "Open", "Blink", "Happy", "Focus"};
 
 constexpr float kZoomSteps[] = {1.0f, 2.0f, 3.0f};
 
@@ -120,6 +121,7 @@ GalleryScene::Action GalleryScene::Update(float dt, const InputManager& input) {
         }
         zoom_ = kZoomSteps[(idx + 1) % 3];
     }
+    if (IsKeyPressed(KEY_X)) forcedExpression_ = (forcedExpression_ + 2) % 5 - 1;
     if (IsKeyPressed(KEY_R)) {
         zoom_ = 1.0f;
         pan_ = {0.0f, 0.0f};
@@ -209,7 +211,7 @@ void GalleryScene::DrawCharacters(WorldRenderer& renderer, float time) {
         pet.position = {x, -40.0f};
         pet.velocity = {0.0f, 0.0f};
         pet.facing = 0.0f;
-        renderer.PreviewPet(pet, time);
+        renderer.PreviewPet(pet, time, &listAnim_[0][i % 8]);
         Label(pet.Data()->name, {x, 20.0f});
 
         // Same pet running, sampled with a fake velocity.
@@ -218,7 +220,7 @@ void GalleryScene::DrawCharacters(WorldRenderer& renderer, float time) {
         runner.velocity = {runner.MoveSpeed(), 0.0f};
         runner.animTime = pet.animTime + 0.37f * static_cast<float>(i);
         runner.attackAnim = 0.0f;
-        renderer.PreviewPet(runner, time);
+        renderer.PreviewPet(runner, time, &listAnim_[1][i % 8]);
     }
 
     const char* unitNames[] = {"Training Dummy", "Sparring Dummy", "Moving Target"};
@@ -329,6 +331,58 @@ void GalleryScene::DrawItems(float time) {
     }
 }
 
+void GalleryScene::DrawPetVariants(WorldRenderer& renderer, float time) {
+    if (pets_.empty()) return;
+    const Pet* fox = nullptr;
+    for (const Pet& p : pets_) {
+        if (p.Data()->id == "red_fox") fox = &p;
+    }
+    if (fox == nullptr) return;
+    std::vector<std::string> variants{"classic"};
+    std::vector<std::string> names{"Current (Phase 3.5)"};
+    std::vector<std::string> notes{"Procedural primitives"};
+    for (const PetRig* rig : PetRigsFor("red_fox")) {
+        variants.push_back(rig->variant);
+        names.push_back(rig->name);
+        notes.push_back(rig->note);
+    }
+    const std::string saved = renderer.PetVariant("red_fox");
+    const int columns = static_cast<int>(std::min<std::size_t>(variants.size(), 4));
+    const float spacing = 470.0f;
+    const float x0 = -spacing * static_cast<float>(columns - 1) * 0.5f;
+    struct Row {
+        const char* label;
+        float y;
+        float scale;
+        int mode;  // 0 idle, 1 run, 2 turn
+    };
+    const Row rows[5] = {{"1x", -405.0f, 1.0f, 0}, {"2x", -280.0f, 2.0f, 0}, {"3x", -30.0f, 3.0f, 0},
+                         {"run 1.5x", 255.0f, 1.5f, 1}, {"turn 1.5x", 420.0f, 1.5f, 2}};
+    for (int c = 0; c < columns; ++c) {
+        const float x = x0 + spacing * static_cast<float>(c);
+        renderer.SetPetVariant("red_fox", variants[static_cast<std::size_t>(c)]);
+        Label(names[static_cast<std::size_t>(c)], {x, -520.0f}, 20.0f);
+        Label(notes[static_cast<std::size_t>(c)], {x, -494.0f}, 13.0f);
+        for (int r = 0; r < 5; ++r) {
+            Pet pet = *fox;
+            pet.position = {x, rows[r].y};
+            pet.facing = 0.0f;
+            pet.velocity = {0.0f, 0.0f};
+            pet.animTime = fox->animTime + 0.31f * static_cast<float>(c);
+            pet.attackAnim = r == 2 ? fox->attackAnim : 0.0f;
+            pet.levelUpGlow = 0.0f;
+            if (rows[r].mode == 1) pet.velocity = {pet.MoveSpeed(), 0.0f};
+            if (rows[r].mode == 2) pet.facing = std::sin(simTime_ * 0.9f) * 1.3f;
+            PetAnimState& anim = variantAnim_[c][r];
+            anim.forceExpression = r == 2 ? static_cast<PetExpression>(forcedExpression_) : PetExpression::Auto;
+            renderer.PreviewPet(pet, time, &anim, rows[r].scale);
+        }
+    }
+    renderer.SetPetVariant("red_fox", saved);
+    for (const Row& row : rows) Label(row.label, {x0 - spacing * 0.5f + 20.0f, row.y}, 16.0f);
+    Label(std::string("3x expression: ") + kExpressionNames[forcedExpression_ + 1] + "  (press X)", {0.0f, 150.0f}, 15.0f);
+}
+
 void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt) {
     (void)dt;
     const float screenW = static_cast<float>(ctx.screenWidth);
@@ -349,6 +403,7 @@ void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, f
         case 0: DrawCharacters(renderer, time); break;
         case 1: DrawEnvironment(renderer, time); break;
         case 2: DrawItems(time); break;
+        case 4: DrawPetVariants(renderer, time); break;
         case 3: {
             for (std::size_t i = 0; i < pets_.size(); ++i) {
                 Pet& pet = pets_[i];
@@ -357,7 +412,7 @@ void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, f
                 pet.position = {x, y};
                 pet.velocity = {0.0f, 0.0f};
                 pet.facing = (i % 2 == 0) ? 0.0f : kPi;  // both facings, to review rotation
-                renderer.PreviewPet(pet, time);
+                renderer.PreviewPet(pet, time, &listAnim_[2][i % 8]);
                 Label(pet.Data()->name, {x, y + 62.0f}, 16.0f);
             }
             break;
@@ -376,7 +431,7 @@ void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, f
     char zoomText[64];
     std::snprintf(zoomText, sizeof(zoomText), "zoom %.1fx", zoomShown_ * closeUp);
     const std::string help = std::string(zoomText) +
-                             "   A/D or arrows: page   Z: 1x/2x/3x   wheel: zoom   RMB drag: pan   R: reset   ESC: exit";
+                             "   A/D or arrows: page   Z: 1x/2x/3x   wheel: zoom   RMB drag: pan   R: reset   X: expression   ESC: exit";
     ui::DrawTextOutlined(*ctx.font, help, {ctx.S(24.0f), ctx.S(40.0f)}, ctx.S(17.0f), ui::theme::kTextMuted,
                          ui::theme::kOutline, ctx.S(1.5f));
     DrawText(TextFormat("%d FPS", GetFPS()), static_cast<int>(screenW - ctx.S(110.0f)), static_cast<int>(ctx.S(20.0f)),

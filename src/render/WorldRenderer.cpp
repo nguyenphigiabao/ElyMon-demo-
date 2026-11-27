@@ -337,10 +337,11 @@ void WorldRenderer::PreviewPlayer(const Player& player, HeldItem item, int tier,
     DrawStatusVisuals(player.Status(), player.Position(), player.Radius(), time);
 }
 
-void WorldRenderer::PreviewPet(const Pet& pet, float time) {
+void WorldRenderer::PreviewPet(const Pet& pet, float time, PetAnimState* anim, float scaleMul) {
     if (assets_ == nullptr || !pet.Valid()) return;
-    DrawShadow({pet.position.x + 4.0f, pet.position.y + 7.0f}, pet.Radius() * palette::kPetVisualScale * 1.25f, 0.30f);
-    DrawPet(pet, time);
+    DrawShadow({pet.position.x + 4.0f * scaleMul, pet.position.y + 7.0f * scaleMul},
+               pet.Radius() * palette::kPetVisualScale * 1.25f * scaleMul, 0.30f);
+    DrawPet(pet, time, anim, scaleMul);
 }
 
 void WorldRenderer::PreviewUnit(const Unit& unit, float time) {

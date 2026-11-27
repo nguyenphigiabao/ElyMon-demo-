@@ -80,6 +80,53 @@ Icon công cụ/vật phẩm/kỹ năng và HUD giữ nguyên Phase 3.
 - Phân tích nguyên nhân pet/icon/Fireball/particle/nguyên tố trông thiếu chuyên nghiệp, kiểm kê 6 pet, 30 kỹ năng, 6 nguyên tố. Kế hoạch: `docs/VISUAL_OVERHAUL_PLAN.md` (vòng H-B → H-F).
 - Git: khởi tạo repository, thêm `.gitattributes` (LF), `.gitignore` bỏ qua `Claude outputs/` và `.claude/settings.local.json`; baseline commit `ca6c3f6`.
 
+### 3.5H-B (tiếp) — Chủ dự án chọn **C "Spirit Ember"**; áp dụng cho cả 6 pet — 🟡 chờ duyệt
+- **Red Fox C** là thiết kế mặc định trong game (`isDefault`). A/B vẫn xem được ở Graphics Preview trang 5 hoặc qua `--pet-variant`.
+- **"Spirit series"** cho 5 pet còn lại. Mỗi loài có cấu trúc cơ thể riêng nhưng chung ngôn ngữ của C: mặt nạ sáng, vạch dấu nguyên tố, điểm phát sáng, mắt màu tương phản.
+  - **Snowy Owl – Frost Spirit:** thân tròn, không chân, cánh rời (vỗ khi chạy/tung chiêu, xòe khi cast). Túm tai tinh thể băng, chevron sương xanh, đĩa mặt hình tim, mắt vàng, đầu xoay rộng (±55°) như cú.
+  - **Otter – Tide Spirit:** thân dài, mặt nạ trắng, đệm ria lớn, mũi xanh đậm, vạch sóng aqua, giọt nước phát sáng trên trán, đuôi bánh lái có giọt nước ở chóp, mắt mật ong.
+  - **Pangolin – Grove Spirit:** vảy xếp lớp với khe phát sáng hổ phách, rêu và hoa nhỏ, mõm dài, mắt ngọc bích, móng kem, đuôi vảy 5 đốt.
+  - **Cheetah – Storm Spirit:** thân thon, đốm, vệt điện xanh hai bên sườn, tia sét trên trán, vạch nước mắt đen, mắt xanh điện, tai trong phát sáng, đuôi dài 6 đốt có khoanh và tia lửa điện.
+  - **Cobra – Venom Spirit:** cuộn hai tầng (tầng trong đè tầng ngoài), chevron vàng chanh, mang có hoa văn "kính" phát sáng, mắt khe vàng chanh. Thân uốn lượn thay vì nảy; lưỡi thè ra định kỳ (nhanh hơn khi tấn công).
+- **Rig:**
+  - Thêm bộ phận `wing`, chế độ `slither`, `crestMode` (1 = lưỡi), `headLeadMax`, `tailSegments` theo loài.
+- **HUD và màn chọn pet** dùng rig SVG (`render/PetPortrait`): chân dung HUD vẽ đầu, thẻ chọn pet vẽ cả con.
+- **Graphics Preview:** mỗi pet ở trang 1 và trang 4 có bộ nhớ animation riêng (trước đây dùng chung nên bị kéo xoay lẫn nhau).
+- **Script sinh SVG** (giữ để chỉnh sửa): `tools/gen_pangolin_svg.py` (hàng vảy), `tools/gen_cobra_svg.py` (cuộn rắn).
+- **Kiểm tra:**
+  - Build release và debug không cảnh báo; `ctest` đạt.
+  - FPS trong lần chạy này khoảng 70 trên mọi trang, kể cả trang trước đây đạt 140. Máy đang chạy pin (Windows giới hạn khung hình), không phải do code; vẫn ≥ 60.
+- **Ảnh:** `Claude outputs/p35hb_spirit_pets_closeup.png`, `p35hb_spirit_pets_1x.png`, `p35hb_starter_select.png`, `p35hb_ingame_{snowy_owl,cobra}.png`.
+- **Chưa làm:** hit-flash cho pet; hiệu ứng riêng khi nhận EXP/ăn táo/hồi sinh; Mythical (Phase 5).
+
+### 3.5H-B Pet Soul Redesign — mẫu Red Fox (A/B/C)
+- **Đổi phương pháp vẽ:** pet mới vẽ bằng **SVG tự thiết kế** (đường Bézier) thay cho ghép primitive.
+  - Raylib 6.2 trên máy không hỗ trợ SVG, nên dự án có bộ đọc và vẽ SVG riêng: `gfx/SvgLite`.
+  - Hỗ trợ path M/L/H/V/C/S/Q/T/Z, circle/ellipse/polygon, `<defs>`/`<use>`, transform, fill/stroke/opacity.
+  - Các lớp bóng nằm trong `<g clip-path>` được vẽ kiểu "source-atop", tức cel shading chỉ nằm gọn trong silhouette của bộ phận.
+  - File SVG vẫn hợp lệ, mở được trong trình duyệt/Inkscape. Mỗi bộ phận được raster thành texture ×6 có mipmap lúc khởi động.
+- **Rig bộ phận** (`gfx/PetRig`, `render/PetRenderer.cpp`):
+  - Mỗi pet gồm body, head, ear (trái, phải lật gương), tail, crest, paw và 4 kiểu mắt (open / closed / happy / focus).
+  - Pivot đọc từ `data-pivot` trong SVG.
+- **Animation (chỉ hình ảnh):**
+  - Thở; chớp mắt (đôi khi chớp đôi); đầu xoay trước, thân theo sau; ngó quanh khi đứng yên.
+  - Tai có lò xo: cụp khi chạy, dựng khi đánh, giật ngẫu nhiên.
+  - Đuôi là chuỗi lò xo 4 đốt, vẽ **uốn cong** trên dải quad theo đường cong (có follow-through khi quay).
+  - Chân bước chéo; thân nảy và co giãn; đầu vươn khi đánh/tung chiêu.
+  - Mắt "focus" khi tấn công, "happy" khi lên cấp; ngọn lửa trên trán chập chờn.
+- **3 biến thể Red Fox** (`assets/svg/pets/red_fox/{a,b,c}/`):
+  - A "Ember Kit": tròn, tinh nghịch, đầu to, đuôi chổi đầu kem.
+  - B "Blaze Runner": thon, tự tin, mõm dài, tai cao, mắt hạnh nhân, đuôi bùng thành lưỡi lửa.
+  - C "Spirit Ember": linh thú, lông vàng hổ phách, mặt nạ kem, vạch đỏ, mắt ngọc lam, đuôi chẻ đôi.
+- Graphics Preview **trang 5** so sánh "Current" với A/B/C ở 1x/2x/3x, chạy và quay đầu. Phím X đổi biểu cảm.
+- Trong game mặc định dùng **A**. Đổi bằng `--pet-variant red_fox=b|c|classic`.
+- Không đổi gameplay: bán kính va chạm, AI, kỹ năng, chỉ số giữ nguyên. `ctest` đạt; trong game khoảng 143 FPS.
+- **Chưa làm (chờ duyệt):**
+  - 5 pet còn lại vẫn là bản Phase 3.5.
+  - Chân dung HUD và màn chọn pet vẫn dùng sprite fox cũ.
+  - Chưa có hit-flash cho pet.
+- **Ảnh:** `Claude outputs/p35hb_fox_variants_overview.png`, `p35hb_fox_3x_AB_{open,blink,happy,focus}.png`, `p35hb_fox_3x_BC_open.png`, `p35hb_ingame_fox_{a,b,c}.png`.
+
 ### Ảnh so sánh
 `Claude outputs/p35_before_*.png` (trước) và `Claude outputs/p35_after_*.png` (sau): `game`, `gallery_chars`, `gallery_env`, `gallery_items`, `gallery_pets`, cùng `p35_after_game_owl.png`, `p35_after_starter.png`.
 

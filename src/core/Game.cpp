@@ -7,6 +7,7 @@
 #include "core/MathUtils.h"
 #include "core/Paths.h"
 #include "gfx/PetArt.h"
+#include "gfx/PetRig.h"
 #include "gfx/ProceduralArt.h"
 #include "rlgl.h"
 
@@ -45,6 +46,7 @@ Game::Game(GameConfig config, LaunchOptions options)
 
     RegisterProceduralArt(assets_, config_.world.greenForest, equipmentConfig_);
     RegisterPetArt(assets_, pets_);
+    RegisterPetRigs(assets_, Paths::Assets());
     assets_.LoadFonts();
     assets_.LoadAllSprites();
     audio_.Init(Paths::Assets(), 0.8f);
@@ -52,6 +54,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     world_.Generate(config_.world);
     session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
     worldRenderer_.Init(assets_, config_.world.greenForest);
+    for (const auto& [petId, variant] : options_.petVariants) worldRenderer_.SetPetVariant(petId, variant);
     hud_.Init(assets_);
     craftingMenu_.Init(assets_);
     starterSelect_.Init(assets_, pets_);
@@ -63,6 +66,7 @@ Game::Game(GameConfig config, LaunchOptions options)
 
     gallery_.Init(assets_, pets_, config_, equipmentConfig_);
     gallery_.SetView(options_.galleryPage, options_.galleryZoom, {options_.galleryPanX, options_.galleryPanY});
+    gallery_.SetForcedExpression(options_.galleryExpression);
     galleryActive_ = options_.gallery;
     if (options_.starterSelect && !galleryActive_) {
         starterSelect_.Reset();

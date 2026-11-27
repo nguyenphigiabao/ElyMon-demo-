@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -22 56 44" data-units="4" data-pivot="0 0">
+  <!-- Red Fox B - black stocking paw, narrow and quick. -->
+  <defs>
+    <path id="sil" d="M -16,0 C -16,-10 -6,-13 4,-12 C 12,-13 18,-10 19,-6 C 22,-4 22,4 19,6 C 18,10 12,13 4,12 C -6,13 -16,10 -16,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#2E1A18"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-3" cy="-4" rx="9" ry="4" fill="#4E2E28"/>
+    <path d="M 10,-5 Q 14,-4 19,-5" fill="none" stroke="#170C0A" stroke-width="2.5"/>
+    <path d="M 10,5 Q 14,4 19,5" fill="none" stroke="#170C0A" stroke-width="2.5"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>
