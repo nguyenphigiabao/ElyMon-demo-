@@ -1,62 +1,96 @@
-# CLAUDE.md — ELYMON
+# CLAUDE.md — ELYMON (handoff entry point)
 
-2D top-down open-world survival RPG (single-player, offline), **C++17 + raylib 6.2 + CMake/Ninja (MSYS2 UCRT64, GCC 16)**, Windows. Inspired by Taming.io's look but must stay original. Game UI text is **English**; docs and conversation with the owner are **Vietnamese**.
+2D top-down open-world survival RPG (single-player, offline). **C++17 + raylib 6.2 + CMake/Ninja (MSYS2 UCRT64, GCC 16.2)** on Windows. Visual feel inspired by Taming.io but every asset must be original.
+Game UI text is **English**. Docs and all conversation with the owner are in **Vietnamese**.
 
-## Source of truth
-- `GAME_DESIGN.md` — master prompt + Design Update 1 + Appendix A (decisions). Roadmap: §30 and DU1 §9.
-- `DEVELOPMENT.md` — historical per-phase log (Phases 0–3).
-- `docs/PROGRESS.md` — **verified** current progress; update it after every (sub)phase.
-- `docs/ART_DIRECTION.md` — mandatory art rules (palette, outlines, lighting, proportions, animation).
+> New session? Read in this order: this file → `docs/PROGRESS.md` (verified state) → `docs/VISUAL_OVERHAUL_PLAN.md` §0.3 and §8 (current round brief) → `docs/ART_DIRECTION.md` (mandatory art rules). `GAME_DESIGN.md` is the full design; `DEVELOPMENT.md` is the historical log.
+
+## Current state (2026-11-27)
+- Phases 1–3 done in code (Phase 2.1/3 still await the owner's play-test checklist, `DEVELOPMENT.md` §3D.6).
+- **Phase 3.5 visual overhaul** in progress. Owner's round numbering ("Vòng"):
+  - Vòng 1 — Visual audit & plan → done (`docs/VISUAL_OVERHAUL_PLAN.md`).
+  - Vòng 2 — Pet Soul Redesign → done: all 6 starters are SVG rigs in the approved "Spirit series" style (Red Fox C).
+  - **Vòng 3 — Skill Icon Overhaul → NEXT.** Brief: `docs/VISUAL_OVERHAUL_PLAN.md` §8. Wait for the owner's go/brief before coding.
+  - Not started: VFX/Fireball rework, element visual language, screen shake + Settings toggle, Y-sort, HUD polish (see PROGRESS §5).
+- **Phase 4 (combat/bosses) must not be started** until the owner asks.
 
 ## Hard rules from the owner
-- Work phase by phase; **never start the next phase (currently Phase 4) unless asked**. Phase 3.5 is split into subphases A–G: after each one build, test, update `docs/PROGRESS.md`, report changed files + screenshots, then stop for review.
-- Do not rewrite the project, change engine/language, delete features, or change gameplay/stats/AI/balance while doing visual work.
-- No pixel art, no 3D, no emoji as assets, no copied Taming.io assets.
-- Target ≥ 60 FPS (currently ~141 FPS at 1766×993).
+- Work round by round. After each round: build, `ctest`, screenshots, update `docs/PROGRESS.md` (+ the other docs it affects), report changed files, then **stop for review**.
+- **The owner decides round order and scope.** Never propose or recommend which round/phase to do next.
+- Do not rewrite the project, change engine/language, delete features, or change gameplay / stats / cooldowns / EXP / AI / collision / hitboxes / balance during visual work.
+- No pixel art, no 3D, no emoji as assets, no copied Taming.io assets or silhouettes.
+- ≥ 60 FPS. (Measured ~140 FPS on AC power; ~70 FPS when the laptop runs on battery — that cap is the OS, not the code.)
+- Commit only when the owner asks. Say plainly when a round leaves the game visually unchanged (analysis/plan rounds).
 
-## Build / run / test (PowerShell or Git Bash, project root)
+## Build / run / test (project root)
 ```
-cmake --preset mingw-release          # once
+cmake --preset mingw-release          # once (build/release); mingw-debug for build/debug
 cmake --build --preset release
-ctest --preset release
+ctest --preset release                # 187 checks in tests/test_main.cpp
 ./build/release/ELYMON.exe
 ```
-Dev tools build: `cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON` (F6 resources, F7/F8 player levels, F9/F10 pet levels).
-`data/*.json` is read at startup from the project root (no rebuild needed).
+Rebuild **both** release and debug after code changes (the owner sometimes runs Debug from VS Code).
+Dev-tools build: `cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON` (F6 resources, F7/F8 player levels, F9/F10 pet levels).
+`data/*.json` and `assets/` are read from the project root at startup (no rebuild needed for data/SVG edits, just restart).
 
-## Visual verification (use this, don't guess)
+## Visual verification (never claim a visual result without looking)
 ```
-./build/release/ELYMON.exe --gallery [--gallery-page 0..3] [--gallery-zoom 2] [--gallery-pan X Y]
-./build/release/ELYMON.exe --quickstart red_fox        # skip menus (pet ids: red_fox snowy_owl otter pangolin cheetah cobra)
+./build/release/ELYMON.exe --gallery [--gallery-page 0..4] [--gallery-zoom 2] [--gallery-pan X Y] [--gallery-expression 0..3]
+./build/release/ELYMON.exe --quickstart <pet>          # red_fox snowy_owl otter pangolin cheetah cobra
 ./build/release/ELYMON.exe --starter-select
-... --shot "<abs path>.png" --shot-frame 150           # auto screenshot then quit
+./build/release/ELYMON.exe --pet-variant red_fox=a|b|c|classic
+... --shot "<absolute path>.png" --shot-frame 200      # auto screenshot, then quit
 ```
-Gallery pages: 0 Characters & Pets, 1 Environment, 2 Items & Icons, 3 Pet Close-ups. Save comparison shots in `Claude outputs/`.
-Shell note: `python - <<EOF` heredocs hang in the Bash tool here (Python falls into its interactive REPL) — write helper scripts to the scratchpad with the Write tool and run them with `</dev/null`. Plain `git commit -F - <<'MSG'` heredocs work.
+Gallery pages (`--gallery-page` is 0-based): 0 Characters & Pets (idle + run rows), 1 Environment, 2 Items & Icons (all 30 skill icons — use it for Vòng 3), 3 Pet Close-ups, 4 Red Fox design variants. Keys: A/D page, Z zoom 1×/2×/3×, wheel zoom, RMB pan, X expression, ESC exit.
+Save evidence screenshots in `Claude outputs/` (git-ignored). Read them back with the Read tool before reporting.
+
+Shell notes: `python - <<EOF` heredocs hang in the Bash tool (Python drops into its REPL) — write scripts with the Write tool and run `python file.py </dev/null`. `git commit -F - <<'MSG'` heredocs work. Avoid `cd` into subfolders (it changes the session cwd).
 
 ## Architecture
-- `core/` Game (loop, states, launch options), GameSession (owns gameplay systems), GameWindow, InputManager (Action bindings), AssetManager (sprite registry: PNG in `assets/<id>.png` overrides procedural art), Config (balance.json), Paths.
-- `entities/` Player, Pet (one class for all species; data-driven). `data/` PetDatabase (pets.json, skills.json).
-- `systems/` Resource, Equipment, Effects (particles, rings, floating text), Notifications, Audio (synth fallback), Skill, PetController (FSM), Combat (projectiles, zones), Unit (training targets; Phase 4 enemies will reuse it).
-- `world/` World (procedural Green Forest props), SpatialGrid, Collision, Camera, Biome.
-- `render/` WorldRenderer (+ CombatRenderer.cpp members), GalleryScene, SpriteDraw.h. `gfx/` ProceduralArt (env, player, tools, icons), PetArt (pets, targets, items, skill icons, `PetLook`), Shapes (vector helpers), Palette.
-- `ui/` immediate-mode toolkit (UI.h theme) + MainMenu, StarterSelect, HUD, PauseMenu, SettingsMenu, CraftingMenu.
-- Gameplay code never draws; rendering only reads state. Keep visual-only state in renderers (e.g. canopy fade, `PetLook`).
+- `core/` Game (loop, states, `LaunchOptions` dev flags, screenshot capture), GameSession (owns gameplay systems), GameWindow, InputManager, AssetManager (sprite registry; `assets/<id>.png` overrides any procedural/SVG sprite), Config (`balance.json`), Paths.
+- `entities/` Player, Pet (one class for all species, data-driven). `data/` PetDatabase (`pets.json`, `skills.json`).
+- `systems/` Resource, Equipment, Effects (particles/rings/cones/bolts/floating text), Notifications, Audio, Skill, PetController (FSM), Combat (projectiles, zones), Unit (training targets; Phase 4 enemies will reuse it). Gameplay systems call `EffectsSystem` for VFX — visual-only, own RNG.
+- `world/` World (procedural Green Forest), SpatialGrid, Collision, Camera, Biome.
+- `render/` WorldRenderer (+ `CombatRenderer.cpp`, `PetRenderer.cpp` members), GalleryScene, SpriteDraw.h (`DrawSprite`, `DrawSpriteEx` = squash/stretch + mirror), PetPortrait.h (`DrawPetRigStill`).
+- `gfx/` ProceduralArt (environment, player, tools, resource icons), PetArt (classic pets, training targets, items, **skill icons `SkillIconArt`**), PetRig (SVG rig registry), SvgLite (SVG loader/rasteriser), Shapes (vector helpers), Palette.
+- `ui/` immediate-mode toolkit (`UI.h` theme) + MainMenu, StarterSelect, HUD, PauseMenu, SettingsMenu, CraftingMenu.
+- Rule: gameplay code never draws; renderers only read state. Visual-only state lives in renderers (`PetAnimState`, canopy fade).
 
-## Art pipeline conventions
-- Procedural vector painters bake once at startup (`SpriteDefinition` painter, supersample 2–4×, mipmaps, trilinear). Never load/bake in the game loop.
-- Art faces **+X**; tools pivot at the grip; pet tails pivot at the tail base; wings pivot at the shoulder (`_wing`, mirrored for the right side).
-- Use `palette::kInk` for character/item outlines, `gfx::OffsetPolygon` for outlines, `gfx::ShadowTone/LightTone` for tones.
-- Static lit props (tree, bush, rock) are drawn unrotated; rotating entities use rotation-independent dome shading.
-- Pets render at `palette::kPetVisualScale` × collision radius; never change `pets.json` radius for visuals.
+## Art pipeline
+1. **Procedural painters** (`SpriteDefinition::painter`) — environment, player, tools, items, current skill icons. Baked once at startup into textures (supersample 2–6×, mipmaps, trilinear).
+2. **Hand-authored SVG** (`assets/svg/...`) via `gfx/SvgLite` — all 6 pets. Same baking path. raylib on this machine has **no SVG support**; SvgLite is our own:
+   - supports `<svg viewBox data-units data-pivot>`, `path` (M L H V C S Q T Z), `circle`, `ellipse`, `polygon/polyline`, `g`, `defs` + `use href`, `transform` (translate/scale/rotate/matrix), fill/stroke/stroke-width/opacity/fill-opacity, `style=""`;
+   - **not** supported: `<rect>`, arcs `A`, gradients, holes/even-odd, text → use paths/polygons;
+   - elements inside `<g clip-path="...">` are drawn **source-atop** (custom rlgl blend): shading stays inside what is already drawn. Files stay valid SVG (the clipPath references the silhouette) so they preview correctly in a browser/Inkscape;
+   - convention: `<defs><path id="sil"/>` → `<use href="#sil" fill>` → `<g clip-path>` shading → `<use href="#sil" stroke="#2B1D1A">` outline last.
+3. **PNG override**: any sprite id can be replaced by `assets/<id>.png`.
+Never load or bake assets inside the game loop.
 
-## SVG pet rigs (Phase 3.5H-B)
-- Hand-authored parts in `assets/svg/pets/<pet>/<variant>/{body,head,ear,tail,crest,paw,eye_open,eye_closed,eye_happy,eye_focus}.svg`, loaded by `gfx/SvgLite` (own parser/rasteriser; raylib here has no SVG support) and registered by `RegisterPetRigs` (`gfx/PetRig.cpp`, which also holds per-variant name/paw layout/`RigMotion`).
-- Convention: pet-centred coordinates, facing +X, `data-units="4"` (4 SVG units = 1 art unit, art radius 30), `data-pivot` = rotation point. Left ear/eye only; the right side is mirrored. Shading goes inside `<g clip-path="url(#clip)">` (drawn source-atop = clipped to what is already drawn), silhouette outline `<use href="#sil" stroke>` last.
-- Runtime: `WorldRenderer::DrawRiggedPet` (`render/PetRenderer.cpp`), state in `PetAnimState` (springs; one state per on-screen pet — never share). Variant per species: `SetPetVariant`, default = the rig marked `isDefault` (owner approved **Red Fox C "Spirit Ember"** and the matching "spirit series" for all 6 starters), "classic" = Phase 3.5 procedural art. Optional parts: `wing` (owl), no `paw` = legless; `RigMotion.slither`, `crestMode` 1 = tongue flick. HUD portrait and starter cards use `DrawPetRigStill` (`render/PetPortrait.h`). Gallery page 5 compares fox variants; `--pet-variant red_fox=b`, `--gallery-expression 0..3`.
-- Generated SVGs: `tools/gen_pangolin_svg.py`, `tools/gen_cobra_svg.py` (run with `python tools/<file> </dev/null`). SvgLite has no `<rect>`/arcs — use polygon/path.
+## SVG pet rigs (Vòng 2 result)
+- Parts per pet/variant in `assets/svg/pets/<pet>/<variant>/`: `body, head, ear, tail, crest, paw, wing, eye_open, eye_closed, eye_happy, eye_focus` (optional parts may be absent: owl has `wing` but no `paw`; cobra has no `paw`/`ear`, its `crest` is the tongue).
+- Coordinates: pet-centred, facing +X, +Y = pet's right, `data-units="4"` (4 SVG units = 1 art unit; art radius 30), `data-pivot` = the part's rotation point in pet space. Only the left ear/eye/wing is authored; the right one is mirrored.
+- Registry/tuning: `gfx/PetRig.cpp` `Variants()` — name, paw layout, `RigMotion` (ear/tail springs, hop, look range, `headLeadMax`, wing flap, `slither`, `crestMode` 0 flame flicker / 1 tongue flick), `tailSegments`, `isDefault`.
+- Runtime: `WorldRenderer::DrawRiggedPet` (`render/PetRenderer.cpp`). Draw order: aura → paws → tail (bent strip via `DrawSpriteBent`) → body → wings → ears → head → crest → eyes. `PetAnimState` holds springs — **one per on-screen pet, never shared** (gallery owns its own).
+- Variant selection: `WorldRenderer::SetPetVariant` / `--pet-variant`; default = the rig with `isDefault` (`DefaultPetVariant`). `"classic"` = Phase 3.5 procedural art (still in `PetArt.cpp`, used as fallback).
+- Pets render at `palette::kPetVisualScale` (1.3) × collision radius; never change `pets.json` radius for visuals.
+- Generators: `tools/gen_pangolin_svg.py` (scale rows), `tools/gen_cobra_svg.py` (coil) → `python tools/<file> </dev/null`.
+
+## Key decisions (don't relitigate)
+- Overhead key light for creatures: spine/crown lit, flanks shaded (rotation-safe). Static props (trees, bushes, rocks) use top-left light and are drawn unrotated.
+- One ink colour `#2B1D1A`/`palette::kInk` for creatures, items and icons; inner detail lines are thin and tinted, not black.
+- Approved pet style = **"Spirit series"** (Red Fox C): pale face mask, element markings without outline, one glowing accent, contrasting eye colour (details in ART_DIRECTION §10c).
+- VFX direction (not built yet) = **outlined cartoon VFX** (shapes with ink outlines, 2–3 flat tones; additive glow only as a thin under-layer).
+- Skill icons (Vòng 3) = **minimal, one glyph per skill**, polished, readable at 48 px (owner decision; spec in VISUAL_OVERHAUL_PLAN §3.3/§8).
+- Screen shake: yes, only for explosive/impact skills, with a Settings on/off toggle (not built yet).
+
+## Git
+- `master`: `ca6c3f6` baseline (Phases 1–3 + Phase 3.5 pass 1).
+- `phase-3.5h-b-pet-soul` (current branch, not merged, no remote): `f14ab47` plan docs, `eac2b75` SVG pet rigs.
+- `.gitattributes` forces LF; `.gitignore` excludes `build/`, `Claude outputs/`, saves, `.claude/settings.local.json`.
+- Local `user.name` is currently the placeholder text "Tên của bạn" (the owner copied an example command) — mention it if commits are made; don't change git config without asking.
 
 ## Gotchas
-- `LoadImageFromScreen` misses UI unless `rlDrawRenderBatchActive()` is called first (see `Game::CaptureScreenshotIfRequested`).
-- Sources are LF; `src/*.cpp` is globbed by CMake (`CONFIGURE_DEPENDS`) — new files are picked up automatically.
-- Git: baseline `ca6c3f6` on `master`; Phase 3.5H work on branch `phase-3.5h-b-pet-soul`. Commit only when the owner asks.
+- `LoadImageFromScreen` misses UI unless `rlDrawRenderBatchActive()` is called first (`Game::CaptureScreenshotIfRequested`).
+- The window auto-shrinks to 1766×993 on the owner's 1920×1200 screen; screenshots have that size.
+- `src/**/*.cpp` is globbed by CMake (`CONFIGURE_DEPENDS`): new files are picked up on the next build.
+- Sprite ids are looked up by string each frame in a few renderers — fine at current scale; cache handles if it grows.

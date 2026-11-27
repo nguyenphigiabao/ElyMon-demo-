@@ -2,7 +2,12 @@
 
 Theo dõi tiến độ phát triển. Tài liệu thiết kế chính thức: [`GAME_DESIGN.md`](GAME_DESIGN.md). Hướng dẫn build: [`README.md`](README.md).
 
-**Phase hiện tại:** Phase 3 — Starter Pet System đã viết xong và kiểm thử trong sandbox (2026-11-27), chờ chủ dự án build và chơi thử trên Windows. Cùng đợt có Phase 2.1 (Apple, Apple Crossbow, hotbar 6 ô theo Design Update 1).
+**Phase hiện tại:** Phase 3.5 — Visual Overhaul (từ 2026-11-27 phát triển bằng Claude Code).
+- Vòng 1 (audit) và Vòng 2 (Pet Soul Redesign) đã xong.
+- **Việc tiếp theo: Vòng 3 — Skill Icon Overhaul.**
+- Phase 2.1 và Phase 3 đã code xong, vẫn chờ chủ dự án chơi thử theo checklist §3D.6.
+
+**Tiến độ đã kiểm chứng:** [`docs/PROGRESS.md`](docs/PROGRESS.md). **Điểm vào cho session mới:** [`CLAUDE.md`](CLAUDE.md).
 **Cập nhật lần cuối:** 2026-11-27
 
 ---
@@ -16,6 +21,7 @@ Theo dõi tiến độ phát triển. Tài liệu thiết kế chính thức: [`
 | 2 | Resources and Equipment | 🟢 Hoàn thành (build, `ctest` và chơi thử trên Windows đạt) |
 | 2.1 | Bổ sung Design Update 1 cho Phase 2: Apple, Apple Crossbow, hotbar 6 ô | 🟡 Đã code và test sandbox, chờ chơi thử trên Windows |
 | 3 | Starter Pet System (gồm Skill Point theo Design Update 1) | 🟡 Đã code và test sandbox, chờ chơi thử trên Windows |
+| 3.5 | Complete Visual & Art Overhaul (chèn trước Phase 4 theo yêu cầu chủ dự án) | 🟡 Đang làm: lượt 1 + Vòng 1, 2 xong; Vòng 3 (Skill Icon) tiếp theo. Chi tiết: `docs/PROGRESS.md` §3 |
 | 4 | Combat and Bosses | ⚪ Chưa bắt đầu |
 | 5 | Evolution | ⚪ Chưa bắt đầu |
 | 6 | Extended Pet Collection | ⚪ Chưa bắt đầu |
@@ -348,16 +354,27 @@ Death & Respawn, Save/Load JSON (backup, ghi file tạm), Audio, đầy đủ Se
 - [x] Phase 2.1 + Phase 3: viết code, kiểm thử sandbox, cập nhật tài liệu
 - [ ] Chủ dự án build, chạy `ctest` và chơi thử Phase 2.1 + Phase 3 (checklist 3D.6)
 - [ ] Xem lại Phụ lục A (các điểm còn mở: #2 trùng tên Ancient Golem, #6–#8, #12–#13) trước Phase 4
+- [x] Chuyển sang Claude Code: `CLAUDE.md`, `docs/PROGRESS.md`, git repository
+- [x] Phase 3.5 lượt 1: Art Direction, Graphics Preview, player/môi trường/pet lượt 1
+- [x] Phase 3.5 Vòng 1: audit + `docs/VISUAL_OVERHAUL_PLAN.md`
+- [x] Phase 3.5 Vòng 2: Pet Soul Redesign (SVG rig, Red Fox C được chọn, 6 pet "Spirit series")
+- [ ] Phase 3.5 Vòng 3: Skill Icon Overhaul (brief: `docs/VISUAL_OVERHAUL_PLAN.md` §8)
+- [ ] Các vòng đồ họa còn lại (VFX/Fireball, ngôn ngữ nguyên tố, rung màn hình, polish): chủ dự án quyết định thứ tự
 
 ## 6. Git
 
-Sandbox không chạy được lệnh trên máy Windows nên chưa khởi tạo repository. Trong PowerShell tại thư mục dự án:
+Repository khởi tạo ngày 2026-11-27 (trong Claude Code).
 
-```powershell
-git init
-git add .
-git commit -m "Phase 1: Core Engine"
-```
+| Nhánh | Commit | Nội dung |
+|---|---|---|
+| `master` | `ca6c3f6` | Baseline: Phase 1–3 + Phase 3.5 lượt 1 |
+| `phase-3.5h-b-pet-soul` (nhánh đang làm, chưa merge) | `f14ab47` | Tài liệu Vòng 1 (kế hoạch overhaul) |
+| | `eac2b75` | Vòng 2: SVG pet rig + "Spirit series" cho 6 pet |
+
+- Chưa có remote, chưa push.
+- `.gitattributes` giữ LF.
+- `.gitignore` bỏ qua `build/`, `Claude outputs/` (ảnh chụp), save, `.claude/settings.local.json`.
+- Chỉ commit khi chủ dự án yêu cầu.
 
 ## 7. Nhật ký
 
@@ -371,4 +388,6 @@ git commit -m "Phase 1: Core Engine"
 | 2026-11-26 | — | Design Update 1 được ghi nguyên văn vào `GAME_DESIGN.md`, thêm Phụ lục A.5; roadmap ở mục 4 được bổ sung theo từng Phase. | `GAME_DESIGN.md`, `DEVELOPMENT.md` | — |
 | 2026-11-27 | 2.1 | Apple (rơi 20% từ cây, ăn hồi 15 HP), Apple Crossbow (cho pet ăn +15 HP, +25 EXP), hotbar 6 ô theo ảnh mẫu. | Xem 3C | Chơi thử trên Windows |
 | 2026-11-27 | 3.5 | Tiếp nhận dự án sang Claude Code (`CLAUDE.md`, `docs/PROGRESS.md`). Phase 3.5 lượt 1: `docs/ART_DIRECTION.md`, Graphics Preview (`--gallery`), screenshot tự động, vẽ lại Player, 6 pet (chân/cánh/chớp mắt/squash), cây, bụi, đá; bóng đổ màu rừng. Không đổi gameplay. | Xem `docs/PROGRESS.md` §3 | HUD/icon (3.5F), mục tiêu Training Ground, mặt đất |
+| 2026-11-27 | 3.5 Vòng 1 | Audit đồ họa + `docs/VISUAL_OVERHAUL_PLAN.md`; phân tích 3 ảnh tham khảo. Chủ dự án chốt: rung màn hình có tùy chọn tắt; icon kỹ năng minimal; VFX dạng hình có viền. Khởi tạo git (baseline `ca6c3f6`). | `docs/VISUAL_OVERHAUL_PLAN.md`, `.gitignore`, `.gitattributes` | — |
+| 2026-11-27 | 3.5 Vòng 2 | Pet Soul Redesign: `gfx/SvgLite` (SVG riêng), rig nhiều bộ phận (`gfx/PetRig`, `render/PetRenderer.cpp`), 3 biến thể Red Fox → chủ dự án chọn C "Spirit Ember"; vẽ lại 5 pet còn lại cùng phong cách; HUD và màn chọn pet dùng rig; Graphics Preview trang 5; script sinh SVG trong `tools/`. Commit `eac2b75`. | `assets/svg/pets/**`, `src/gfx/{SvgLite,PetRig}.cpp`, `src/render/{PetRenderer,GalleryScene,CombatRenderer}.cpp`, `src/ui/{HUD,StarterSelect}.cpp` | Chủ dự án duyệt 5 pet còn lại; xem animation chạy thật |
 | 2026-11-27 | 3 | Starter Pet System: màn chọn pet + nhập tên, 6 pet vẽ mới, pets.json/skills.json (30 kỹ năng), FSM, lệnh click phải/Space, Q/E/F với Indicator/Instant, Skill Point + tooltip, 15 status effect, Training Ground, HUD pet và thanh kỹ năng, 187 unit test. | Xem 3D.4 | Xem 3D.3 |

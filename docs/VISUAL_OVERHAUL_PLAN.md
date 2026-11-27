@@ -1,8 +1,9 @@
 # VISUAL_OVERHAUL_PLAN.md — Phase 3.5H
 
 Kế hoạch cải tổ hình ảnh pet, icon kỹ năng, hiệu ứng kỹ năng (VFX) và ngôn ngữ hình ảnh nguyên tố.
-Vòng **3.5H-A** chỉ phân tích và lập kế hoạch, không sửa mã đồ họa.
-Baseline: commit `ca6c3f6` ("Baseline: Phase 3 + Phase 3.5 visual pass 1").
+Viết ở Vòng 1 (3.5H-A); cập nhật trạng thái khi bàn giao sau Vòng 2 (2026-11-27).
+**Trạng thái các vòng: §0.3. Brief vòng tiếp theo (Vòng 3 — Skill Icon Overhaul): §8.**
+Baseline: commit `ca6c3f6`. Vòng 2: commit `eac2b75` (nhánh `phase-3.5h-b-pet-soul`).
 
 Ràng buộc giữ nguyên: không đổi gameplay, chỉ số, cooldown, EXP, AI, collision, balance. Không pixel art, không 3D, không sao chép asset Taming.io. ≥ 60 FPS.
 
@@ -51,6 +52,17 @@ Ràng buộc giữ nguyên: không đổi gameplay, chỉ số, cooldown, EXP, A
 1. Đã nhận 3 ảnh tham khảo (phân tích ở §0.1).
 2. **Rung màn hình:** có, cho các chiêu gây nổ hoặc chấn động. Phải có tùy chọn tắt trong Settings (§3.6).
 3. **Icon kỹ năng:** hình **minimal**, riêng cho từng kỹ năng, chỉn chu và đẹp. Không minh họa chi tiết (§3.3).
+
+### 0.3 Trạng thái các vòng (đánh số theo chủ dự án)
+
+Chủ dự án tự công bố từng vòng và thứ tự. **Không đề xuất thứ tự.** Bảng §5 chỉ liệt kê hạng mục, không phải lịch trình.
+
+| Vòng | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Visual Audit & Design Planning (tài liệu này) | 🟢 xong |
+| 2 | Pet Soul Redesign: SVG rig, 3 biến thể Red Fox → chọn **C "Spirit Ember"**, áp dụng "Spirit series" cho cả 6 pet | 🟢 xong (chờ chủ dự án duyệt 5 pet còn lại) |
+| **3** | **Skill Icon Overhaul** (§3.3 + brief §8) | ⚪ **tiếp theo** |
+| — | VFX Foundation + Fireball, ngôn ngữ nguyên tố, rung màn hình + Settings, Y-sort, thanh HP, polish | ⚪ chưa xếp lịch |
 
 ## 1. Kiểm kê
 
@@ -159,7 +171,12 @@ Cùng một hình dạng (vòng, hạt tròn, hình quạt) cho mọi nguyên t�
 3. **Nét thuôn (tapered stroke).** Hàm vẽ polyline có độ dày thay đổi, dùng cho nét trong, râu, vân lông, vệt lửa và tia sét.
 4. **Gradient.** Gradient tuyến tính và radial nướng vào texture, dùng cho nền icon, glow và lõi phép.
 
-### 3.2 Pet: "rig" bộ phận + nghệ thuật lượt 2
+### 3.2 Pet: "rig" bộ phận + nghệ thuật lượt 2 — 🟢 đã thực hiện ở Vòng 2
+
+> Đã làm bằng SVG tự thiết kế + `gfx/SvgLite` (clip shading source-atop) + `gfx/PetRig` + `render/PetRenderer.cpp`.
+> Đã có: lò xo cho tai và đuôi, đuôi uốn, 4 biểu cảm mắt, ngó quanh khi đứng yên, cánh cú, rắn uốn mình/thè lưỡi.
+> Chưa làm: miệng/lông mày theo trạng thái, hành động idle riêng phức tạp (chải lông, cuộn người), hit-flash, anticipation trước đòn đánh.
+> Phong cách đã duyệt: "Spirit series" (`ART_DIRECTION.md` §10c).
 
 - **Rig dữ liệu (`PetRig`, mở rộng `PetLook`):**
   - Mỗi pet gồm các bộ phận bake riêng, mỗi bộ phận có pivot: thân, đầu, tai trái/phải, má hoặc búi lông, đuôi nhiều đốt, chân, cánh, mào.
@@ -334,17 +351,17 @@ Không rung cho đòn thường, buff, hồi máu, vùng đất kéo dài.
 | `render/GalleryScene.*` | + trang **VFX Lab**: bắn thử từng kỹ năng / nguyên tố lên mục tiêu giả, quay chậm 0.25×, xem từng lớp | Không |
 | `docs/ART_DIRECTION.md` | Thêm mục VFX và nguyên tố theo bảng §3.5 | — |
 
-## 5. Lộ trình đề xuất (mỗi vòng dừng lại để duyệt)
+## 5. Hạng mục còn lại (thứ tự do chủ dự án quyết định)
 
-| Vòng | Nội dung | Tiêu chí hoàn thành |
-|---|---|---|
-| **H-B** VFX Foundation + Fireball | Particle v2 (hình có viền + glow phụ), emitter, ribbon, decal, lớp vẽ, VfxDirector, VFX Lab, rung màn hình + Settings, Y-sort thực thể. Fireball đầy đủ 6 lớp + cast + impact | Ảnh/clip Fireball trong VFX Lab và trong game, đọc rõ trên nền cỏ. ≥ 60 FPS khi bắn liên tục. `ctest` đạt |
-| **H-C** Ngôn ngữ nguyên tố | Áp bảng §3.5 cho 30 kỹ năng: đạn, nón, dash, vùng đất, buff/heal/shield, chain, debuff, status visual | Mỗi nguyên tố nhận ra được khi tắt màu (grayscale test) |
-| **H-D** Icon kỹ năng | 30 icon minh họa + khung nguyên tố + passive/basic phân biệt | Rõ ở 48 px trên thanh kỹ năng, không trùng hình |
-| **H-E** Pet lượt 2 | Nền tảng clip-shading và path. Làm Red Fox trước (vertical slice) → duyệt → 5 pet còn lại. Rig, spring, biểu cảm, idle cá tính | Silhouette test, đứng yên vẫn "sống", không clipping |
-| **H-F** Polish | Cân độ dày hiệu ứng, hiệu năng, regression, cập nhật tài liệu | 60+ FPS khi có nhiều kỹ năng cùng lúc, kiểm tra trực quan toàn bộ |
-
-Đề xuất làm **H-B trước H-E**: Fireball và particle là phần anh/chị thấy yếu nhất, đồng thời hệ thống VFX còn phục vụ biểu cảm pet (aura, rim nguyên tố).
+| Hạng mục | Nội dung | Tiêu chí hoàn thành | Trạng thái |
+|---|---|---|---|
+| Pet lượt 2 | Rig SVG, lò xo, biểu cảm, Red Fox mẫu → 5 pet còn lại | Silhouette rõ, đứng yên vẫn "sống", không clipping | 🟢 Vòng 2 |
+| **Icon kỹ năng** | 30 glyph minimal + ô nền theo nguyên tố + phân biệt Q/E/F, passive, basic | Rõ ở 48 px, không trùng hình, qua grayscale test | ⚪ **Vòng 3** (brief §8) |
+| VFX Foundation + Fireball | Particle v2 (hình có viền + glow phụ), emitter, ribbon, decal, lớp vẽ, VfxDirector, VFX Lab, Fireball 6 lớp + cast + impact | Fireball đọc rõ trên nền cỏ; ≥ 60 FPS khi bắn liên tục; `ctest` đạt | ⚪ |
+| Ngôn ngữ nguyên tố | Áp §3.5 cho 30 kỹ năng: đạn, nón, dash, vùng đất, buff/heal/shield, chain, debuff, status | Nhận ra nguyên tố khi tắt màu | ⚪ |
+| Rung màn hình + Settings | §3.6 | Chỉ chiêu nổ/chấn động; tắt được trong Settings | ⚪ |
+| Y-sort + thanh HP | §3.7 | Pet/player không chồng sai lớp | ⚪ |
+| Polish | Hiệu năng, regression, tài liệu | 60+ FPS khi nhiều kỹ năng cùng lúc | ⚪ |
 
 ## 6. Rủi ro và cách kiểm soát
 
@@ -359,4 +376,53 @@ Không rung cho đòn thường, buff, hồi máu, vùng đất kéo dài.
 1. ~~Gửi lại 3 ảnh tham khảo~~ → đã nhận (§0.1).
 2. ~~Rung màn hình~~ → có, cho chiêu nổ/chấn động, có tùy chọn tắt (§3.6).
 3. ~~Kiểu icon~~ → glyph minimal riêng từng kỹ năng (§3.3).
-4. **Còn mở:** thứ tự vòng. Đề xuất H-B (VFX + Fireball) trước, H-E (pet) sau.
+4. ~~Thứ tự vòng~~ → chủ dự án tự công bố từng vòng (Vòng 2 = Pet Soul Redesign, Vòng 3 = Skill Icon Overhaul).
+5. ~~Phong cách pet~~ → Red Fox C "Spirit Ember", áp dụng "Spirit series" cho cả 6 pet.
+
+## 8. Brief Vòng 3 — Skill Icon Overhaul (cho session mới)
+
+Chưa bắt đầu. Chờ chủ dự án giao vòng (có thể kèm yêu cầu riêng; yêu cầu của chủ dự án luôn ưu tiên hơn brief này).
+
+### 8.1 Mục tiêu và ràng buộc
+- Mỗi kỹ năng một glyph **minimal**, chỉn chu, rõ ở 48 px (quy tắc: `ART_DIRECTION.md` §9b, chi tiết §3.3 ở trên).
+- **Không đổi** gameplay, id kỹ năng, dữ liệu `skills.json`, cooldown hay hành vi HUD (lớp phủ hồi chiêu, chấm rank, phím, nút +, ổ khóa R).
+- Giữ id sprite `icons/skills/<skill_id>` để HUD, màn chọn pet, tooltip và Graphics Preview tự nhận icon mới.
+
+### 8.2 Hiện trạng trong code
+- Vẽ: `src/gfx/PetArt.cpp` → `SkillIconArt(canvas, SkillData)`.
+  - Ô bo góc màu nguyên tố (`ElementBase`) + glyph chọn theo `SkillBehavior`, nên các kỹ năng cùng behavior trùng hình.
+  - Đăng ký trong `RegisterPetArt` (cuối file): bán kính `sprites::kIconArtRadius` = 24, kích thước 2.2r, supersample 3.
+- Hiển thị:
+  - `src/ui/HUD.cpp` (`HUD::DrawSkillIcon`, gọi từ `DrawSkillBar` cho ô passive và Q/E/F/R);
+  - `src/ui/StarterSelect.cpp` (khoảng dòng 254, danh sách kỹ năng ở bảng chi tiết, 24 px);
+  - `src/render/GalleryScene.cpp` (trang 3 / `--gallery-page 2`: cả 30 icon).
+- Dữ liệu: `data/skills.json` có `id`, `element`, `behavior`; `data/pets.json` cho biết pet nào dùng kỹ năng nào.
+
+### 8.3 Hướng triển khai gợi ý (session mới quyết định, báo lại chủ dự án)
+- Dùng lại pipeline SVG của Vòng 2: mỗi icon là `assets/svg/icons/skills/<skill_id>.svg` (giữ file nguồn để sửa), đọc bằng `gfx/SvgLite`, bake ở độ phân giải cao hơn (khoảng 128 px, có mipmap).
+  - Ô nền dùng chung có thể sinh bằng code hoặc một SVG mẫu theo loại ô (Q/E/F, passive, basic).
+- Nếu không có file SVG cho một kỹ năng, giữ `SkillIconArt` hiện tại làm fallback để game không bao giờ thiếu icon.
+- SvgLite không có `<rect>`, cung `A`, gradient: ô bo góc vẽ bằng path cubic.
+- Thêm vào Graphics Preview một cách xem icon ở 1× (48 px) cạnh 2×/3× và một chế độ grayscale nếu cần cho grayscale test.
+
+### 8.4 Danh sách 30 kỹ năng và glyph gợi ý
+
+| Pet (nguyên tố) | Basic | Passive | Q | E | F |
+|---|---|---|---|---|---|
+| Red Fox (Fire) | `flame_shot`: tia lửa nhỏ | `burning_touch`: móng vuốt có lửa | `fireball`: cầu lửa có đuôi sao chổi chéo | `flame_wave`: quạt 3 lưỡi lửa | `blazing_dash`: bóng cáo lao + vệt lửa |
+| Snowy Owl (Ice) | `frost_feather`: lông vũ băng | `chilling_touch`: bông tuyết 6 cánh | `ice_shard`: mũi băng 3 mặt | `frost_wind`: luồng gió xoắn + bông tuyết | `frozen_field`: mặt băng nứt hình lục giác |
+| Otter (Water) | `water_bubble`: bong bóng | `healing_spring`: giọt nước + dấu cộng nhỏ | `aqua_shot`: giọt nước tốc độ | `healing_wave`: sóng + dấu cộng | `bubble_shield`: khiên bong bóng |
+| Pangolin (Earth) | `stone_toss`: viên đá | `stone_scales`: vảy đá xếp lớp | `boulder_shot`: tảng đá bay + vệt bụi | `earth_armor`: giáp vảy | `seismic_pulse`: mặt đất nứt tỏa vòng |
+| Cheetah (Lightning) | `electric_claw`: 3 vết móng điện | `lightning_speed`: tia sét + vệt tốc độ | `thunder_dash`: bóng báo + tia | `chain_lightning`: tia nối 3 điểm | `overcharge`: lõi điện tràn |
+| Cobra (Poison) | `venom_shot`: giọt nọc | `toxic_touch`: răng nanh nhỏ giọt | `poison_orb`: cầu độc nhỏ giọt | `toxic_pool`: vũng sủi bọt | `venom_curse`: con mắt rắn khe dọc |
+
+R (Ultimate) chưa có kỹ năng (Phase 5). HUD vẽ ổ khóa, không cần icon.
+
+### 8.5 Kiểm tra và bàn giao vòng
+- Build release + debug, `ctest`.
+- Graphics Preview `--gallery-page 2`: chụp cả 30 icon ở 1×, 2×, 3×.
+- Trong game (`--quickstart <pet>`): thanh kỹ năng, trạng thái hồi chiêu, khóa, nút +. Màn chọn pet (`--starter-select`).
+- Grayscale test.
+- So sánh trước/sau trong `Claude outputs/`.
+- Cập nhật `docs/PROGRESS.md`, `ART_DIRECTION.md` (nếu quy tắc thay đổi), `DEVELOPMENT.md` (nhật ký), §0.3 của tài liệu này.
+- **Dừng lại để chủ dự án duyệt.**

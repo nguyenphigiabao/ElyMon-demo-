@@ -12,13 +12,15 @@ Phong cách: **Premium 2D Top-down Cartoon Vector** — lấy cảm hứng từ 
 | Cây | Tán là **cụm lá tròn chồng lớp** (vòng 7–8 cụm + cụm đỉnh), mỗi cụm có bóng riêng. Không dùng tán hình sao/lá phẳng. |
 | Đá | **Cụm đá nhiều mặt**: 1 tảng chính + 1–2 tảng nhỏ, mặt trên sáng, mặt bên tối, có vết nứt; biến thể có rêu. |
 | Player | "Explorer" đầu tròn, tóc mái lượn sóng, **mầm 2 lá** trên đỉnh, **ba lô + cuộn chăn xanh lá** phía sau, tay màu da có **vòng cổ tay xanh lá**. |
-| Pet | Đầu to, mắt to có 2 điểm sáng, chi tiết nhận diện nguyên tố (chỏm lửa, tai băng, giọt nước, rêu, tia điện, hoa văn mang độc). |
+| Pet | **"Spirit series"** (đã duyệt, xem §10c): mỗi pet là linh thú nguyên tố vẽ bằng SVG nhiều bộ phận, có mặt nạ sáng, vạch dấu nguyên tố, một điểm phát sáng, mắt màu tương phản có 2 điểm sáng. |
+| Icon kỹ năng | Glyph **minimal**, riêng cho từng kỹ năng (đã chốt, xem §9b). Sẽ làm ở Vòng 3 (chưa bắt đầu). |
+| VFX | **Outlined cartoon VFX** (đã chốt, xem §9c). Chưa triển khai. |
 
 ## 2. Bảng màu chính
 
 | Vai trò | Màu | Ghi chú |
 |---|---|---|
-| Ink (viền nhân vật, pet, item, icon) | `#2B211E` (43,33,30) | `palette::kInk` — **một** màu viền duy nhất |
+| Ink (viền nhân vật, pet, item, icon) | `#2B211E` (43,33,30) | `palette::kInk` — **một** màu viền duy nhất. Trong file SVG dùng `#2B1D1A` (gần như trùng, giữ nguyên) |
 | Viền tán lá | `#1E3E1E` → `#1A361C` | Ink pha xanh lá cho cây/bụi |
 | Viền đá | `#342E30` | |
 | Viền gỗ | `#3C2816` | `palette::kTrunkOutline` |
@@ -93,13 +95,47 @@ Mắt pet tối thiểu ~4 px bán kính trên màn hình.
 - Thanh máu: bo tròn, nền tối, màu theo vai trò (player cam, pet xanh lá, mục tiêu đỏ).
 - (Phase 3.5F sẽ nâng cấp HUD/hotbar/inventory theo cùng quy tắc.)
 
+## 9b. Icon kỹ năng (quyết định của chủ dự án, áp dụng từ Vòng 3)
+
+- **Minimal, một chủ thể duy nhất cho mỗi kỹ năng**, chỉn chu, rõ ở 48 px trên thanh kỹ năng. Không minh họa chi tiết, không khung trang trí.
+- **Glyph:**
+  - Silhouette path có viền ink.
+  - Tối đa 2 tông (kem + một tông sáng của nguyên tố) và 1 điểm nhấn trắng nhỏ.
+  - Chiếm khoảng 62% ô, căn giữa theo cảm nhận thị giác.
+- **Nền:**
+  - Màu nguyên tố, 2 mảng phẳng (nửa trên sáng hơn khoảng 8%).
+  - Viền trong mảnh tông tối và viền ink ngoài.
+  - Không gradient nhiều màu.
+- **Hình ô phân biệt loại:**
+  - Q/E/F: vuông bo góc.
+  - Passive: tròn.
+  - Basic: vuông nhỏ hơn, góc vát.
+- **Grayscale test:** chuyển sang đen trắng vẫn phân biệt được cả 30 icon. Không hai kỹ năng nào dùng chung glyph.
+- Màu nền theo nguyên tố, lấy từ bảng §2 (Fire, Ice, Water, Earth, Lightning, Poison).
+
+## 9c. VFX (quyết định của chủ dự án, chưa triển khai)
+
+- **Lớp chính** là hình vector có viền ink (cánh lửa, tinh thể, giọt, mảnh đá, tia, bọt), 2–3 tông phẳng, cùng độ dày viền với nhân vật.
+- **Glow additive** chỉ là lớp mỏng phía dưới. Khói và sương dùng alpha, không viền.
+- Hạt ≥ 6 px trên màn hình thì có viền.
+- Hình nở bằng easeOutBack và tan bằng thu nhỏ + mờ.
+- Mỗi kỹ năng có một khoảnh khắc "đỉnh" ngắn, không che gameplay.
+- Ngôn ngữ từng nguyên tố (hình khối, chuyển động, bảng màu): `docs/VISUAL_OVERHAUL_PLAN.md` §3.5.
+- **Rung màn hình** chỉ cho chiêu nổ/chấn động, có tùy chọn tắt trong Settings (§3.6 của kế hoạch).
+
 ## 10. Pipeline asset
 
 - Art được vẽ procedural bằng vector (Bézier/Chaikin, elip, polygon) trong `src/gfx/` và **bake một lần** lúc khởi động thành texture (supersample 2–4×, mipmap, lọc trilinear) qua `AssetManager`. Không load asset trong game loop.
 - Thay thế bằng file: đặt PNG nền trong suốt cùng id vào `assets/` (xem README §5). Nếu sau này dùng SVG, giữ file `.svg` nguồn cạnh PNG đã rasterize.
 - Kiểm tra mọi asset trong **Graphics Preview**: `ELYMON.exe --gallery` (xem CLAUDE.md).
 
-## 10b. Pet vẽ bằng SVG (Phase 3.5H-B)
+- **Quy ước file SVG** (đọc bằng `gfx/SvgLite`):
+  - Không dùng `<rect>`, cung `A`, gradient, hay hình có lỗ (even-odd).
+  - Bóng đặt trong `<g clip-path>` để được cắt gọn trong silhouette.
+  - Viền silhouette vẽ cuối cùng.
+  - Mở file trong trình duyệt để xem nhanh; kết quả cuối phải kiểm tra trong Graphics Preview.
+
+## 10b. Pet vẽ bằng SVG (Phase 3.5H-B / Vòng 2)
 
 - Pet thế hệ mới vẽ tay bằng SVG trong `assets/svg/pets/<pet>/<biến thể>/`. Mỗi bộ phận là một file riêng: thân, đầu, tai, đuôi, chân, ngọn lửa trên trán, mắt (4 biểu cảm).
 - Mỗi bộ phận gồm:
