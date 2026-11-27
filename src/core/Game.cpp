@@ -1,0 +1,392 @@
+#include "core/Game.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+#include "core/MathUtils.h"
+#include "core/Paths.h"
+#include "gfx/PetArt.h"
+#include "gfx/ProceduralArt.h"
+#include "rlgl.h"
+
+namespace elymon {
+
+using namespace elymon::math;
+
+namespace {
+EquipmentConfig LoadEquipment() {
+    EquipmentConfig equipment = EquipmentConfig::Defaults();
+    LoadEquipmentConfig(Paths::Data("equipment.json"), equipment);
+    return equipment;
+}
+
+PetDatabase LoadPets() {
+    PetDatabase db;
+    db.Load(Paths::Data("pets.json"), Paths::Data("skills.json"));
+    for (const std::string& e : db.Errors()) TraceLog(LOG_WARNING, "ELYMON: %s", e.c_str());
+    TraceLog(LOG_INFO, "ELYMON: loaded %d pets (%d starters)", static_cast<int>(db.Pets().size()),
+             static_cast<int>(db.Starters().size()));
+    return db;
+}
+}  // namespace
+
+Game::Game(GameConfig config, LaunchOptions options)
+    : config_(std::move(config)),
+      options_(std::move(options)),
+      equipmentConfig_(LoadEquipment()),
+      pets_(LoadPets()),
+      window_(config_.window),
+      assets_(Paths::Assets()) {
+    DrawLoadingFrame();
+
+    settings_.showFps = config_.ui.showFps;
+    settings_.uiScale = config_.ui.baseScale;
+
+    RegisterProceduralArt(assets_, config_.world.greenForest, equipmentConfig_);
+    RegisterPetArt(assets_, pets_);
+    assets_.LoadFonts();
+    assets_.LoadAllSprites();
+    audio_.Init(Paths::Assets(), 0.8f);
+
+    world_.Generate(config_.world);
+    session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
+    worldRenderer_.Init(assets_, config_.world.greenForest);
+    hud_.Init(assets_);
+    craftingMenu_.Init(assets_);
+    starterSelect_.Init(assets_, pets_);
+
+    camera_.Init(config_.camera, world_.SpawnPoint());
+    menuCamera_.Init(config_.camera, world_.SpawnPoint());
+    menuCamera_.SnapTo(world_.SpawnPoint(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+    mainMenu_.ResetIntro();
+
+    gallery_.Init(assets_, pets_, config_, equipmentConfig_);
+    gallery_.SetView(options_.galleryPage, options_.galleryZoom, {options_.galleryPanX, options_.galleryPanY});
+    galleryActive_ = options_.gallery;
+    if (options_.starterSelect && !galleryActive_) {
+        starterSelect_.Reset();
+        states_.Push(GameState::StarterSelect);
+    }
+    if (!options_.quickstartPet.empty() && !galleryActive_) {
+        StartNewGame(options_.quickstartPet, config_.player.defaultName);
+        fade_ = 0.0f;
+    }
+}
+
+void Game::CaptureScreenshotIfRequested() {
+    // Development aid (--shot): grabs the finished back buffer before it is presented.
+    if (options_.screenshotPath.empty() || frameIndex_ != options_.screenshotFrame) return;
+    rlDrawRenderBatchActive();  // flush queued UI draws, or they are missing from the capture
+    Image image = LoadImageFromScreen();
+    if (ExportImage(image, options_.screenshotPath.c_str())) {
+        TraceLog(LOG_INFO, "ELYMON: Screenshot saved to '%s'", options_.screenshotPath.c_str());
+    }
+    UnloadImage(image);
+    quit_ = true;
+}
+
+void Game::DrawLoadingFrame() {
+    BeginDrawing();
+    ClearBackground(config_.world.greenForest.outsideColor);
+    const char* text = "Loading ELYMON...";
+    const int size = 30;
+    DrawText(text, (GetScreenWidth() - MeasureText(text, size)) / 2, GetScreenHeight() / 2 - size / 2, size,
+             Color{255, 246, 226, 255});
+    EndDrawing();
+}
+
+int Game::Run() {
+    while (!quit_ && !WindowShouldClose()) {
+        const float rawDt = GetFrameTime();
+        const float dt = std::min(rawDt, config_.window.maxFrameTime);
+        lastFrameMs_ = rawDt * 1000.0f;
+        time_ += dt;
+        ++frameIndex_;
+
+        input_.Update();
+        HandleGlobalInput();
+        Update(dt);
+        Render(dt);
+        ExecuteCommand();
+    }
+    return 0;
+}
+
+void Game::HandleGlobalInput() {
+    if (input_.IsPressed(Action::ToggleFullscreen)) window_.ToggleFullscreen();
+    if (input_.IsPressed(Action::ToggleDebug)) settings_.showDebug = !settings_.showDebug;
+}
+
+void Game::HandleDevTools() {
+#if defined(ELYMON_DEV_TOOLS)
+    // Testing shortcuts, only compiled in with -DELYMON_DEV_TOOLS=ON.
+    if (IsKeyPressed(KEY_F6)) session_.DevGrantResources(100);
+    if (IsKeyPressed(KEY_F7)) session_.DevAddLevels(1, world_);
+    if (IsKeyPressed(KEY_F8)) session_.DevAddLevels(10, world_);
+    if (IsKeyPressed(KEY_F9)) session_.DevAddPetLevels(1);
+    if (IsKeyPressed(KEY_F10)) session_.DevAddPetLevels(5);
+#endif
+}
+
+void Game::Update(float dt) {
+    if (galleryActive_) {
+        if (gallery_.Update(dt, input_) == GalleryScene::Action::Exit) {
+            galleryActive_ = false;
+            states_.Reset(GameState::MainMenu);
+            mainMenu_.ResetIntro();
+            fade_ = 1.0f;
+        }
+        return;
+    }
+    switch (states_.Current()) {
+        case GameState::Playing:
+            if (input_.IsPressed(Action::Pause) && session_.IsAiming()) {
+                session_.CancelAim();  // ESC cancels a skill indicator first
+                break;
+            }
+            if (input_.IsPressed(Action::Pause)) {
+                session_.CancelAim();
+                pauseMenu_.Reset();
+                states_.Push(GameState::Paused);
+                break;
+            }
+            if (input_.IsPressed(Action::Crafting)) {
+                session_.CancelAim();
+                craftingMenu_.Reset();
+                states_.Push(GameState::Crafting);
+                break;
+            }
+            HandleDevTools();
+            UpdateGameplay(dt);
+            break;
+        case GameState::Paused:
+            if (input_.IsPressed(Action::Pause)) states_.Pop();
+            break;
+        case GameState::Settings:
+            if (input_.IsPressed(Action::MenuBack)) states_.Pop();
+            break;
+        case GameState::Crafting:
+            if (input_.IsPressed(Action::MenuBack) || input_.IsPressed(Action::Crafting)) states_.Pop();
+            break;
+        case GameState::MainMenu:
+        case GameState::StarterSelect:
+            break;
+    }
+
+    if (!states_.Contains(GameState::Playing)) UpdateMenuCamera(dt);
+    if (states_.Current() == GameState::Playing) hintTimer_ = std::max(0.0f, hintTimer_ - dt);
+    fade_ = std::max(0.0f, fade_ - dt * 2.5f);
+}
+
+void Game::UpdateGameplay(float dt) {
+    const ui::Context ctx = MakeUIContext(dt);
+    const Vector2 mouse = input_.MouseScreen();
+    const bool overHud = HUD::IsOverHud(ctx, mouse, session_.HasPet());
+    const int hoveredSlot = HUD::HotbarSlotAt(ctx, mouse);
+    const bool leftPressed = input_.IsPressed(Action::UseTool);
+
+    GameSession::FrameInput frame;
+    frame.move = input_.MoveVector();
+    frame.aimWorld = camera_.ScreenToWorld(mouse);
+    frame.useHeld = input_.IsDown(Action::UseTool) && !overHud;  // clicks on the HUD never swing
+    frame.usePressed = leftPressed && !overHud;
+
+    const Action itemKeys[HUD::kHotbarSlots] = {Action::SelectSword,     Action::SelectAxe,   Action::SelectPickaxe,
+                                                Action::SelectBareHands, Action::SelectApple, Action::SelectFeeder};
+    for (int i = 0; i < HUD::kHotbarSlots; ++i) {
+        if (input_.IsPressed(itemKeys[i])) frame.selectItem = i;  // slot index == HeldItem index
+    }
+    if (hoveredSlot >= 0 && leftPressed) frame.selectItem = hoveredSlot;
+
+    // "+" buttons on the skill bar spend a Skill Point (same as Ctrl+key).
+    if (leftPressed) {
+        const int plus = HUD::SkillPlusAt(ctx, mouse, session_);
+        if (plus >= 0) session_.UpgradeSkill(static_cast<SkillSlot>(plus));
+    }
+
+    frame.commandPressed = input_.IsPressed(Action::CommandPet) && !overHud;
+    frame.recallPressed = input_.IsPressed(Action::RecallPet);
+    const Action skillKeys[kSkillSlotCount] = {Action::PetSkill1, Action::PetSkill2, Action::PetSkill3, Action::PetUltimate};
+    for (int i = 0; i < kSkillSlotCount; ++i) {
+        frame.skillPressed[static_cast<std::size_t>(i)] = input_.IsPressed(skillKeys[i]);
+        frame.skillReleased[static_cast<std::size_t>(i)] = input_.IsReleased(skillKeys[i]);
+    }
+    frame.ctrlDown = input_.CtrlDown();
+    frame.castMode = settings_.castWithIndicator ? CastMode::Indicator : CastMode::Instant;
+
+    session_.Update(dt, frame, world_);
+    camera_.Update(dt, session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+}
+
+void Game::UpdateMenuCamera(float dt) {
+    // Slow drift across the forest behind the main menu.
+    const float t = time_ * config_.camera.menuDriftSpeed;
+    const Vector2 c = world_.SpawnPoint();
+    const Vector2 focus{c.x + std::cos(t) * config_.world.width * 0.28f,
+                        c.y + std::sin(t * 0.73f) * config_.world.height * 0.22f};
+    menuCamera_.Update(dt * 0.5f, focus, world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+}
+
+ui::Context Game::MakeUIContext(float dt) const {
+    ui::Context ctx;
+    ctx.font = &assets_.GetFont(FontRole::UI);
+    ctx.titleFont = &assets_.GetFont(FontRole::Title);
+    ctx.scale = window_.LayoutScale() * settings_.uiScale;
+    ctx.dt = dt;
+    ctx.time = time_;
+    ctx.screenWidth = GetScreenWidth();
+    ctx.screenHeight = GetScreenHeight();
+    ctx.mouse = input_.MouseScreen();
+    ctx.mousePressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    return ctx;
+}
+
+RenderScene Game::MakeScene(bool inSession) const {
+    RenderScene scene;
+    scene.resources = &session_.Resources();
+    scene.font = &assets_.GetFont(FontRole::UI);
+    if (inSession) {
+        scene.player = &session_.GetPlayer();
+        scene.effects = &session_.Effects();
+        scene.session = &session_;
+        scene.item = session_.Equipment().SelectedItem();
+        scene.toolTier = session_.CurrentTier();
+    }
+    return scene;
+}
+
+void Game::Render(float dt) {
+    ui::Context ctx = MakeUIContext(dt);
+    if (galleryActive_) {
+        BeginDrawing();
+        gallery_.Draw(ctx, worldRenderer_, time_, dt);
+        CaptureScreenshotIfRequested();
+        EndDrawing();
+        return;
+    }
+    const bool inSession = states_.Contains(GameState::Playing);
+
+    BeginDrawing();
+    ClearBackground(config_.world.greenForest.outsideColor);
+
+    worldRenderer_.Render(world_, inSession ? camera_ : menuCamera_, MakeScene(inSession), time_, dt,
+                          inSession && settings_.showDebug);
+
+    if (inSession) {
+        HudInfo info;
+        info.fps = GetFPS();
+        info.frameMs = lastFrameMs_;
+        info.showFps = settings_.showFps;
+        info.debug = settings_.showDebug;
+        info.showStats = states_.Current() == GameState::Playing && input_.IsDown(Action::Statistics);
+        info.biome = world_.BiomeAt(session_.GetPlayer().Position());
+        info.hintAlpha = Clamp(hintTimer_, 0.0f, 1.0f);
+        info.propsDrawn = worldRenderer_.Stats().drawn;
+        info.propsTotal = static_cast<int>(world_.Props().size());
+        info.collisionTests = session_.LastCollision().tested;
+        info.particles = session_.Effects().AliveParticles();
+        info.depletedNodes = session_.Resources().DepletedCount();
+        info.cameraZoom = camera_.Camera().zoom;
+        hud_.Draw(ctx, session_, info);
+    }
+
+    switch (states_.Current()) {
+        case GameState::MainMenu: {
+            const MainMenu::Action action = mainMenu_.Draw(ctx, input_, /*hasSaveGame=*/false);
+            if (action == MainMenu::Action::NewGame) pending_ = Command::NewGame;
+            if (action == MainMenu::Action::Settings) pending_ = Command::OpenSettings;
+            if (action == MainMenu::Action::Exit) pending_ = Command::Quit;
+            break;
+        }
+        case GameState::StarterSelect: {
+            const StarterSelect::Action action = starterSelect_.Draw(ctx, input_);
+            if (action == StarterSelect::Action::Confirm) pending_ = Command::StartRun;
+            if (action == StarterSelect::Action::Back) pending_ = Command::CloseOverlay;
+            break;
+        }
+        case GameState::Paused: {
+            const PauseMenu::Action action = pauseMenu_.Draw(ctx, input_);
+            if (action == PauseMenu::Action::Resume) pending_ = Command::CloseOverlay;
+            if (action == PauseMenu::Action::Crafting) pending_ = Command::OpenCrafting;
+            if (action == PauseMenu::Action::Settings) pending_ = Command::OpenSettings;
+            if (action == PauseMenu::Action::MainMenu) pending_ = Command::ToMainMenu;
+            break;
+        }
+        case GameState::Settings: {
+            if (!inSession) ui::DimScreen(ctx, 0.35f);
+            const SettingsMenu::Action action = settingsMenu_.Draw(ctx, input_, settings_, window_.IsFullscreen());
+            if (action == SettingsMenu::Action::Back) pending_ = Command::CloseOverlay;
+            if (action == SettingsMenu::Action::ToggleFullscreen) pending_ = Command::ToggleFullscreen;
+            break;
+        }
+        case GameState::Crafting: {
+            const CraftingMenu::Result result = craftingMenu_.Draw(ctx, input_, session_);
+            if (result.kind == CraftingMenu::Result::Kind::Close) pending_ = Command::CloseOverlay;
+            if (result.kind == CraftingMenu::Result::Kind::Craft) {
+                pending_ = Command::Craft;
+                pendingTool_ = result.tool;
+            }
+            break;
+        }
+        case GameState::Playing:
+            break;
+    }
+
+    ui::DrawTooltip(ctx);
+    if (fade_ > 0.0f) ui::DimScreen(ctx, fade_);
+    CaptureScreenshotIfRequested();
+    EndDrawing();
+
+    const int cursor = ctx.wantsHandCursor ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT;
+    if (cursor != lastCursor_) {
+        SetMouseCursor(cursor);
+        lastCursor_ = cursor;
+    }
+}
+
+void Game::ExecuteCommand() {
+    const Command command = std::exchange(pending_, Command::None);
+    if (command != Command::None && command != Command::Craft) audio_.Play(SoundId::UiClick, 0.6f, 0.0f);
+    switch (command) {
+        case Command::None: break;
+        case Command::NewGame:
+            if (pets_.Starters().empty()) {
+                StartNewGame({}, {});  // data missing: play without a pet rather than blocking the game
+            } else {
+                starterSelect_.Reset();
+                states_.Push(GameState::StarterSelect);
+            }
+            break;
+        case Command::StartRun: StartNewGame(starterSelect_.SelectedPetId(), starterSelect_.PlayerName()); break;
+        case Command::OpenSettings:
+            settingsMenu_.Reset();
+            states_.Push(GameState::Settings);
+            break;
+        case Command::OpenCrafting:
+            craftingMenu_.Reset();
+            states_.Push(GameState::Crafting);
+            break;
+        case Command::CloseOverlay: states_.Pop(); break;
+        case Command::Craft: session_.Craft(pendingTool_); break;
+        case Command::ToMainMenu:
+            states_.Reset(GameState::MainMenu);
+            mainMenu_.ResetIntro();
+            fade_ = 1.0f;
+            break;
+        case Command::ToggleFullscreen: window_.ToggleFullscreen(); break;
+        case Command::Quit: quit_ = true; break;
+    }
+}
+
+void Game::StartNewGame(const std::string& petId, const std::string& playerName) {
+    // A fresh run starts at the Green Forest spawn with bare hands, a free Apple
+    // Crossbow and the chosen starter pet at Level 1 (Phase 3).
+    session_.StartNewRun(world_, petId, playerName);
+    camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+    hintTimer_ = config_.ui.controlsHintSeconds;
+    fade_ = 1.0f;
+    states_.Reset(GameState::Playing);
+}
+
+}  // namespace elymon

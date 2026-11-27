@@ -1,0 +1,68 @@
+// ELYMON - Explore. Survive. Evolve.
+// Entry point: resolve paths, load balance data, run the game.
+
+#include <cstdlib>
+#include <exception>
+#include <string>
+
+#include "core/Config.h"
+#include "core/Game.h"
+#include "core/Paths.h"
+#include "raylib.h"
+
+namespace {
+
+// Development launch options (never needed to play the game):
+//   --gallery              open the Graphics Preview / Asset Gallery
+//   --quickstart <pet id>  skip the menus and start a run with that starter pet
+//   --starter-select       open the starter pet selection screen directly
+//   --shot <file.png>      save a screenshot after --shot-frame frames, then quit
+//   --shot-frame <n>       frame to capture (default 90)
+//   --gallery-page <n>     first gallery page
+//   --gallery-zoom <x>     gallery zoom
+//   --gallery-pan <x> <y>  gallery camera target (world units)
+elymon::LaunchOptions ParseArgs(int argc, char** argv) {
+    elymon::LaunchOptions options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        const bool hasValue = i + 1 < argc;
+        if (arg == "--gallery") {
+            options.gallery = true;
+        } else if (arg == "--starter-select") {
+            options.starterSelect = true;
+        } else if (arg == "--quickstart" && hasValue) {
+            options.quickstartPet = argv[++i];
+        } else if (arg == "--shot" && hasValue) {
+            options.screenshotPath = argv[++i];
+        } else if (arg == "--shot-frame" && hasValue) {
+            options.screenshotFrame = std::atoi(argv[++i]);
+        } else if (arg == "--gallery-page" && hasValue) {
+            options.galleryPage = std::atoi(argv[++i]);
+        } else if (arg == "--gallery-pan" && i + 2 < argc) {
+            options.galleryPanX = static_cast<float>(std::atof(argv[++i]));
+            options.galleryPanY = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--gallery-zoom" && hasValue) {
+            options.galleryZoom = static_cast<float>(std::atof(argv[++i]));
+        } else {
+            TraceLog(LOG_WARNING, "ELYMON: Unknown argument '%s'", arg.c_str());
+        }
+    }
+    return options;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    elymon::Paths::Init();
+
+    elymon::GameConfig config;
+    elymon::LoadGameConfig(elymon::Paths::Data("balance.json"), config);
+
+    try {
+        elymon::Game game(config, ParseArgs(argc, argv));
+        return game.Run();
+    } catch (const std::exception& e) {
+        TraceLog(LOG_ERROR, "ELYMON: Fatal error: %s", e.what());
+        return 1;
+    }
+}

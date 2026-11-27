@@ -1,0 +1,116 @@
+#pragma once
+
+#include <array>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "core/AssetManager.h"
+#include "core/Config.h"
+#include "core/GameTypes.h"
+#include "world/World.h"
+
+namespace elymon {
+
+class CameraController;
+class EffectsSystem;
+class GameSession;
+class Pet;
+class Player;
+class ResourceSystem;
+class StatusEffects;
+struct Unit;
+
+struct WorldRenderStats {
+    int candidates = 0;  // props returned by the spatial grid
+    int drawn = 0;       // props actually drawn
+};
+
+// What to draw on top of the static world. Every pointer may be null
+// (the main menu background shows the forest only).
+struct RenderScene {
+    const Player* player = nullptr;
+    const ResourceSystem* resources = nullptr;
+    const EffectsSystem* effects = nullptr;
+    const Font* font = nullptr;
+    const GameSession* session = nullptr;  // pet, training targets, projectiles, aiming
+    HeldItem item = HeldItem::Hands;
+    int toolTier = 0;
+};
+
+// Draws the world from the camera's point of view. Reads gameplay state only;
+// the per-tree canopy fade is purely visual state kept here.
+class WorldRenderer {
+public:
+    void Init(const AssetManager& assets, const GreenForestConfig& forest);
+
+    void Render(const World& world, const CameraController& camera, const RenderScene& scene, float time, float dt,
+                bool debug);
+
+    const WorldRenderStats& Stats() const { return stats_; }
+
+    // Graphics Preview (GalleryScene): single pieces drawn through the same code paths as the world.
+    // Call inside BeginMode2D.
+    void PreviewProp(const WorldProp& prop, float time, bool withShadow = true);
+    void PreviewPlayer(const Player& player, HeldItem item, int tier, float time);
+    void PreviewPet(const Pet& pet, float time);
+    void PreviewUnit(const Unit& unit, float time);
+    void PreviewShadow(Vector2 position, float radius, float alpha) { DrawShadow(position, radius, alpha); }
+
+private:
+    void DrawGroundProp(const WorldProp& prop, float time);
+    void DrawShadow(Vector2 position, float radius, float alpha);
+    // Props drawn in layers: shadow -> object (rocks, logs, bushes, trunks) -> canopy.
+    void DrawPropShadow(const WorldProp& prop, float grow);
+    void DrawObjectProp(const WorldProp& prop, Vector2 position, float grow, float time);
+    void DrawCanopy(const WorldProp& prop, Vector2 position, float grow, float alpha, float time, float shake);
+    void DrawPlayer(const Player& player, HeldItem item, int tier, const GameSession* session);
+    void DrawEffectsBelowCanopy(const EffectsSystem& effects);
+    void DrawFloatingTexts(const EffectsSystem& effects, const Font& font);
+
+    // Phase 3 (CombatRenderer.cpp)
+    void InitCombatArt(const AssetManager& assets);
+    void DrawTrainingGround(const World& world, const Font* font);
+    void DrawZones(const GameSession& session, float time);
+    void DrawIndicators(const GameSession& session, float time);
+    void DrawUnits(const GameSession& session, float time);
+    void DrawUnit(const Unit& unit, float time);
+    void DrawPet(const Pet& pet, float time);
+    void DrawProjectiles(const GameSession& session, float time);
+    void DrawCombatEffects(const EffectsSystem& effects);
+    void DrawStatusVisuals(const StatusEffects& status, Vector2 position, float radius, float time);
+    void DrawOverheadBars(const GameSession& session, const Font* font, float time);
+    void DrawMarkers(const GameSession& session, float time);
+    SpriteHandle PropSprite(const WorldProp& prop) const;
+
+    const AssetManager* assets_ = nullptr;
+    GreenForestConfig forest_;
+    std::array<std::array<SpriteHandle, 3>, static_cast<std::size_t>(PropKind::Count)> propSprites_{};
+    std::array<std::array<SpriteHandle, kTierCount>, 3> toolSprites_{};
+    SpriteHandle shadow_ = kInvalidSprite;
+    SpriteHandle softGlow_ = kInvalidSprite;
+    SpriteHandle trunk_ = kInvalidSprite;
+    SpriteHandle playerBody_ = kInvalidSprite;
+    SpriteHandle playerHandLeft_ = kInvalidSprite;
+    SpriteHandle playerHandRight_ = kInvalidSprite;
+
+    SpriteHandle dummy_ = kInvalidSprite;
+    SpriteHandle sparringDummy_ = kInvalidSprite;
+    SpriteHandle movingTarget_ = kInvalidSprite;
+    SpriteHandle apple_ = kInvalidSprite;
+    SpriteHandle feeder_ = kInvalidSprite;
+    struct PetSprites {
+        SpriteHandle body = kInvalidSprite;
+        SpriteHandle tail = kInvalidSprite;
+        SpriteHandle paw = kInvalidSprite;
+        SpriteHandle wing = kInvalidSprite;
+    };
+    std::unordered_map<std::string, PetSprites> petSprites_;
+
+    std::vector<int> visible_;
+    std::vector<float> canopyAlpha_;
+    WorldRenderStats stats_;
+};
+
+}  // namespace elymon

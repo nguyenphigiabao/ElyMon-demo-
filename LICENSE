@@ -1,0 +1,10 @@
+Copyright (c) 2026 ELYMON project owner. All rights reserved.
+
+This repository is private source for the ELYMON game. No permission is granted to copy,
+modify or distribute it without the owner's written consent.
+
+Third-party components (downloaded or installed separately, not stored in this repository):
+- raylib — zlib/libpng license — https://github.com/raysan5/raylib
+- nlohmann/json — MIT license — https://github.com/nlohmann/json
+
+(Placeholder license chosen at project setup. Replace it with the license you prefer.)

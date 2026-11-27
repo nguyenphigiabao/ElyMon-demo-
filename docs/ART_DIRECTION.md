@@ -1,0 +1,104 @@
+# ART_DIRECTION.md — ELYMON
+
+Hướng dẫn mỹ thuật chính thức cho Phase 3.5 trở đi. Mọi asset mới (procedural hoặc PNG/SVG) phải theo tài liệu này.
+Phong cách: **Premium 2D Top-down Cartoon Vector** — lấy cảm hứng từ cảm giác của Taming.io (bo tròn, viền đậm, màu tươi) nhưng **không sao chép** hình dáng, nhân vật hay asset của game đó.
+
+---
+
+## 1. Bản sắc riêng của ELYMON
+
+| Yếu tố | Quy ước ELYMON |
+|---|---|
+| Cây | Tán là **cụm lá tròn chồng lớp** (vòng 7–8 cụm + cụm đỉnh), mỗi cụm có bóng riêng. Không dùng tán hình sao/lá phẳng. |
+| Đá | **Cụm đá nhiều mặt**: 1 tảng chính + 1–2 tảng nhỏ, mặt trên sáng, mặt bên tối, có vết nứt; biến thể có rêu. |
+| Player | "Explorer" đầu tròn, tóc mái lượn sóng, **mầm 2 lá** trên đỉnh, **ba lô + cuộn chăn xanh lá** phía sau, tay màu da có **vòng cổ tay xanh lá**. |
+| Pet | Đầu to, mắt to có 2 điểm sáng, chi tiết nhận diện nguyên tố (chỏm lửa, tai băng, giọt nước, rêu, tia điện, hoa văn mang độc). |
+
+## 2. Bảng màu chính
+
+| Vai trò | Màu | Ghi chú |
+|---|---|---|
+| Ink (viền nhân vật, pet, item, icon) | `#2B211E` (43,33,30) | `palette::kInk` — **một** màu viền duy nhất |
+| Viền tán lá | `#1E3E1E` → `#1A361C` | Ink pha xanh lá cho cây/bụi |
+| Viền đá | `#342E30` | |
+| Viền gỗ | `#3C2816` | `palette::kTrunkOutline` |
+| Mặt đất | `#4B7C35` (ground), `#609642`/`#3A662A` (vệt sáng/tối) | `data/balance.json` |
+| Tán cây (base/shade/light) | `#74B840` / `#4C8A34` / `#AAD862` | biến thể 0; xem `kTreeTones` |
+| Đá (top/side/light) | `#A8A29A` / `#746E6C` / `#CEC8BC` | xám ấm, hợp nền xanh |
+| Da Player | `#F4CF98`, tóc `#6B4429` | |
+| Bóng đổ mặt đất | `#0E2214` α≈0.30–0.37 | `palette::kShadowTint` — **không** dùng đen thuần |
+| Nguyên tố | Fire `#FF7A30`, Ice `#84E0FF`, Water `#3A8CFF`, Earth `#B0804E`, Lightning `#FFD63A`, Poison `#A660E0` | `palette::kFire...` |
+
+Tông bóng/sáng sinh bằng `gfx::ShadowTone()` (nhân với tím lạnh) và `gfx::LightTone()` (pha kem ấm) — không tự chọn màu bóng ngẫu nhiên.
+
+## 3. Ánh sáng
+
+- **Môi trường tĩnh** (cây, bụi, đá, sỏi): ánh sáng **từ trên-trái**. Mảng sáng lệch lên trên-trái, mảng tối/crescent ở dưới-phải. Vì vậy các prop này **luôn vẽ không xoay** (rotation 0); gió chỉ làm lệch vị trí và xoay ±1°.
+- **Thực thể xoay theo hướng** (player, pet, công cụ): dùng **dome shading** không phụ thuộc hướng — viền tối quanh mép (rim), lõi màu chuẩn, vệt sheen nhẹ ở giữa. Không bake bóng theo hướng cố định lên sprite xoay.
+- Bóng đổ lệch xuống dưới-phải (+x, +y) khoảng 10–18% bán kính.
+
+## 4. Độ dày viền
+
+Đơn vị: world units tại bán kính thiết kế của sprite (camera zoom ≈1.06 khi 1080p).
+
+| Đối tượng | Viền | Trên màn hình |
+|---|---|---|
+| Player (R 34) | 4.5 | ≈5 px |
+| Pet (art R 30, vẽ ×1.3) | 3.2 chính, 2.2 chi tiết | ≈4.4 / 3 px |
+| Tay, chân pet | 4.0 / 4.2 (art nhỏ) | ≈3 px |
+| Đá (R 50) | 4.2 | 3–5 px tùy kích thước |
+| Cây (R 100, vẽ 105–165) | 5.0 | 5–8 px (vật lớn được viền dày hơn) |
+| Icon/item | 2.5–3.0 | |
+
+Quy tắc: viền dùng `gfx::OffsetPolygon` (dày đều theo pháp tuyến), không phóng to từ tâm cho hình dài.
+
+## 5. Quy tắc shading
+
+1. Mỗi khối lớn = **ink → shadow tone → base (thu nhỏ/lệch về phía sáng) → highlight nhỏ**.
+2. Tối đa 3 tông cho một khối (shade/base/light) + highlight trắng cho mắt/vật bóng.
+3. Highlight là hình có chủ đích (elip/crescent), không rải chấm tròn ngẫu nhiên.
+4. Chi tiết nội bộ (vân lá, vết nứt, sọc) dùng màu shade của chính khối đó, nét mảnh hơn viền ngoài.
+
+## 6. Tỷ lệ thực thể
+
+| Thực thể | Bán kính va chạm | Bán kính hiển thị |
+|---|---|---|
+| Player | 34 | 34 (+ ba lô phía sau) |
+| Pet | 26–30 (`pets.json`) | ×1.3 = 34–39 (`palette::kPetVisualScale`) |
+| Đá | 32–64 | bằng va chạm /0.9 |
+| Cây | thân 0.26R | tán 105–165 |
+| Bụi | — | 26–44 |
+
+Pet hiển thị lớn hơn vòng va chạm để mặt đọc được ở zoom gameplay; **gameplay không đổi**.
+Mắt pet tối thiểu ~4 px bán kính trên màn hình.
+
+## 7. Animation
+
+- Mọi animation dùng delta time / `animTime`, sin, easing; không phụ thuộc FPS.
+- **Pet**: thở (scale ±2.5%), chớp mắt 3.4–5.2 s/lần (lệch theo loài), chân bước theo cặp chéo, nảy khi chạy (body nhấc lên, bóng giữ nguyên), squash & stretch dọc thân, đuôi đung đưa (biên độ theo loài), cánh cú vỗ khi di chuyển/tung chiêu, rắn uốn mình thay vì nảy, lunge khi đánh.
+- **Player**: thở, tay đung đưa khi đi, thân nhấp nhô nhẹ, animation vung riêng từng công cụ (đã có từ Phase 2).
+- **Môi trường**: tán cây trôi nhẹ + thở 0.8%, bụi thở 2%, cỏ đung đưa.
+- Biên độ nhỏ, tự nhiên — không phóng đại.
+
+## 8. Phong cách môi trường
+
+- Nền không phẳng: vệt sáng/tối lớn (GroundPatch), lá rụng mờ, cỏ, hoa, sỏi.
+- Lớp vẽ: ground → bóng → object (đá, bụi, thân cây, gỗ) → thực thể → tán cây (mờ đi khi player đứng dưới) → thanh máu/chữ nổi.
+- Không dùng tileset ô vuông.
+
+## 9. Phong cách UI
+
+- Panel tối bo góc (`ui::theme::kPanel`), viền vàng `kBorder`, chữ kem `kText` có viền ink.
+- Icon kỹ năng: huy hiệu bo góc màu nguyên tố + glyph kem.
+- Thanh máu: bo tròn, nền tối, màu theo vai trò (player cam, pet xanh lá, mục tiêu đỏ).
+- (Phase 3.5F sẽ nâng cấp HUD/hotbar/inventory theo cùng quy tắc.)
+
+## 10. Pipeline asset
+
+- Art được vẽ procedural bằng vector (Bézier/Chaikin, elip, polygon) trong `src/gfx/` và **bake một lần** lúc khởi động thành texture (supersample 2–4×, mipmap, lọc trilinear) qua `AssetManager`. Không load asset trong game loop.
+- Thay thế bằng file: đặt PNG nền trong suốt cùng id vào `assets/` (xem README §5). Nếu sau này dùng SVG, giữ file `.svg` nguồn cạnh PNG đã rasterize.
+- Kiểm tra mọi asset trong **Graphics Preview**: `ELYMON.exe --gallery` (xem CLAUDE.md).
+
+## 11. Checklist chất lượng (trước khi coi một asset là xong)
+
+Silhouette nhận ra được khi tô đen? Đẹp khi đứng yên? Viền đều và đúng màu ink? Bảng màu hài hòa? Có ≥2 tông tạo khối? Các bộ phận nối tự nhiên? Animation mượt? Rõ ở kích thước thật (zoom 1×)? Cùng phong cách với phần còn lại? Không clipping/viền răng cưa/halo?

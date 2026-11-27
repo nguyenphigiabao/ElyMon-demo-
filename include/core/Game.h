@@ -1,0 +1,112 @@
+#pragma once
+
+#include <string>
+
+#include "core/AssetManager.h"
+#include "core/Config.h"
+#include "core/GameSession.h"
+#include "core/GameSettings.h"
+#include "core/GameStateManager.h"
+#include "core/GameWindow.h"
+#include "core/InputManager.h"
+#include "data/PetDatabase.h"
+#include "render/GalleryScene.h"
+#include "render/WorldRenderer.h"
+#include "systems/AudioSystem.h"
+#include "ui/CraftingMenu.h"
+#include "ui/HUD.h"
+#include "ui/MainMenu.h"
+#include "ui/PauseMenu.h"
+#include "ui/SettingsMenu.h"
+#include "ui/StarterSelect.h"
+#include "world/CameraController.h"
+#include "world/World.h"
+
+namespace elymon {
+
+// Development-only launch options (command line, see main.cpp). Defaults = normal game.
+struct LaunchOptions {
+    bool gallery = false;           // open the Graphics Preview / Asset Gallery
+    std::string quickstartPet;      // skip the menus and start a run with this starter
+    bool starterSelect = false;     // open the starter pet selection directly
+    std::string screenshotPath;     // save one screenshot, then quit
+    int screenshotFrame = 90;
+    int galleryPage = 0;
+    float galleryZoom = 1.0f;
+    float galleryPanX = 0.0f;
+    float galleryPanY = 0.0f;
+};
+
+// Owns every system and runs the main loop: input -> update -> render.
+class Game {
+public:
+    explicit Game(GameConfig config, LaunchOptions options = {});
+    int Run();
+
+private:
+    enum class Command {
+        None,
+        NewGame,       // opens the starter pet selection
+        StartRun,      // starter chosen
+        OpenSettings,
+        OpenCrafting,
+        CloseOverlay,
+        Craft,
+        ToMainMenu,
+        ToggleFullscreen,
+        Quit
+    };
+
+    void DrawLoadingFrame();
+    void CaptureScreenshotIfRequested();
+    void HandleGlobalInput();
+    void HandleDevTools();
+    void Update(float dt);
+    void UpdateGameplay(float dt);
+    void UpdateMenuCamera(float dt);
+    void Render(float dt);
+    void ExecuteCommand();
+    void StartNewGame(const std::string& petId, const std::string& playerName);
+    ui::Context MakeUIContext(float dt) const;
+    RenderScene MakeScene(bool inSession) const;
+
+    // Declaration order matters: the window is created first and destroyed last,
+    // so GPU and audio resources are released while it still exists.
+    GameConfig config_;
+    LaunchOptions options_;
+    EquipmentConfig equipmentConfig_;
+    PetDatabase pets_;
+    GameWindow window_;
+    AssetManager assets_;
+    AudioSystem audio_;
+    InputManager input_;
+    GameStateManager states_;
+    GameSettings settings_;
+
+    World world_;
+    GameSession session_;
+    CameraController camera_;
+    CameraController menuCamera_;
+    WorldRenderer worldRenderer_;
+
+    MainMenu mainMenu_;
+    PauseMenu pauseMenu_;
+    SettingsMenu settingsMenu_;
+    CraftingMenu craftingMenu_;
+    StarterSelect starterSelect_;
+    HUD hud_;
+    GalleryScene gallery_;
+    bool galleryActive_ = false;
+    long long frameIndex_ = 0;
+
+    Command pending_ = Command::None;
+    ToolKind pendingTool_ = ToolKind::Sword;
+    float time_ = 0.0f;
+    float fade_ = 1.0f;
+    float hintTimer_ = 0.0f;
+    float lastFrameMs_ = 0.0f;
+    int lastCursor_ = -1;
+    bool quit_ = false;
+};
+
+}  // namespace elymon

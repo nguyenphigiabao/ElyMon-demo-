@@ -1,0 +1,386 @@
+#include "render/GalleryScene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "core/InputManager.h"
+#include "core/MathUtils.h"
+#include "data/PetDatabase.h"
+#include "gfx/PetArt.h"
+#include "gfx/ProceduralArt.h"
+#include "gfx/Shapes.h"
+#include "render/SpriteDraw.h"
+#include "render/WorldRenderer.h"
+
+namespace elymon {
+
+using namespace elymon::math;
+
+namespace {
+
+const char* kPageNames[GalleryScene::kPageCount] = {"Characters & Pets", "Environment", "Items & Icons",
+                                                    "Pet Close-ups"};
+
+constexpr float kZoomSteps[] = {1.0f, 2.0f, 3.0f};
+
+// Throw-away player poses, kept outside the class so the header stays light.
+struct PlayerPose {
+    Player player;
+    HeldItem item = HeldItem::Hands;
+    int tier = 0;
+    Vector2 position{0.0f, 0.0f};
+    bool walking = false;
+    bool swinging = false;
+    float swingTimer = 0.0f;
+};
+std::vector<PlayerPose> gPoses;
+
+}  // namespace
+
+void GalleryScene::Init(const AssetManager& assets, const PetDatabase& pets, const GameConfig& config,
+                        const EquipmentConfig& equipment) {
+    assets_ = &assets;
+    config_ = config;
+    equipment_ = equipment;
+    font_ = &assets.GetFont(FontRole::UI);
+
+    pets_.clear();
+    for (const PetData* data : pets.Starters()) {
+        Pet pet;
+        pet.Init(data, config.pets, 1);
+        pets_.push_back(pet);
+    }
+
+    skillIcons_.clear();
+    for (const PetData& pet : pets.Pets()) {
+        std::vector<std::string> ids{pet.basicAttack, pet.passive};
+        for (const std::string& s : pet.skills) ids.push_back(s);
+        for (const std::string& id : ids) {
+            if (id.empty() || !assets.Has(sprites::SkillIcon(id))) continue;
+            if (std::find(skillIcons_.begin(), skillIcons_.end(), id) == skillIcons_.end()) skillIcons_.push_back(id);
+        }
+    }
+
+    gPoses.clear();
+    const HeldItem items[] = {HeldItem::Hands, HeldItem::Sword, HeldItem::Axe,
+                              HeldItem::Pickaxe, HeldItem::Apple, HeldItem::Feeder};
+    for (int i = 0; i < 6; ++i) {
+        PlayerPose pose;
+        pose.player.Reset(config.player, config.progression, {0.0f, 0.0f});
+        pose.item = items[i];
+        pose.tier = i % kTierCount;
+        pose.position = {-425.0f + static_cast<float>(i) * 170.0f, -260.0f};
+        gPoses.push_back(pose);
+    }
+    {
+        PlayerPose walk;
+        walk.player.Reset(config.player, config.progression, {0.0f, 0.0f});
+        walk.walking = true;
+        walk.position = {-425.0f, 300.0f};
+        gPoses.push_back(walk);
+        PlayerPose swing;
+        swing.player.Reset(config.player, config.progression, {0.0f, 0.0f});
+        swing.item = HeldItem::Axe;
+        swing.tier = 2;
+        swing.swinging = true;
+        swing.position = {-255.0f, 300.0f};
+        gPoses.push_back(swing);
+        PlayerPose punch;
+        punch.player.Reset(config.player, config.progression, {0.0f, 0.0f});
+        punch.swinging = true;
+        punch.position = {-85.0f, 300.0f};
+        gPoses.push_back(punch);
+    }
+
+    const UnitKind kinds[3] = {UnitKind::TrainingDummy, UnitKind::SparringDummy, UnitKind::MovingTarget};
+    for (int i = 0; i < 3; ++i) {
+        units_[i] = Unit{};
+        units_[i].kind = kinds[i];
+        units_[i].radius = 30.0f;
+        units_[i].position = {85.0f + static_cast<float>(i) * 170.0f, 300.0f};
+    }
+}
+
+void GalleryScene::SetView(int page, float zoom, Vector2 pan) {
+    page_ = std::clamp(page, 0, kPageCount - 1);
+    pan_ = pan;
+    zoom_ = std::clamp(zoom, 0.5f, 4.0f);
+    zoomShown_ = zoom_;
+}
+
+GalleryScene::Action GalleryScene::Update(float dt, const InputManager& input) {
+    if (input.IsPressed(elymon::Action::MenuBack)) return Action::Exit;
+    if (input.IsPressed(elymon::Action::MenuRight)) page_ = (page_ + 1) % kPageCount;
+    if (input.IsPressed(elymon::Action::MenuLeft)) page_ = (page_ + kPageCount - 1) % kPageCount;
+    if (IsKeyPressed(KEY_Z)) {
+        int idx = 0;
+        for (int i = 0; i < 3; ++i) {
+            if (std::fabs(zoom_ - kZoomSteps[i]) < 0.01f) idx = i;
+        }
+        zoom_ = kZoomSteps[(idx + 1) % 3];
+    }
+    if (IsKeyPressed(KEY_R)) {
+        zoom_ = 1.0f;
+        pan_ = {0.0f, 0.0f};
+    }
+    const float wheel = GetMouseWheelMove();
+    if (wheel != 0.0f) zoom_ = std::clamp(zoom_ * (wheel > 0.0f ? 1.15f : 1.0f / 1.15f), 0.5f, 4.0f);
+    if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
+        const Vector2 d = GetMouseDelta();
+        pan_ = Sub(pan_, Scale(d, 1.0f / std::max(0.1f, zoomShown_)));
+    }
+    zoomShown_ = Lerp(zoomShown_, zoom_, ExpSmoothing(12.0f, dt));
+    simTime_ += dt;
+
+    // Animate the throw-away characters exactly like the game would.
+    for (PlayerPose& pose : gPoses) {
+        pose.player.SetPosition({0.0f, 0.0f});
+        const Vector2 move = pose.walking ? Vector2{1.0f, 0.0f} : Vector2{0.0f, 0.0f};
+        pose.player.Update(dt, move, {200.0f, pose.swinging ? 0.0f : 30.0f});
+        if (pose.swinging) {
+            pose.swingTimer -= dt;
+            if (pose.swingTimer <= 0.0f && !pose.player.IsSwinging()) {
+                pose.player.StartSwing(pose.item == HeldItem::Hands ? 0.35f : 0.6f, 0.3f);
+                pose.swingTimer = 0.9f;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < pets_.size(); ++i) {
+        Pet& pet = pets_[i];
+        pet.animTime += dt;
+        pet.attackAnim = std::max(0.0f, pet.attackAnim - dt * 3.0f);
+        pet.castAnim = std::max(0.0f, pet.castAnim - dt * 3.0f);
+        pet.levelUpGlow = std::max(0.0f, pet.levelUpGlow - dt);
+    }
+    for (Unit& u : units_) {
+        u.wobble = std::max(0.0f, u.wobble - dt * 2.0f);
+        u.attackAnim = std::max(0.0f, u.attackAnim - dt * 2.0f);
+        u.hitFlash = std::max(0.0f, u.hitFlash - dt * 4.0f);
+    }
+    // Periodic attack / cast / level-up so those animations can be reviewed too.
+    const int beat = static_cast<int>(simTime_ / 1.6f);
+    static int lastBeat = -1;
+    if (beat != lastBeat) {
+        lastBeat = beat;
+        for (std::size_t i = 0; i < pets_.size(); ++i) {
+            if ((beat + static_cast<int>(i)) % 3 == 0) pets_[i].attackAnim = 1.0f;
+        }
+        units_[0].wobble = 1.0f;
+        units_[0].hitFlash = 1.0f;
+        units_[1].attackAnim = 1.0f;
+    }
+    return Action::None;
+}
+
+void GalleryScene::Label(const std::string& text, Vector2 worldPos, float size) {
+    if (font_ == nullptr) return;
+    ui::DrawTextCentered(*font_, text, worldPos, size * labelScale_, Color{255, 246, 226, 235},
+                         gfx::WithAlpha(ui::theme::kOutline, 0.9f), 2.5f * labelScale_);
+}
+
+void GalleryScene::DrawGround(Rectangle view) {
+    const Color ground = config_.world.greenForest.groundColor;
+    DrawRectangleRec(view, ground);
+    // Faint 200-unit grid: makes sizes comparable between pages.
+    const Color line = gfx::WithAlpha(gfx::Shade(ground, 0.85f), 0.5f);
+    const float x0 = std::floor(view.x / 200.0f) * 200.0f;
+    const float y0 = std::floor(view.y / 200.0f) * 200.0f;
+    for (float x = x0; x < view.x + view.width; x += 200.0f) DrawLineEx({x, view.y}, {x, view.y + view.height}, 2.0f, line);
+    for (float y = y0; y < view.y + view.height; y += 200.0f) DrawLineEx({view.x, y}, {view.x + view.width, y}, 2.0f, line);
+}
+
+void GalleryScene::DrawCharacters(WorldRenderer& renderer, float time) {
+    const char* itemNames[] = {"Hands", "Sword", "Axe", "Pickaxe", "Apple", "Feeder"};
+    for (std::size_t i = 0; i < gPoses.size(); ++i) {
+        PlayerPose& pose = gPoses[i];
+        pose.player.SetPosition(pose.position);
+        renderer.PreviewPlayer(pose.player, pose.item, pose.tier, time);
+        std::string label = i < 6 ? itemNames[i] : (pose.walking ? "Walk" : (pose.item == HeldItem::Hands ? "Punch" : "Chop"));
+        Label(label, {pose.position.x, pose.position.y + 72.0f});
+    }
+    Label("Player", {-600.0f, -260.0f}, 22.0f);
+
+    Label("Pets (idle)", {-600.0f, -40.0f}, 22.0f);
+    Label("Pets (run)", {-600.0f, 130.0f}, 22.0f);
+    for (std::size_t i = 0; i < pets_.size(); ++i) {
+        Pet& pet = pets_[i];
+        const float x = -425.0f + static_cast<float>(i) * 170.0f;
+        pet.position = {x, -40.0f};
+        pet.velocity = {0.0f, 0.0f};
+        pet.facing = 0.0f;
+        renderer.PreviewPet(pet, time);
+        Label(pet.Data()->name, {x, 20.0f});
+
+        // Same pet running, sampled with a fake velocity.
+        Pet runner = pet;
+        runner.position = {x, 130.0f};
+        runner.velocity = {runner.MoveSpeed(), 0.0f};
+        runner.animTime = pet.animTime + 0.37f * static_cast<float>(i);
+        runner.attackAnim = 0.0f;
+        renderer.PreviewPet(runner, time);
+    }
+
+    const char* unitNames[] = {"Training Dummy", "Sparring Dummy", "Moving Target"};
+    for (int i = 0; i < 3; ++i) {
+        renderer.PreviewUnit(units_[i], time);
+        Label(unitNames[i], {units_[i].position.x, units_[i].position.y + 62.0f});
+    }
+}
+
+void GalleryScene::DrawEnvironment(WorldRenderer& renderer, float time) {
+    auto prop = [&](PropKind kind, int variant, Vector2 pos, float radius, float collider, bool active = true) {
+        WorldProp p;
+        p.kind = kind;
+        p.variant = static_cast<std::uint8_t>(variant);
+        p.position = pos;
+        p.radius = radius;
+        p.colliderRadius = collider;
+        p.rotation = 0.0f;
+        p.phase = static_cast<float>(variant) * 1.3f;
+        p.active = active;
+        renderer.PreviewProp(p, time);
+    };
+    const float tree = 135.0f;
+    for (int v = 0; v < 3; ++v) {
+        const Vector2 pos{-520.0f + static_cast<float>(v) * 330.0f, -230.0f};
+        prop(PropKind::Tree, v, pos, tree, tree * config_.world.greenForest.treeTrunkColliderRatio);
+        Label("Tree " + std::to_string(v), {pos.x, pos.y + tree + 22.0f});
+    }
+    {
+        const Vector2 pos{470.0f, -230.0f};
+        prop(PropKind::Tree, 0, pos, tree, tree * config_.world.greenForest.treeTrunkColliderRatio, false);
+        Label("Stump", {pos.x, pos.y + 60.0f});
+    }
+    for (int v = 0; v < 3; ++v) {
+        const Vector2 pos{-560.0f + static_cast<float>(v) * 150.0f, 110.0f};
+        prop(PropKind::Rock, v, pos, 56.0f, 50.0f);
+        Label("Rock " + std::to_string(v), {pos.x, pos.y + 80.0f});
+    }
+    for (int v = 0; v < 3; ++v) {
+        const Vector2 pos{-80.0f + static_cast<float>(v) * 120.0f, 110.0f};
+        prop(PropKind::Bush, v, pos, 40.0f, 0.0f);
+        Label("Bush " + std::to_string(v), {pos.x, pos.y + 70.0f});
+    }
+    for (int v = 0; v < 2; ++v) {
+        const Vector2 pos{330.0f + static_cast<float>(v) * 150.0f, 110.0f};
+        prop(PropKind::Log, v, pos, 40.0f, 22.0f);
+        Label("Log " + std::to_string(v), {pos.x, pos.y + 70.0f});
+    }
+    float x = -560.0f;
+    for (int v = 0; v < 3; ++v, x += 70.0f) prop(PropKind::GrassTuft, v, {x, 300.0f}, 20.0f, 0.0f);
+    Label("Grass", {-490.0f, 345.0f});
+    x = -320.0f;
+    for (int v = 0; v < 3; ++v, x += 50.0f) prop(PropKind::Flower, v, {x, 300.0f}, 11.0f, 0.0f);
+    Label("Flowers", {-270.0f, 345.0f});
+    x = -130.0f;
+    for (int v = 0; v < 2; ++v, x += 45.0f) prop(PropKind::Pebble, v, {x, 300.0f}, 10.0f, 0.0f);
+    Label("Pebbles", {-108.0f, 345.0f});
+    x = 40.0f;
+    for (int v = 0; v < 3; ++v, x += 130.0f) prop(PropKind::LeafDecal, v, {x, 300.0f}, 55.0f, 0.0f);
+    Label("Ground leaves", {170.0f, 375.0f});
+}
+
+void GalleryScene::DrawItems(float time) {
+    (void)time;
+    const Color panel{22, 26, 32, 235};
+    DrawRectangleRounded({-640.0f, -380.0f, 1280.0f, 760.0f}, 0.04f, 12, panel);
+
+    // Tools: one row per tool, one column per tier.
+    const char* toolNames[] = {"Sword", "Axe", "Pickaxe"};
+    const ToolKind kinds[] = {ToolKind::Sword, ToolKind::Axe, ToolKind::Pickaxe};
+    for (int t = 0; t < 3; ++t) {
+        for (int tier = 0; tier < kTierCount; ++tier) {
+            const Sprite& s = assets_->Get(assets_->Find(sprites::ToolSpriteId(kinds[t], tier)));
+            const Vector2 pos{-560.0f + static_cast<float>(tier) * 110.0f, -300.0f + static_cast<float>(t) * 100.0f};
+            DrawSpriteCentered(s, pos, s.baseRadius * 0.95f, -35.0f, WHITE);
+        }
+        Label(toolNames[t], {-620.0f + 20.0f, -300.0f + static_cast<float>(t) * 100.0f + 40.0f}, 15.0f);
+    }
+    for (int tier = 0; tier < kTierCount; ++tier) {
+        Label(equipment_.tiers[static_cast<std::size_t>(tier)].name, {-560.0f + static_cast<float>(tier) * 110.0f, -360.0f},
+              15.0f);
+    }
+
+    // Items and resource icons (hotbar size and 2x).
+    const char* itemIds[] = {sprites::kApple, sprites::kFeeder, sprites::kFist, sprites::kIconWood, sprites::kIconStone,
+                             sprites::kIconGold, sprites::kIconShard, sprites::kIconCore};
+    const char* itemNames[] = {"Apple", "Crossbow", "Hands", "Wood", "Stone", "Gold", "Shard", "Core"};
+    for (int i = 0; i < 8; ++i) {
+        const Sprite& s = assets_->Get(assets_->Find(itemIds[i]));
+        const Vector2 small{50.0f + static_cast<float>(i) * 72.0f, -310.0f};
+        const Vector2 big{50.0f + static_cast<float>(i) * 72.0f, -220.0f};
+        DrawRectangleRounded({small.x - 28.0f, small.y - 28.0f, 56.0f, 56.0f}, 0.25f, 8, Color{40, 44, 52, 255});
+        DrawSpriteCentered(s, small, 20.0f, 0.0f, WHITE);
+        DrawSpriteCentered(s, big, 32.0f, 0.0f, WHITE);
+        Label(itemNames[i], {big.x, big.y + 48.0f}, 13.0f);
+    }
+
+    // Skill icons (hotbar size).
+    for (std::size_t i = 0; i < skillIcons_.size(); ++i) {
+        const Sprite& s = assets_->Get(assets_->Find(sprites::SkillIcon(skillIcons_[i])));
+        const int col = static_cast<int>(i % 12);
+        const int row = static_cast<int>(i / 12);
+        const Vector2 pos{-560.0f + static_cast<float>(col) * 100.0f, 50.0f + static_cast<float>(row) * 110.0f};
+        DrawSpriteCentered(s, pos, 34.0f, 0.0f, WHITE);
+        std::string name = skillIcons_[i];
+        if (name.size() > 13) name = name.substr(0, 12) + ".";
+        Label(name, {pos.x, pos.y + 48.0f}, 12.0f);
+    }
+}
+
+void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt) {
+    (void)dt;
+    const float screenW = static_cast<float>(ctx.screenWidth);
+    const float screenH = static_cast<float>(ctx.screenHeight);
+    Camera2D cam{};
+    cam.offset = {screenW * 0.5f, screenH * 0.5f + ctx.S(30.0f)};
+    cam.target = pan_;
+    const float closeUp = page_ == 3 ? 2.4f : 1.0f;
+    cam.zoom = zoomShown_ * closeUp * screenH / 1080.0f * 0.95f;
+    labelScale_ = (screenH / 1080.0f) / cam.zoom;
+
+    ClearBackground(config_.world.greenForest.outsideColor);
+    const Vector2 tl = GetScreenToWorld2D({0.0f, 0.0f}, cam);
+    const Vector2 br = GetScreenToWorld2D({screenW, screenH}, cam);
+    BeginMode2D(cam);
+    DrawGround({tl.x, tl.y, br.x - tl.x, br.y - tl.y});
+    switch (page_) {
+        case 0: DrawCharacters(renderer, time); break;
+        case 1: DrawEnvironment(renderer, time); break;
+        case 2: DrawItems(time); break;
+        case 3: {
+            for (std::size_t i = 0; i < pets_.size(); ++i) {
+                Pet& pet = pets_[i];
+                const float x = -190.0f + static_cast<float>(i % 3) * 190.0f;
+                const float y = -80.0f + static_cast<float>(i / 3) * 170.0f;
+                pet.position = {x, y};
+                pet.velocity = {0.0f, 0.0f};
+                pet.facing = (i % 2 == 0) ? 0.0f : kPi;  // both facings, to review rotation
+                renderer.PreviewPet(pet, time);
+                Label(pet.Data()->name, {x, y + 62.0f}, 16.0f);
+            }
+            break;
+        }
+        default: break;
+    }
+    EndMode2D();
+
+    // Header
+    const Rectangle bar{0.0f, 0.0f, screenW, ctx.S(64.0f)};
+    DrawRectangleRec(bar, Color{16, 20, 26, 225});
+    const std::string title = std::string("ELYMON  Graphics Preview  -  ") + kPageNames[page_] + "  (" +
+                              std::to_string(page_ + 1) + "/" + std::to_string(kPageCount) + ")";
+    ui::DrawTextOutlined(*ctx.font, title, {ctx.S(24.0f), ctx.S(10.0f)}, ctx.S(28.0f), ui::theme::kGold,
+                         ui::theme::kOutline, ctx.S(2.0f));
+    char zoomText[64];
+    std::snprintf(zoomText, sizeof(zoomText), "zoom %.1fx", zoomShown_ * closeUp);
+    const std::string help = std::string(zoomText) +
+                             "   A/D or arrows: page   Z: 1x/2x/3x   wheel: zoom   RMB drag: pan   R: reset   ESC: exit";
+    ui::DrawTextOutlined(*ctx.font, help, {ctx.S(24.0f), ctx.S(40.0f)}, ctx.S(17.0f), ui::theme::kTextMuted,
+                         ui::theme::kOutline, ctx.S(1.5f));
+    DrawText(TextFormat("%d FPS", GetFPS()), static_cast<int>(screenW - ctx.S(110.0f)), static_cast<int>(ctx.S(20.0f)),
+             static_cast<int>(ctx.S(22.0f)), ui::theme::kGood);
+}
+
+}  // namespace elymon

@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "window": {
+    "title": "ELYMON",
+    "width": 1920,
+    "height": 1080,
+    "minWidth": 1024,
+    "minHeight": 576,
+    "targetFps": 144,
+    "vsync": true,
+    "msaa": true,
+    "startFullscreen": false,
+    "maxFrameTime": 0.05
+  },
+  "camera": {
+    "smoothing": 7.5,
+    "baseZoom": 1.15,
+    "referenceHeight": 1080,
+    "boundsMargin": 260,
+    "menuDriftSpeed": 0.06
+  },
+  "player": {
+    "defaultName": "Explorer",
+    "radius": 34,
+    "moveSpeed": 280,
+    "acceleration": 16,
+    "baseMaxHp": 100,
+    "startLevel": 1
+  },
+  "world": {
+    "width": 6000,
+    "height": 6000,
+    "seed": 20261126,
+    "spawnClearRadius": 420,
+    "gridCellSize": 256,
+    "placementAttempts": 40,
+    "propPadding": 14,
+    "edgeMargin": 60,
+    "greenForest": {
+      "groundColor": "#4B7C35",
+      "outsideColor": "#2E5224",
+      "borderColor": "#24401C",
+      "lightPatchColor": "#609642",
+      "darkPatchColor": "#3A662A",
+      "leafDecalColor": "#629442",
+      "trees": { "count": 175, "minRadius": 105, "maxRadius": 165 },
+      "rocks": { "count": 150, "minRadius": 32, "maxRadius": 64 },
+      "bushes": { "count": 360, "minRadius": 26, "maxRadius": 44 },
+      "grassTufts": { "count": 1500, "minRadius": 12, "maxRadius": 22 },
+      "flowers": { "count": 450, "minRadius": 7, "maxRadius": 11 },
+      "pebbles": { "count": 380, "minRadius": 5, "maxRadius": 10 },
+      "leafDecals": { "count": 950, "minRadius": 34, "maxRadius": 72 },
+      "groundPatches": { "count": 120, "minRadius": 240, "maxRadius": 520 },
+      "logs": { "count": 70, "minRadius": 34, "maxRadius": 46 },
+      "spawnLogs": 5,
+      "treeTrunkColliderRatio": 0.26,
+      "rockColliderRatio": 0.9,
+      "logColliderRatio": 0.55,
+      "canopyFadeAlpha": 0.42,
+      "leafDecalAlpha": 0.5,
+      "patchAlpha": 0.35
+    },
+    "trainingGround": {
+      "enabled": true,
+      "offsetX": 760,
+      "offsetY": 0,
+      "radius": 320,
+      "dummies": 3,
+      "movingTargets": 2,
+      "sparringDummies": 1,
+      "dummyHp": 600,
+      "dummyDefense": 0,
+      "movingTargetHp": 400,
+      "movingTargetSpeed": 110,
+      "sparringDamage": 6,
+      "sparringInterval": 2.5,
+      "sparringRange": 95,
+      "respawnSeconds": 2.5
+    }
+  },
+  "progression": {
+    "maxLevel": 50,
+    "expBase": 100,
+    "expExponent": 1.5,
+    "hpPerLevel": 10,
+    "attackPerLevel": 1,
+    "defensePerLevel": 1,
+    "baseAttack": 0,
+    "baseDefense": 2,
+    "baseAttackSpeed": 1.0
+  },
+  "resources": {
+    "tree": { "maxDurability": 10, "rewardMultiplier": 1, "expPerUnit": 3, "goldOnDeplete": 4, "respawnSeconds": 45 },
+    "log": { "maxDurability": 4, "rewardMultiplier": 1, "expPerUnit": 3, "goldOnDeplete": 2, "respawnSeconds": 30 },
+    "rock": { "maxDurability": 12, "rewardMultiplier": 1, "expPerUnit": 5, "goldOnDeplete": 6, "respawnSeconds": 60 },
+    "respawnClearance": 24
+  },
+  "items": {
+    "appleDropChance": 0.2,
+    "appleHeal": 15,
+    "appleMaxStack": 999,
+    "appleCooldown": 1.0,
+    "feederCooldown": 1.5,
+    "feederRange": 650,
+    "feederProjectileSpeed": 780,
+    "feedHeal": 15,
+    "feedExp": 25
+  },
+  "pets": {
+    "maxLevel": 50,
+    "expBase": 100,
+    "expExponent": 1.5,
+    "mythicalLevel": 40,
+    "awakenedLevel": 20,
+    "postMythicalBonus": 0.25,
+    "skillPointLevels": [1, 3, 5, 7, 10, 12, 15, 17, 20, 22, 25, 27, 30, 33, 36, 40, 45, 50],
+    "rankLevels": {
+      "Q": [1, 10, 20, 30, 40],
+      "E": [5, 12, 22, 32, 42],
+      "F": [10, 15, 25, 35, 45],
+      "R": [40, 45, 50]
+    },
+    "respawnSeconds": 75,
+    "followDistance": 110,
+    "leashDistance": 1100,
+    "catchUpDistance": 420,
+    "catchUpMultiplier": 1.45,
+    "stuckTeleportSeconds": 3,
+    "castTime": 0.18,
+    "dashSpeed": 1500
+  },
+  "ui": {
+    "baseScale": 1.0,
+    "controlsHintSeconds": 10,
+    "showFps": true
+  }
+}

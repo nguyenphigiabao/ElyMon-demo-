@@ -1,0 +1,545 @@
+// Phase 3 drawing: training ground, pets, targets, projectiles, ground zones,
+// skill indicators, markers, status visuals and overhead health bars.
+// Member functions of WorldRenderer, kept in their own file for readability.
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+#include "core/GameSession.h"
+#include "core/MathUtils.h"
+#include "gfx/Palette.h"
+#include "gfx/PetArt.h"
+#include "gfx/ProceduralArt.h"
+#include "gfx/Shapes.h"
+#include "render/SpriteDraw.h"
+#include "render/WorldRenderer.h"
+#include "ui/UI.h"
+#include "world/World.h"
+
+namespace elymon {
+
+using namespace elymon::math;
+
+namespace {
+constexpr Color kInk{42, 31, 23, 255};
+
+void FillCircleAlpha(Vector2 c, float r, Color color, float alpha) { DrawCircleV(c, r, gfx::WithAlpha(color, alpha)); }
+
+void RingAlpha(Vector2 c, float r, float width, Color color, float alpha) {
+    DrawRing(c, std::max(0.0f, r - width), r, 0.0f, 360.0f, 64, gfx::WithAlpha(color, alpha));
+}
+
+void FillSector(Vector2 o, float angle, float spread, float range, Color color, int steps = 18) {
+    for (int i = 0; i < steps; ++i) {
+        const float a0 = angle - spread * 0.5f + spread * static_cast<float>(i) / static_cast<float>(steps);
+        const float a1 = angle - spread * 0.5f + spread * static_cast<float>(i + 1) / static_cast<float>(steps);
+        gfx::FillTriangle(o, Add(o, Scale(FromAngle(a0), range)), Add(o, Scale(FromAngle(a1), range)), color);
+    }
+}
+
+void Bar(Vector2 center, float width, float height, float ratio, Color fill) {
+    const Rectangle back{center.x - width * 0.5f - 2.0f, center.y - height * 0.5f - 2.0f, width + 4.0f, height + 4.0f};
+    DrawRectangleRounded(back, 1.0f, 8, Color{24, 18, 12, 220});
+    const Rectangle in{center.x - width * 0.5f, center.y - height * 0.5f, width * Clamp(ratio, 0.0f, 1.0f), height};
+    if (in.width > 0.5f) DrawRectangleRounded(in, 1.0f, 8, fill);
+}
+}  // namespace
+
+void WorldRenderer::InitCombatArt(const AssetManager& assets) {
+    dummy_ = assets.Find(sprites::kDummy);
+    sparringDummy_ = assets.Find(sprites::kSparringDummy);
+    movingTarget_ = assets.Find(sprites::kMovingTarget);
+    apple_ = assets.Find(sprites::kApple);
+    feeder_ = assets.Find(sprites::kFeeder);
+}
+
+void WorldRenderer::DrawTrainingGround(const World& world, const Font* font) {
+    const Vector2 c = world.TrainingCenter();
+    const float r = world.Config().training.radius;
+    DrawSprite(assets_->Get(softGlow_), c, r * 1.15f, 0.0f, Color{176, 146, 96, 110});
+    RingAlpha(c, r * 0.92f, 6.0f, Color{120, 92, 56, 255}, 0.35f);
+    // Fence posts around the ring
+    for (int i = 0; i < 18; ++i) {
+        const float a = kTau * static_cast<float>(i) / 18.0f;
+        if (std::fabs(std::sin(a)) < 0.2f && std::cos(a) < 0.0f) continue;  // gate towards the spawn
+        const Vector2 p = Add(c, Scale(FromAngle(a), r * 0.95f));
+        gfx::FillCircleOutlined(p, 7.0f, 3.0f, Color{150, 104, 60, 255}, kInk);
+    }
+    if (font != nullptr) {
+        ui::DrawTextCentered(*font, "Training Ground", {c.x, c.y - r * 0.95f - 34.0f}, 30.0f, Color{255, 240, 200, 230},
+                             gfx::WithAlpha(ui::theme::kOutline, 0.85f), 3.0f);
+    }
+}
+
+void WorldRenderer::DrawZones(const GameSession& session, float time) {
+    for (const GroundZone& z : session.Combat().Zones()) {
+        const float fade = std::min({1.0f, z.age / 0.2f, z.remaining / 0.4f});
+        const Color base = CombatSystem::ElementColor(z.element);
+        const Color accent = CombatSystem::ElementAccent(z.element);
+        DrawSprite(assets_->Get(softGlow_), z.position, z.radius * 1.1f, 0.0f, gfx::WithAlpha(base, 0.45f * fade));
+        FillCircleAlpha(z.position, z.radius, base, 0.18f * fade);
+        if (!z.small) RingAlpha(z.position, z.radius, 4.0f, accent, 0.7f * fade);
+        switch (z.element) {
+            case Element::Ice:
+                for (int i = 0; i < 6; ++i) {  // frost cracks
+                    const float a = kTau * static_cast<float>(i) / 6.0f + 0.3f;
+                    DrawLineEx(z.position, Add(z.position, Scale(FromAngle(a), z.radius * 0.85f)), 2.5f,
+                               gfx::WithAlpha(WHITE, 0.5f * fade));
+                }
+                break;
+            case Element::Poison:
+                for (int i = 0; i < 7; ++i) {  // bubbling
+                    const float phase = time * 2.0f + static_cast<float>(i) * 1.7f;
+                    const float grow = std::fmod(phase, 1.0f);
+                    const Vector2 p = Add(z.position, Scale(FromAngle(static_cast<float>(i) * 2.4f), z.radius * 0.6f *
+                                                                                                    std::fabs(std::sin(static_cast<float>(i) * 1.3f))));
+                    RingAlpha(p, 4.0f + grow * 9.0f, 2.0f, accent, (1.0f - grow) * 0.8f * fade);
+                }
+                break;
+            case Element::Fire:
+                for (int i = 0; i < 3; ++i) {  // flickering flames
+                    const float f = 0.6f + 0.4f * std::sin(time * 14.0f + static_cast<float>(i) * 2.0f);
+                    const Vector2 p = Add(z.position, {static_cast<float>(i - 1) * z.radius * 0.4f, 0.0f});
+                    FillCircleAlpha(p, z.radius * 0.35f * f, accent, 0.6f * fade);
+                }
+                break;
+            default: break;
+        }
+    }
+}
+
+void WorldRenderer::DrawMarkers(const GameSession& session, float time) {
+    const PetController& ai = session.PetAI();
+    if (ai.MarkerTime() > 0.0f && !ai.MarkerIsAttack()) {
+        const float t = ai.MarkerTime();
+        const Vector2 p = ai.MarkerPosition();
+        RingAlpha(p, 10.0f + 26.0f * t, 4.0f, Color{120, 255, 160, 255}, t);
+        FillCircleAlpha(p, 5.0f, Color{120, 255, 160, 255}, t);
+    }
+    if (!session.HasPet()) return;
+    const Pet& pet = session.ActivePet();
+    if (pet.state == PetState::Idle && pet.holdPosition) {
+        RingAlpha(pet.moveTarget, 16.0f + 2.0f * std::sin(time * 4.0f), 3.0f, Color{120, 255, 160, 255}, 0.5f);
+    }
+    if (pet.targetUnit >= 0) {
+        if (const Unit* u = session.Units().Get(pet.targetUnit)) {
+            if (u->alive) {
+                const float r = u->radius + 14.0f;
+                for (int i = 0; i < 4; ++i) {  // rotating red brackets
+                    const float a = time * 2.0f + kTau * static_cast<float>(i) / 4.0f;
+                    DrawRing(u->position, r - 4.0f, r, (a * kRadToDeg), (a * kRadToDeg) + 50.0f, 8,
+                             Color{255, 80, 70, 230});
+                }
+            }
+        }
+    }
+}
+
+void WorldRenderer::DrawIndicators(const GameSession& session, float time) {
+    if (!session.IsAiming() || !session.HasPet()) return;
+    const Pet& pet = session.ActivePet();
+    const SkillSlot slot = static_cast<SkillSlot>(session.AimingSlot());
+    const SkillData* skill = session.Skills().Skill(pet, slot);
+    if (skill == nullptr) return;
+    const int r = std::max(0, pet.SkillRank(slot) - 1);
+    const Color base = CombatSystem::ElementColor(skill->element);
+    const Color fill = gfx::WithAlpha(base, 0.22f);
+    const Color edge = gfx::WithAlpha(base, 0.85f);
+    const Vector2 o = pet.position;
+    const Vector2 aim = session.AimPoint();
+    Vector2 dir = Normalize(Sub(aim, o));
+    if (LengthSq(dir) < 0.5f) dir = FromAngle(pet.facing);
+    const float angle = std::atan2(dir.y, dir.x);
+    const float pulse = 0.85f + 0.15f * std::sin(time * 6.0f);
+
+    switch (skill->targeting) {
+        case SkillTargeting::Direction: {
+            const bool dash = skill->behavior == SkillBehavior::Dash;
+            const float length = dash ? std::clamp(Distance(aim, o), 90.0f, skill->Get("dashDistance", r, 250.0f))
+                                      : skill->Get("range", r, 450.0f);
+            const float width = dash ? skill->Get("pathWidth", r, 44.0f) : skill->Get("projectileRadius", r, 14.0f) * 2.0f;
+            const Vector2 n{-dir.y, dir.x};
+            const Vector2 a0 = Add(o, Scale(n, width * 0.5f));
+            const Vector2 a1 = Sub(o, Scale(n, width * 0.5f));
+            const Vector2 end = Add(o, Scale(dir, length));
+            const Vector2 b0 = Add(end, Scale(n, width * 0.5f));
+            const Vector2 b1 = Sub(end, Scale(n, width * 0.5f));
+            gfx::FillTriangle(a0, a1, b1, fill);
+            gfx::FillTriangle(a0, b1, b0, fill);
+            DrawLineEx(a0, b0, 2.5f, edge);
+            DrawLineEx(a1, b1, 2.5f, edge);
+            const Vector2 tip = Add(end, Scale(dir, 22.0f));
+            gfx::FillTriangle(Add(end, Scale(n, width * 0.5f + 10.0f)), tip, Sub(end, Scale(n, width * 0.5f + 10.0f)),
+                              gfx::WithAlpha(base, 0.7f * pulse));
+            const float explode = skill->Get("explodeRadius", r);
+            if (explode > 0.0f) RingAlpha(end, explode, 3.0f, base, 0.6f);
+            break;
+        }
+        case SkillTargeting::Cone: {
+            const float range = skill->Get("range", r, 200.0f);
+            const float spread = skill->Get("angle", r, 60.0f) * kDegToRad;
+            FillSector(o, angle, spread, range, fill);
+            DrawLineEx(o, Add(o, Scale(FromAngle(angle - spread * 0.5f), range)), 2.5f, edge);
+            DrawLineEx(o, Add(o, Scale(FromAngle(angle + spread * 0.5f), range)), 2.5f, edge);
+            DrawRing(o, range - 3.0f, range, (angle - spread * 0.5f) * kRadToDeg, (angle + spread * 0.5f) * kRadToDeg, 24,
+                     edge);
+            break;
+        }
+        case SkillTargeting::GroundPoint: {
+            const float range = skill->Get("range", r, 350.0f);
+            RingAlpha(o, range, 2.5f, base, 0.45f);
+            const Vector2 p = session.Skills().GroundPoint(pet, *skill, r, aim);
+            const float radius = skill->Get("radius", r, 100.0f);
+            FillCircleAlpha(p, radius, base, 0.22f);
+            RingAlpha(p, radius, 3.0f, base, 0.9f * pulse);
+            break;
+        }
+        case SkillTargeting::SelfArea: {
+            const float radius = skill->Get("radius", r, 150.0f);
+            FillCircleAlpha(o, radius, base, 0.18f);
+            RingAlpha(o, radius, 3.0f, base, 0.9f * pulse);
+            break;
+        }
+        case SkillTargeting::Unit: {
+            const float range = skill->Get("range", r, 350.0f);
+            RingAlpha(o, range, 2.5f, base, 0.45f);
+            const int target = session.Skills().UnitTarget(pet, *skill, r, aim, session.Units());
+            if (const Unit* u = session.Units().Get(target)) {
+                RingAlpha(u->position, u->radius + 12.0f * pulse, 4.0f, base, 0.95f);
+                DrawLineEx(o, u->position, 2.0f, gfx::WithAlpha(base, 0.5f));
+            }
+            break;
+        }
+        case SkillTargeting::Self:
+        case SkillTargeting::None: {
+            RingAlpha(o, pet.Radius() + 18.0f * pulse, 4.0f, base, 0.9f);
+            const float radius = skill->Get("radius", r, 0.0f);
+            if (radius > 0.0f) RingAlpha(o, radius, 2.0f, base, 0.35f);
+            break;
+        }
+    }
+}
+
+void WorldRenderer::DrawUnits(const GameSession& session, float time) {
+    for (const Unit& u : session.Units().Units()) {
+        if (u.alive) DrawUnit(u, time);
+    }
+}
+
+void WorldRenderer::DrawUnit(const Unit& u, float time) {
+    DrawShadow({u.position.x + 5.0f, u.position.y + 8.0f}, u.radius * 1.3f, 0.3f);
+    const SpriteHandle h = u.kind == UnitKind::MovingTarget   ? movingTarget_
+                           : u.kind == UnitKind::SparringDummy ? sparringDummy_
+                                                               : dummy_;
+    const float wobble = std::sin(time * 30.0f) * u.wobble * 9.0f;
+    const float swing = u.kind == UnitKind::SparringDummy ? std::sin(kPi * u.attackAnim) * 35.0f : 0.0f;
+    const float rot = u.facing * kRadToDeg + wobble + swing;
+    const bool frozen = u.status.Has(StatusType::Freeze);
+    const Color tint = frozen ? Color{190, 230, 255, 255}
+                              : (u.status.Has(StatusType::Chill) ? Color{205, 232, 255, 255} : WHITE);
+    DrawSprite(assets_->Get(h), u.position, u.radius, rot, tint);
+    if (u.hitFlash > 0.0f) FillCircleAlpha(u.position, u.radius * 0.95f, WHITE, 0.45f * u.hitFlash);
+    DrawStatusVisuals(u.status, u.position, u.radius, time);
+}
+
+void WorldRenderer::DrawPet(const Pet& pet, float time) {
+    if (!pet.Valid()) return;
+    const std::string& id = pet.Data()->id;
+    auto it = petSprites_.find(id);
+    if (it == petSprites_.end()) {
+        PetSprites s;
+        s.body = assets_->Find(sprites::PetBody(id));
+        s.tail = assets_->Find(sprites::PetTail(id));
+        if (assets_->Has(sprites::PetPaw(id))) s.paw = assets_->Find(sprites::PetPaw(id));
+        if (assets_->Has(sprites::PetWing(id))) s.wing = assets_->Find(sprites::PetWing(id));
+        it = petSprites_.emplace(id, s).first;
+    }
+    const PetSprites& art = it->second;
+    const PetLook& look = PetLookFor(id);
+
+    // Visual size is larger than the collision circle (palette::kPetVisualScale); gameplay is untouched.
+    const float R = pet.Radius() * palette::kPetVisualScale;
+    const float speed = Length(pet.velocity);
+    const float moving = Clamp(speed / 150.0f, 0.0f, 1.0f);
+    const float gait = pet.animTime * (9.0f + 5.0f * moving);
+    const Vector2 forward = FromAngle(pet.facing);
+    const Vector2 side{-forward.y, forward.x};  // the pet's right (+Y in art space)
+    const float facingDeg = pet.facing * kRadToDeg;
+
+    // Attack / cast lunge, running hop (screen-up, the shadow stays put) and snake slither.
+    const float lunge = std::sin(kPi * pet.attackAnim) * R * 0.22f + std::sin(kPi * pet.castAnim) * R * 0.12f;
+    const float hop = std::fabs(std::sin(gait)) * look.hop * R * moving;
+    float slither = 0.0f;
+    float wiggleDeg = 0.0f;
+    if (look.slither) {
+        const float w = pet.animTime * (2.0f + 7.0f * moving);
+        slither = std::sin(w) * R * (0.03f + 0.06f * moving);
+        wiggleDeg = std::sin(w + 1.2f) * (3.0f + 6.0f * moving);
+    }
+    const Vector2 ground = Add(Add(pet.position, Scale(forward, lunge)), Scale(side, slither));
+    const Vector2 pos{ground.x, ground.y - hop};
+    auto local = [&](Vector2 base, float x, float y) { return Add(base, Add(Scale(forward, x * R), Scale(side, y * R))); };
+
+    // Breathing when idle, squash & stretch along the body while running or lunging.
+    const float breathe = 1.0f + 0.025f * std::sin(pet.animTime * 2.6f) * (1.0f - moving);
+    const float stretch = 0.05f * moving * std::cos(2.0f * gait) + 0.08f * std::sin(kPi * pet.attackAnim);
+    const float sx = breathe * (1.0f + stretch);
+    const float sy = breathe * (1.0f - stretch * 0.7f);
+
+    // Element aura motes (purely visual, deterministic in time).
+    const Color aura = CombatSystem::ElementAccent(pet.Data()->element);
+    for (int i = 0; i < 3; ++i) {
+        const float t = std::fmod(time * 0.8f + static_cast<float>(i) / 3.0f, 1.0f);
+        const float a = static_cast<float>(i) * 2.1f + time * 0.6f;
+        const Vector2 p = Add(ground, {std::cos(a) * R * 0.9f, std::sin(a) * R * 0.9f - t * 26.0f});
+        FillCircleAlpha(p, 2.5f + (1.0f - t) * 1.5f, aura, (1.0f - t) * 0.7f);
+    }
+    if (pet.levelUpGlow > 0.0f) {
+        // Level up: expanding golden ring and rising sparkles.
+        const float g = Clamp(pet.levelUpGlow, 0.0f, 1.0f);
+        const float grow = 1.0f - g;
+        FillCircleAlpha(ground, R * 1.4f, CombatSystem::ElementColor(pet.Data()->element), 0.22f * g);
+        RingAlpha(ground, R * (0.9f + 1.4f * grow), 5.0f * g + 1.0f, Color{255, 222, 110, 255}, g);
+        for (int i = 0; i < 6; ++i) {
+            const float a = kTau * static_cast<float>(i) / 6.0f + grow * 1.5f;
+            const Vector2 p = Add(ground, {std::cos(a) * R * (0.6f + grow), std::sin(a) * R * 0.5f - grow * R * 1.6f});
+            const auto star = gfx::MakeStar(p, 4, 7.0f * g + 2.0f, 2.0f * g + 0.6f, a, 1.6f, 24);
+            gfx::FillFan(p, star, gfx::WithAlpha(Color{255, 246, 190, 255}, g));
+        }
+    }
+
+    // Paws stay on the ground and step in diagonal pairs.
+    if (look.legs == 4 && art.paw != kInvalidSprite) {
+        const Sprite& paw = assets_->Get(art.paw);
+        const float stride = look.stride * moving;
+        struct PawSlot {
+            Vector2 at;
+            float phase;
+        };
+        const PawSlot paws[4] = {
+            {{look.frontPaw.x, -look.frontPaw.y}, 0.0f},
+            {{look.frontPaw.x, look.frontPaw.y}, kPi},
+            {{look.backPaw.x, -look.backPaw.y}, kPi},
+            {{look.backPaw.x, look.backPaw.y}, 0.0f},
+        };
+        const Vector2 feetBase = Add(pet.position, Scale(forward, lunge * 0.4f));
+        for (const PawSlot& p : paws) {
+            const float step = std::sin(gait + p.phase);
+            const Vector2 at = local(feetBase, p.at.x + step * stride, p.at.y);
+            const float lift = 1.0f + 0.12f * std::max(0.0f, std::cos(gait + p.phase)) * moving;
+            DrawSprite(paw, at, look.pawRadius * R * lift, facingDeg, WHITE);
+        }
+    }
+
+    // Tail behind the body, swaying more while running.
+    const float sway = std::sin(pet.animTime * (4.0f + 8.0f * moving)) * (12.0f + 14.0f * moving) * look.tailSway;
+    DrawSprite(assets_->Get(art.tail), local(pos, look.tailBase * sx, 0.0f), R, facingDeg + sway - wiggleDeg, WHITE);
+
+    DrawSpriteEx(assets_->Get(art.body), pos, R, facingDeg + wiggleDeg, WHITE, sx, sy);
+
+    // Wings: folded and breathing when idle, flapping while moving or casting.
+    if (look.wings && art.wing != kInvalidSprite) {
+        const Sprite& wing = assets_->Get(art.wing);
+        const float flapRate = 13.0f + 6.0f * moving;
+        float open = moving * (0.30f + 0.30f * std::sin(pet.animTime * flapRate)) + 0.04f * std::sin(pet.animTime * 2.6f);
+        open += 0.55f * std::sin(kPi * pet.castAnim) + 0.25f * std::sin(kPi * pet.attackAnim);
+        const float openDeg = open * kRadToDeg;
+        DrawSpriteEx(wing, local(pos, look.wingRoot.x, -look.wingRoot.y), R, facingDeg + openDeg, WHITE, 1.0f, 1.0f, false);
+        DrawSpriteEx(wing, local(pos, look.wingRoot.x, look.wingRoot.y), R, facingDeg - openDeg, WHITE, 1.0f, 1.0f, true);
+    }
+
+    // Blinking: a short lid close every few seconds, offset per species.
+    std::size_t seed = 0;
+    for (char ch : id) seed = seed * 31u + static_cast<unsigned char>(ch);
+    const float cycle = 3.4f + static_cast<float>(seed % 100u) / 100.0f * 1.8f;
+    const float blinkT = std::fmod(pet.animTime + static_cast<float>(seed % 7u), cycle);
+    if (blinkT < 0.14f && pet.attackAnim <= 0.0f) {
+        const float er = look.eyeRadius * R * 1.15f;
+        for (float s : {-1.0f, 1.0f}) {
+            const Vector2 eye = local(pos, look.eye.x * sx, s * look.eye.y * sy);
+            DrawCircleV(eye, er, look.lid);
+            const Vector2 a = Add(eye, Scale(side, -er * 0.85f));
+            const Vector2 b = Add(eye, Scale(side, er * 0.85f));
+            const Vector2 m = Add(eye, Scale(forward, -er * 0.35f));
+            const float w = std::max(1.6f, R * 0.06f);
+            DrawLineEx(a, m, w, palette::kInk);
+            DrawLineEx(m, b, w, palette::kInk);
+        }
+    }
+
+    if (pet.dashing) {  // speed streaks
+        for (int i = 1; i <= 3; ++i) {
+            const Vector2 back = Sub(pos, Scale(forward, R * 0.8f * static_cast<float>(i)));
+            FillCircleAlpha(back, R * (0.7f - 0.15f * static_cast<float>(i)), CombatSystem::ElementColor(pet.Data()->element), 0.25f);
+        }
+    }
+    DrawStatusVisuals(pet.status, pet.position, R, time);
+}
+
+void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
+    (void)time;
+    for (const Projectile& p : session.Combat().Projectiles()) {
+        const Color base = CombatSystem::ElementColor(p.element);
+        const Color accent = CombatSystem::ElementAccent(p.element);
+        const float angle = std::atan2(p.velocity.y, p.velocity.x);
+        DrawSprite(assets_->Get(softGlow_), p.position, p.radius * 2.4f, 0.0f, gfx::WithAlpha(base, 0.45f));
+        switch (p.look) {
+            case ProjectileLook::Orb:
+                gfx::FillCircleOutlined(p.position, p.radius, 2.5f, base, gfx::Shade(base, 0.6f));
+                DrawCircleV(p.position, p.radius * 0.55f, accent);
+                break;
+            case ProjectileLook::Shard: {
+                const Vector2 f = FromAngle(angle);
+                const Vector2 n{-f.y, f.x};
+                const Vector2 tip = Add(p.position, Scale(f, p.radius * 1.6f));
+                const Vector2 back = Sub(p.position, Scale(f, p.radius * 1.4f));
+                const Vector2 l = Add(p.position, Scale(n, p.radius * 0.6f));
+                const Vector2 r = Sub(p.position, Scale(n, p.radius * 0.6f));
+                gfx::FillTriangle(tip, l, back, base);
+                gfx::FillTriangle(tip, back, r, gfx::Shade(base, 0.8f));
+                gfx::FillTriangle(tip, l, p.position, accent);
+                break;
+            }
+            case ProjectileLook::Feather: {
+                const auto leaf = gfx::MakeLeaf(Sub(p.position, Scale(FromAngle(angle), p.radius * 1.4f)), angle,
+                                                p.radius * 2.8f, p.radius * 1.1f, 8);
+                gfx::FillFan(gfx::Centroid(leaf), leaf, accent);
+                DrawLineEx(Sub(p.position, Scale(FromAngle(angle), p.radius * 1.4f)),
+                           Add(p.position, Scale(FromAngle(angle), p.radius * 1.2f)), 1.5f, base);
+                break;
+            }
+            case ProjectileLook::Bubble:
+                DrawCircleV(p.position, p.radius, gfx::WithAlpha(base, 0.55f));
+                RingAlpha(p.position, p.radius, 2.5f, accent, 0.95f);
+                DrawCircleV({p.position.x - p.radius * 0.35f, p.position.y - p.radius * 0.35f}, p.radius * 0.25f, WHITE);
+                break;
+            case ProjectileLook::Stone:
+                DrawSprite(assets_->Get(propSprites_[static_cast<std::size_t>(PropKind::Pebble)][0]), p.position,
+                           p.radius, p.spin * 40.0f, Color{200, 170, 130, 255});
+                break;
+            case ProjectileLook::Boulder:
+                DrawSprite(assets_->Get(propSprites_[static_cast<std::size_t>(PropKind::Rock)][1]), p.position, p.radius,
+                           p.spin * 60.0f, Color{210, 170, 120, 255});
+                break;
+            case ProjectileLook::Venom:
+                gfx::FillCircleOutlined(p.position, p.radius, 2.5f, base, gfx::Shade(base, 0.55f));
+                DrawCircleV({p.position.x + p.radius * 0.2f, p.position.y - p.radius * 0.1f}, p.radius * 0.5f, accent);
+                break;
+            case ProjectileLook::Apple:
+                DrawSprite(assets_->Get(apple_), p.position, p.radius * 1.1f, p.spin * 50.0f, WHITE);
+                break;
+        }
+    }
+}
+
+void WorldRenderer::DrawCombatEffects(const EffectsSystem& effects) {
+    for (const ConeFlash& c : effects.Cones()) {
+        const float t = c.life / c.maxLife;
+        FillSector(c.origin, c.angle, c.spread, c.range * (1.1f - 0.1f * t), gfx::WithAlpha(c.color, 0.45f * t), 14);
+    }
+    for (const LightningBolt& b : effects.Bolts()) {
+        const float t = b.life / b.maxLife;
+        for (std::size_t i = 1; i < b.points.size(); ++i) {
+            DrawLineEx(b.points[i - 1], b.points[i], b.width * 2.6f, gfx::WithAlpha(b.color, 0.25f * t));
+            DrawLineEx(b.points[i - 1], b.points[i], b.width, gfx::WithAlpha(b.color, t));
+        }
+    }
+}
+
+void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, float radius, float time) {
+    for (const StatusEffect& e : status.All()) {
+        const Color c = StatusColor(e.type);
+        switch (e.type) {
+            case StatusType::Burn:
+            case StatusType::Inferno:
+                for (int i = 0; i < 3; ++i) {
+                    const float t = std::fmod(time * 1.6f + static_cast<float>(i) / 3.0f, 1.0f);
+                    const Vector2 q{p.x + (static_cast<float>(i) - 1.0f) * radius * 0.5f, p.y - t * radius * 1.3f};
+                    FillCircleAlpha(q, 5.0f * (1.0f - t) + 2.0f, c, 0.85f * (1.0f - t));
+                }
+                break;
+            case StatusType::Poison:
+                for (int i = 0; i < 3; ++i) {
+                    const float t = std::fmod(time * 1.1f + static_cast<float>(i) / 3.0f, 1.0f);
+                    const Vector2 q{p.x + std::sin(static_cast<float>(i) * 2.0f) * radius * 0.6f, p.y - t * radius};
+                    RingAlpha(q, 3.0f + 3.0f * t, 2.0f, c, 0.9f * (1.0f - t));
+                }
+                break;
+            case StatusType::Chill:
+                RingAlpha(p, radius + 4.0f, 3.0f, c, 0.6f);
+                break;
+            case StatusType::Freeze: {
+                const Rectangle block{p.x - radius * 1.05f, p.y - radius * 1.05f, radius * 2.1f, radius * 2.1f};
+                DrawRectangleRounded(block, 0.35f, 8, gfx::WithAlpha(c, 0.45f));
+                DrawLineEx({block.x + 6.0f, block.y + 10.0f}, {block.x + radius * 0.7f, block.y + 4.0f}, 3.0f,
+                           gfx::WithAlpha(WHITE, 0.8f));
+                break;
+            }
+            case StatusType::Shock:
+                for (int i = 0; i < 3; ++i) {  // stun stars circling
+                    const float a = time * 6.0f + kTau * static_cast<float>(i) / 3.0f;
+                    const Vector2 q{p.x + std::cos(a) * radius * 0.6f, p.y - radius - 6.0f + std::sin(a) * 6.0f};
+                    FillCircleAlpha(q, 4.0f, c, 0.95f);
+                }
+                break;
+            case StatusType::Decay:
+                RingAlpha(p, radius + 8.0f + 2.0f * std::sin(time * 5.0f), 4.0f, c, 0.55f);
+                break;
+            case StatusType::Shield:
+                FillCircleAlpha(p, radius + 9.0f, c, 0.16f);
+                RingAlpha(p, radius + 9.0f, 3.0f, c, 0.8f);
+                break;
+            case StatusType::Fortify:
+                RingAlpha(p, radius + 5.0f, 3.0f, c, 0.55f);
+                break;
+            case StatusType::Regeneration: {
+                const float t = std::fmod(time * 1.4f, 1.0f);
+                const Vector2 q{p.x + radius * 0.5f, p.y - radius * 0.5f - t * 18.0f};
+                DrawLineEx({q.x - 4.0f, q.y}, {q.x + 4.0f, q.y}, 2.5f, gfx::WithAlpha(c, 1.0f - t));
+                DrawLineEx({q.x, q.y - 4.0f}, {q.x, q.y + 4.0f}, 2.5f, gfx::WithAlpha(c, 1.0f - t));
+                break;
+            }
+            case StatusType::Haste:
+            case StatusType::Overcharge:
+                for (int i = 0; i < 2; ++i) {
+                    const float a = time * 9.0f + static_cast<float>(i) * kPi;
+                    FillCircleAlpha({p.x + std::cos(a) * radius * 1.05f, p.y + std::sin(a) * radius * 1.05f}, 3.0f, c, 0.9f);
+                }
+                break;
+            default: break;
+        }
+    }
+}
+
+void WorldRenderer::DrawOverheadBars(const GameSession& session, const Font* font, float time) {
+    (void)time;
+    for (const Unit& u : session.Units().Units()) {
+        if (!u.alive) continue;
+        const Vector2 top{u.position.x, u.position.y - u.radius - 20.0f};
+        Bar(top, 70.0f, 8.0f, u.hp / u.maxHp, Color{236, 86, 72, 255});
+        // Status pips
+        float x = top.x - 32.0f;
+        for (const StatusEffect& e : u.status.All()) {
+            if (e.type == StatusType::Knockback) continue;
+            gfx::FillCircleOutlined({x, top.y - 12.0f}, 4.5f, 1.5f, StatusColor(e.type), kInk);
+            x += 11.0f;
+        }
+        if (font != nullptr && u.lastDps > 0.5f) {
+            ui::DrawTextCentered(*font, "DPS " + std::to_string(static_cast<int>(u.lastDps + 0.5f)),
+                                 {u.position.x, u.position.y + u.radius + 18.0f}, 16.0f, Color{255, 240, 200, 255},
+                                 ui::theme::kOutline, 2.0f);
+        }
+    }
+    const Player& player = session.GetPlayer();
+    Bar({player.Position().x, player.Position().y + player.Radius() + 16.0f}, 64.0f, 7.0f, player.Hp() / player.MaxHp(),
+        Color{255, 168, 60, 255});
+    if (session.HasPet() && !session.ActivePet().IsKnockedOut()) {
+        const Pet& pet = session.ActivePet();
+        Bar({pet.position.x, pet.position.y + pet.Radius() * palette::kPetVisualScale + 12.0f}, 52.0f, 6.0f,
+            pet.Hp() / pet.MaxHp(),
+            Color{110, 220, 100, 255});
+    }
+}
+
+}  // namespace elymon

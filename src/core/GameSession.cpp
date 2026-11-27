@@ -1,0 +1,494 @@
+#include "core/GameSession.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <string>
+
+#include "core/MathUtils.h"
+#include "systems/AudioSystem.h"
+#include "world/World.h"
+
+namespace elymon {
+
+using namespace elymon::math;
+
+namespace {
+constexpr Color kGoodText{255, 246, 226, 255};
+constexpr Color kGoldText{255, 214, 92, 255};
+constexpr Color kWarnText{255, 170, 120, 255};
+constexpr Color kWoodText{255, 222, 170, 255};
+constexpr Color kStoneText{214, 222, 232, 255};
+constexpr Color kExpText{150, 220, 255, 255};
+
+std::string Article(const std::string& word) {
+    if (word.empty()) return "a";
+    const char c = static_cast<char>(std::tolower(static_cast<unsigned char>(word[0])));
+    return (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') ? "an" : "a";
+}
+}  // namespace
+
+void GameSession::Init(const GameConfig& config, const EquipmentConfig& equipment, const PetDatabase* pets,
+                       World& world, AudioSystem* audio) {
+    config_ = config;
+    petDb_ = pets;
+    audio_ = audio;
+    equipment_.Init(equipment);
+    resources_.Init(world, config_.resources);
+    skills_.Init(petDb_, &config_.pets);
+    petController_.Init(config_.pets);
+    StartNewRun(world);
+}
+
+void GameSession::StartNewRun(World& world, const std::string& starterPetId, const std::string& playerName) {
+    PlayerConfig playerConfig = config_.player;
+    if (!playerName.empty()) playerConfig.defaultName = playerName;
+    player_.Reset(playerConfig, config_.progression, world.SpawnPoint());
+    equipment_.Reset();
+    resources_.Reset(world);
+    effects_.Clear();
+    notifications_.Clear();
+    combat_.Clear();
+    units_.SpawnTrainingGround(world, config_.world.training);
+    lastCollision_ = CollisionResult{};
+    denyCooldown_ = 0.0f;
+    aimingSlot_ = -1;
+    appleCooldown_ = 0.0f;
+    feederCooldown_ = 0.0f;
+
+    pet_ = Pet{};
+    const PetData* data = (petDb_ != nullptr && !starterPetId.empty()) ? petDb_->Pet(starterPetId) : nullptr;
+    if (data != nullptr) {
+        pet_.Init(data, config_.pets, 1);  // new pets always start at Level 1
+        petController_.PlaceNear(pet_, player_, world);
+    }
+}
+
+void GameSession::Play(SoundId sound, float volume) {
+    if (audio_ != nullptr) audio_->Play(sound, volume);
+}
+
+void GameSession::Deny(const std::string& message, float cooldown) {
+    // The same hint is not repeated every frame while a key is held.
+    if (denyCooldown_ > 0.0f && message == lastDeny_) return;
+    notifications_.Push(message, kWarnText, 2.5f);
+    Play(SoundId::Deny, 0.5f);
+    lastDeny_ = message;
+    denyCooldown_ = cooldown;
+}
+
+void GameSession::Update(float dt, const FrameInput& input, World& world) {
+    if (input.selectItem >= 0 && input.selectItem < kHotbarSlotCount) SelectItem(static_cast<HeldItem>(input.selectItem));
+
+    player_.Update(dt, input.move, input.aimWorld);
+    Vector2 position = player_.Position();
+    lastCollision_ = collision_.ResolveCircle(world, position, player_.Radius());
+    player_.SetPosition(position);
+
+    // Tools: hold the left mouse button to keep swinging.
+    if (IsTool(equipment_.SelectedItem()) && input.useHeld && !player_.IsSwinging()) {
+        const ToolStats stats = SelectedToolStats();
+        const float rate = std::max(0.1f, stats.swingsPerSecond * player_.AttackSpeed());
+        player_.StartSwing(1.0f / rate, stats.impactTime);
+        Play(SoundId::Swing, 0.35f);
+    }
+    if (player_.ConsumeImpact()) PerformImpact(world);
+    HandleItems(input);
+
+    if (pet_.Valid()) {
+        aimPoint_ = input.aimWorld;
+        HandlePetInput(input);
+        if (petController_.Update(pet_, dt, world, collision_, player_, units_, combat_, skills_, effects_)) {
+            notifications_.Push(pet_.Data()->name + " is ready to fight again!", kGoodText, 3.0f);
+        }
+    }
+    units_.Update(dt, world, collision_, player_, effects_);
+    const CombatEvents events = combat_.Update(dt, world, units_, pet_.Valid() ? &pet_ : nullptr, effects_);
+    for (int i = 0; i < events.applesDelivered; ++i) FeedPet();
+
+    resources_.Update(dt, world, player_.Position(), player_.Radius());
+    effects_.Update(dt);
+    notifications_.Update(dt);
+    denyCooldown_ = std::max(0.0f, denyCooldown_ - dt);
+    appleCooldown_ = std::max(0.0f, appleCooldown_ - dt);
+    feederCooldown_ = std::max(0.0f, feederCooldown_ - dt);
+    eatAnim_ = std::max(0.0f, eatAnim_ - dt * 2.5f);
+    feederAnim_ = std::max(0.0f, feederAnim_ - dt * 3.0f);
+}
+
+void GameSession::HandleItems(const FrameInput& input) {
+    if (!input.usePressed) return;
+    Inventory& items = player_.Items();
+    const ItemsConfig& cfg = config_.items;
+
+    if (equipment_.SelectedItem() == HeldItem::Apple) {
+        if (appleCooldown_ > 0.0f) return;
+        if (items.apples <= 0) return Deny("You have no Apples. Chop trees to find some.");
+        if (player_.IsFullHealth()) return Deny("You are already at full health.");
+        --items.apples;
+        appleCooldown_ = cfg.appleCooldown;
+        eatAnim_ = 1.0f;
+        const float healed = player_.Heal(static_cast<float>(cfg.appleHeal));
+        const Vector2 p = player_.Position();
+        effects_.Text({p.x, p.y - 46.0f}, "+" + std::to_string(static_cast<int>(healed + 0.5f)) + " HP",
+                      Color{120, 240, 130, 255}, 24.0f, 1.0f);
+        BurstStyle crumbs;
+        crumbs.colorA = Color{232, 60, 70, 255};
+        crumbs.colorB = Color{255, 236, 200, 255};
+        crumbs.speedMin = 30.0f;
+        crumbs.speedMax = 110.0f;
+        crumbs.life = 0.5f;
+        effects_.Burst(Add(p, Scale(FromAngle(player_.Facing()), player_.Radius())), 8, crumbs);
+        BurstStyle heal;
+        heal.colorA = Color{120, 240, 130, 255};
+        heal.colorB = Color{220, 255, 220, 255};
+        heal.speedMin = 20.0f;
+        heal.speedMax = 70.0f;
+        heal.life = 0.8f;
+        effects_.Burst(p, 10, heal);
+        Play(SoundId::Craft, 0.5f);
+        return;
+    }
+
+    if (equipment_.SelectedItem() == HeldItem::Feeder) {
+        if (feederCooldown_ > 0.0f) return;
+        if (items.apples <= 0) return Deny("The Apple Crossbow needs Apples. Chop trees to find some.");
+        const bool petReady = pet_.Valid() && !pet_.IsKnockedOut() &&
+                              Distance(pet_.position, player_.Position()) <= cfg.feederRange;
+        if (!petReady) return Deny("No pet in range to feed.");  // no Apple is used
+        --items.apples;
+        feederCooldown_ = cfg.feederCooldown;
+        feederAnim_ = 1.0f;
+        Projectile apple;
+        apple.look = ProjectileLook::Apple;
+        apple.element = Element::Neutral;
+        const Vector2 dir = Normalize(Sub(pet_.position, player_.Position()));
+        apple.position = Add(player_.Position(), Scale(dir, player_.Radius() + 20.0f));
+        apple.speed = cfg.feederProjectileSpeed;
+        apple.velocity = Scale(dir, apple.speed);
+        apple.radius = 10.0f;
+        apple.range = cfg.feederRange * 2.0f;
+        apple.homingPet = true;
+        combat_.Fire(apple);
+        Play(SoundId::Swing, 0.5f);
+    }
+}
+
+void GameSession::FeedPet() {
+    if (!pet_.Valid() || pet_.IsKnockedOut()) return;
+    const ItemsConfig& cfg = config_.items;
+    const float healed = pet_.Heal(static_cast<float>(cfg.feedHeal));
+    const Vector2 p = pet_.position;
+    effects_.Text({p.x, p.y - 44.0f}, "+" + std::to_string(static_cast<int>(healed + 0.5f)) + " HP",
+                  Color{120, 240, 130, 255}, 20.0f, 1.0f);
+    effects_.Text({p.x, p.y - 70.0f}, "+" + std::to_string(cfg.feedExp) + " FEEDING EXP", kExpText, 22.0f, 1.3f);
+    BurstStyle hearts;
+    hearts.colorA = Color{255, 110, 140, 255};
+    hearts.colorB = Color{255, 200, 210, 255};
+    hearts.speedMin = 30.0f;
+    hearts.speedMax = 120.0f;
+    hearts.sizeMin = 3.0f;
+    hearts.sizeMax = 6.0f;
+    hearts.life = 0.8f;
+    effects_.Burst(p, 14, hearts);
+    effects_.Ring(p, 50.0f, Color{120, 240, 130, 255}, 0.4f);
+    Play(SoundId::Craft, 0.6f);
+    const int pointsBefore = pet_.AvailableSkillPoints();
+    const int gained = pet_.AddExperience(cfg.feedExp);  // EXP even at full health
+    if (gained > 0) OnPetLevelsGained(gained, pointsBefore);
+}
+
+void GameSession::HandlePetInput(const FrameInput& input) {
+    // Ctrl + Q/E/F/R spends a Skill Point and never casts.
+    for (int i = 0; i < kSkillSlotCount; ++i) {
+        const SkillSlot slot = static_cast<SkillSlot>(i);
+        if (input.skillPressed[static_cast<std::size_t>(i)] && input.ctrlDown) {
+            UpgradeSkill(slot);
+            continue;
+        }
+        if (input.ctrlDown) continue;
+        if (input.skillPressed[static_cast<std::size_t>(i)]) {
+            const CastResult check = skills_.CanCast(pet_, slot);
+            if (check != CastResult::Cast) {
+                const SkillData* skill = skills_.Skill(pet_, slot);
+                const std::string name = skill != nullptr ? skill->name : std::string(SkillSlotKey(slot));
+                if (slot == SkillSlot::R && skill == nullptr) {
+                    Deny("The Ultimate unlocks with Mythical evolution at Level " +
+                         std::to_string(config_.pets.mythicalLevel) + ".");
+                } else if (check == CastResult::NotLearned) {
+                    Deny(name + " is not learned yet. Spend a Skill Point with Ctrl+" + SkillSlotKey(slot) + ".");
+                } else if (check == CastResult::OnCooldown) {
+                    Deny(name + " is on cooldown.", 0.6f);
+                } else if (check == CastResult::KnockedOut) {
+                    Deny(pet_.Data()->name + " is knocked out.");
+                }
+                continue;
+            }
+            if (input.castMode == CastMode::Instant) {
+                TryCast(slot, input.aimWorld);
+            } else {
+                aimingSlot_ = i;
+            }
+        }
+        if (input.skillReleased[static_cast<std::size_t>(i)] && aimingSlot_ == i) {
+            aimingSlot_ = -1;
+            TryCast(slot, input.aimWorld);
+        }
+    }
+
+    // Right click: cancels aiming, otherwise commands the pet.
+    if (input.commandPressed) {
+        if (aimingSlot_ >= 0) {
+            aimingSlot_ = -1;
+        } else if (!pet_.IsKnockedOut()) {
+            const int unit = units_.UnitAt(input.aimWorld, 26.0f);
+            if (unit >= 0) {
+                petController_.CommandAttack(pet_, unit);
+            } else {
+                petController_.CommandMove(pet_, input.aimWorld);
+            }
+        }
+    }
+    if (input.recallPressed) {
+        aimingSlot_ = -1;
+        petController_.CommandRecall(pet_);
+    }
+}
+
+void GameSession::TryCast(SkillSlot slot, Vector2 aim) {
+    const CastResult result = skills_.Cast(pet_, slot, aim, player_, units_, combat_, effects_);
+    if (result == CastResult::NoTarget) {
+        Deny("No target in range.", 0.8f);
+    } else if (result == CastResult::Cast) {
+        Play(SoundId::Swing, 0.6f);
+    }
+}
+
+bool GameSession::UpgradeSkill(SkillSlot slot) {
+    if (!pet_.Valid()) return false;
+    const SkillData* skill = skills_.Skill(pet_, slot);
+    const std::string name = skill != nullptr ? skill->name : std::string(SkillSlotKey(slot));
+    switch (pet_.CanUpgrade(slot)) {
+        case UpgradeBlock::None: break;
+        case UpgradeBlock::NoPoints: Deny("No Skill Points available."); return false;
+        case UpgradeBlock::MaxRank: Deny(name + " is already at max rank."); return false;
+        case UpgradeBlock::LevelTooLow:
+            Deny(name + " Rank " + std::to_string(pet_.SkillRank(slot) + 1) + " needs pet Level " +
+                 std::to_string(pet_.NextRankLevel(slot)) + ".");
+            return false;
+        case UpgradeBlock::NeedsMythical:
+        case UpgradeBlock::NoSkill:
+            Deny("The Ultimate unlocks with Mythical evolution at Level " + std::to_string(config_.pets.mythicalLevel) + ".");
+            return false;
+    }
+    pet_.Upgrade(slot);
+    const int rank = pet_.SkillRank(slot);
+    notifications_.Push(rank == 1 ? "Learned " + name + "!" : name + " upgraded to Rank " + std::to_string(rank) + "!",
+                        kExpText, 2.5f);
+    effects_.Ring(pet_.position, 60.0f, CombatSystem::ElementColor(pet_.Data()->element), 0.45f);
+    Play(SoundId::TierUp, 0.5f);
+    return true;
+}
+
+void GameSession::OnPetLevelsGained(int gained, int previousPoints) {
+    (void)gained;
+    const Vector2 p = pet_.position;
+    pet_.levelUpGlow = 1.0f;
+    effects_.Ring(p, 100.0f, CombatSystem::ElementColor(pet_.Data()->element), 0.7f);
+    effects_.Text({p.x, p.y - 92.0f}, "PET LEVEL UP!", kGoldText, 26.0f, 1.5f);
+    std::string text = pet_.Data()->name + " reached Level " + std::to_string(pet_.Level()) + "!";
+    const int newPoints = pet_.AvailableSkillPoints() - previousPoints;
+    if (newPoints > 0) text += " +" + std::to_string(newPoints) + " Skill Point";
+    if (newPoints > 1) text += "s";
+    notifications_.Push(text, kGoldText, 3.5f);
+    Play(SoundId::LevelUp, 0.7f);
+}
+
+void GameSession::PerformImpact(World& world) {
+    const ToolStats stats = SelectedToolStats();
+    const Vector2 forward = FromAngle(player_.Facing());
+    const Vector2 hitCenter = Add(player_.Position(), Scale(forward, player_.Radius() + stats.reach));
+    const int target = resources_.FindTarget(world, hitCenter, stats.hitRadius);
+    if (target < 0) return;  // swinging at the air (monsters arrive in Phase 4)
+
+    const GatherResult hit = resources_.Gather(world, target, stats, hitCenter);
+    if (!hit.hitNode) return;
+
+    const bool stone = hit.type == ResourceType::Stone;
+    if (hit.needsBetterTool) {
+        BurstStyle sparks;
+        sparks.colorA = Color{200, 204, 210, 255};
+        sparks.colorB = Color{255, 255, 255, 255};
+        sparks.speedMin = 40.0f;
+        sparks.speedMax = 120.0f;
+        sparks.sizeMin = 1.5f;
+        sparks.sizeMax = 3.0f;
+        sparks.life = 0.3f;
+        effects_.Burst(hit.contactPoint, 5, sparks);
+        Play(SoundId::Deny, 0.5f);
+        if (denyCooldown_ <= 0.0f) {
+            const bool hasPickaxe = equipment_.Owns(ToolKind::Pickaxe);
+            notifications_.Push(hasPickaxe ? "Switch to your Pickaxe (3) to mine stone."
+                                           : "You need a Pickaxe to mine stone. Press C to craft one.",
+                                kWarnText, 2.5f);
+            denyCooldown_ = 1.5f;
+        }
+        return;
+    }
+
+    // Particles: wood chips (+ leaves from trees) or stone chips.
+    BurstStyle chips;
+    chips.squares = true;
+    chips.direction = std::atan2(player_.Position().y - hit.contactPoint.y, player_.Position().x - hit.contactPoint.x);
+    chips.spread = 2.4f;
+    chips.colorA = stone ? Color{120, 126, 136, 255} : Color{124, 84, 50, 255};
+    chips.colorB = stone ? Color{196, 201, 208, 255} : Color{214, 166, 108, 255};
+    effects_.Burst(hit.contactPoint, 9, chips);
+    if (hit.kind == PropKind::Tree) {
+        BurstStyle leaves;
+        leaves.colorA = Color{126, 194, 58, 255};
+        leaves.colorB = Color{176, 223, 102, 255};
+        leaves.speedMin = 30.0f;
+        leaves.speedMax = 110.0f;
+        leaves.sizeMin = 3.0f;
+        leaves.sizeMax = 6.0f;
+        leaves.life = 0.9f;
+        effects_.Burst(hit.nodePosition, 6, leaves);
+    }
+
+    Inventory& items = player_.Items();
+    items.Of(hit.type) += hit.amount;
+    effects_.Text({hit.nodePosition.x, hit.nodePosition.y - 30.0f},
+                  "+" + std::to_string(hit.amount) + " " + ResourceName(hit.type), stone ? kStoneText : kWoodText);
+    Play(stone ? SoundId::GatherStone : SoundId::GatherWood, 0.8f);
+
+    // Design Update 1: 20% chance of an Apple for every successful hit on a tree.
+    if (hit.kind == PropKind::Tree && hit.amount > 0) {
+        std::uniform_real_distribution<float> roll(0.0f, 1.0f);
+        if (roll(rng_) < config_.items.appleDropChance && items.apples < config_.items.appleMaxStack) {
+            ++items.apples;
+            effects_.Text({hit.nodePosition.x, hit.nodePosition.y - 56.0f}, "+1 Apple", Color{255, 120, 120, 255}, 22.0f,
+                          1.2f);
+            BurstStyle leafy;
+            leafy.colorA = Color{232, 60, 70, 255};
+            leafy.colorB = Color{126, 194, 58, 255};
+            leafy.speedMin = 30.0f;
+            leafy.speedMax = 90.0f;
+            leafy.life = 0.6f;
+            effects_.Burst(hit.nodePosition, 6, leafy);
+        }
+    }
+
+    if (hit.depleted) {
+        items.gold += hit.gold;
+        BurstStyle dust;
+        dust.colorA = stone ? Color{150, 156, 166, 255} : Color{110, 160, 70, 255};
+        dust.colorB = stone ? Color{210, 214, 220, 255} : Color{170, 214, 110, 255};
+        dust.speedMin = 60.0f;
+        dust.speedMax = 200.0f;
+        dust.sizeMin = 4.0f;
+        dust.sizeMax = 8.0f;
+        dust.life = 0.7f;
+        effects_.Burst(hit.nodePosition, 22, dust);
+        if (hit.gold > 0) {
+            effects_.Text({hit.nodePosition.x, hit.nodePosition.y - 6.0f}, "+" + std::to_string(hit.gold) + " Gold",
+                          kGoldText, 22.0f, 1.3f);
+        }
+    }
+
+    const int previousTier = CurrentTier();
+    const int gained = player_.AddExperience(hit.experience);
+    if (gained > 0) OnLevelsGained(gained, previousTier);
+}
+
+void GameSession::OnLevelsGained(int gained, int previousTier) {
+    (void)gained;
+    const Vector2 p = player_.Position();
+    effects_.Ring(p, 130.0f, Color{255, 214, 92, 255}, 0.7f);
+    effects_.Ring(p, 90.0f, Color{255, 246, 200, 255}, 0.5f);
+    BurstStyle sparkle;
+    sparkle.colorA = Color{255, 214, 92, 255};
+    sparkle.colorB = Color{255, 250, 220, 255};
+    sparkle.speedMin = 80.0f;
+    sparkle.speedMax = 240.0f;
+    sparkle.sizeMin = 2.5f;
+    sparkle.sizeMax = 5.0f;
+    sparkle.life = 0.9f;
+    effects_.Burst(p, 28, sparkle);
+    effects_.Text({p.x, p.y - 60.0f}, "LEVEL UP!", kGoldText, 34.0f, 1.6f);
+    notifications_.Push("Level Up! You reached Level " + std::to_string(player_.Level()) + ".", kGoldText, 3.5f);
+    Play(SoundId::LevelUp, 0.9f);
+
+    const int tier = CurrentTier();
+    if (tier != previousTier && equipment_.HasAnyCraftedTool()) {
+        notifications_.Push("Your tools were upgraded to " + equipment_.Tier(tier).name + "!", kExpText, 4.0f);
+        effects_.Ring(p, 170.0f, equipment_.Tier(tier).color, 0.9f);
+        Play(SoundId::TierUp, 0.8f);
+    }
+}
+
+CraftResult GameSession::Craft(ToolKind kind) {
+    const CraftResult result = equipment_.Craft(kind, player_.Items());
+    const std::string name = equipment_.ToolName(kind, player_.Level());
+    switch (result) {
+        case CraftResult::Crafted:
+            notifications_.Push("Crafted " + Article(name) + " " + name + "!", kGoodText, 3.0f);
+            effects_.Ring(player_.Position(), 90.0f, equipment_.Tier(CurrentTier()).color, 0.5f);
+            Play(SoundId::Craft);
+            break;
+        case CraftResult::NotEnoughWood:
+            notifications_.Push("Not enough Wood: " + name + " needs " +
+                                    std::to_string(equipment_.Config().Tool(kind).recipeWood) + ".",
+                                kWarnText, 2.5f);
+            Play(SoundId::Deny, 0.6f);
+            break;
+        case CraftResult::AlreadyOwned:
+            notifications_.Push("You already have " + Article(name) + " " + name + ".", kWarnText, 2.0f);
+            break;
+        case CraftResult::NotCraftable: break;
+    }
+    return result;
+}
+
+bool GameSession::SelectItem(HeldItem item) {
+    if (equipment_.SelectItem(item)) {
+        if (item != HeldItem::Apple && item != HeldItem::Feeder) return true;
+        if (player_.Items().apples <= 0) {
+            notifications_.Push(item == HeldItem::Apple ? "No Apples yet. Chop trees to find some."
+                                                        : "Apple Crossbow: needs Apples to feed your pet.",
+                                kWarnText, 2.0f);
+        }
+        return true;
+    }
+    const std::string tool = equipment_.Config().Tool(ToolOf(item)).name;
+    Deny("You don't have " + Article(tool) + " " + tool + " yet. Press C to craft one.");
+    return false;
+}
+
+void GameSession::DevGrantResources(int amount) {
+    Inventory& items = player_.Items();
+    items.wood += amount;
+    items.stone += amount;
+    items.gold += amount * 5;
+    items.apples = std::min(config_.items.appleMaxStack, items.apples + amount / 4);
+    notifications_.Push("[Dev] +" + std::to_string(amount) + " Wood and Stone, +" + std::to_string(amount / 4) + " Apples",
+                        kExpText, 2.0f);
+}
+
+void GameSession::DevAddPetLevels(int levels) {
+    if (!pet_.Valid()) return;
+    const int points = pet_.AvailableSkillPoints();
+    const int before = pet_.Level();
+    pet_.SetLevel(before + levels);
+    if (pet_.Level() > before) OnPetLevelsGained(pet_.Level() - before, points);
+}
+
+void GameSession::DevAddLevels(int levels, World& world) {
+    (void)world;
+    const int previousTier = CurrentTier();
+    const int before = player_.Level();
+    player_.SetLevel(before + levels);
+    if (player_.Level() > before) OnLevelsGained(player_.Level() - before, previousTier);
+}
+
+}  // namespace elymon

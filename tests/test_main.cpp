@@ -1,0 +1,734 @@
+// Unit tests for the window-independent parts of the engine.
+// Run with: ctest --preset debug   (or execute elymon_tests directly)
+
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "core/Config.h"
+#include "core/GameSession.h"
+#include "core/GameStateManager.h"
+#include "core/InputManager.h"
+#include "core/MathUtils.h"
+#include "core/Paths.h"
+#include "combat/StatusEffects.h"
+#include "data/PetDatabase.h"
+#include "entities/Pet.h"
+#include "world/CollisionSystem.h"
+#include "world/SpatialGrid.h"
+#include "entities/Player.h"
+#include "systems/EquipmentSystem.h"
+#include "systems/ResourceSystem.h"
+#include "world/World.h"
+
+namespace {
+
+int g_failures = 0;
+int g_checks = 0;
+
+void Check(bool condition, const std::string& what) {
+    ++g_checks;
+    if (!condition) {
+        ++g_failures;
+        std::printf("  FAIL: %s\n", what.c_str());
+    }
+}
+
+using namespace elymon;
+using namespace elymon::math;
+
+void TestHexColor() {
+    std::printf("[HexColor]\n");
+    Color c{};
+    Check(ParseHexColor("#4B7C35", c) && c.r == 0x4B && c.g == 0x7C && c.b == 0x35 && c.a == 255, "parse #RRGGBB");
+    Check(ParseHexColor("#10203040", c) && c.a == 0x40, "parse #RRGGBBAA");
+    Check(!ParseHexColor("4B7C35", c), "reject missing #");
+    Check(!ParseHexColor("#12345", c), "reject wrong length");
+    Check(!ParseHexColor("#GG0000", c), "reject non-hex digits");
+}
+
+void TestMoveInput() {
+    std::printf("[MoveInput]\n");
+    const Vector2 diag = InputManager::NormalizeMoveInput(true, false, false, true);
+    Check(std::fabs(Length(diag) - 1.0f) < 1e-5f, "diagonal movement is normalized to length 1");
+    const Vector2 up = InputManager::NormalizeMoveInput(true, false, false, false);
+    Check(up.x == 0.0f && up.y == -1.0f, "W moves up (-Y)");
+    const Vector2 none = InputManager::NormalizeMoveInput(true, true, true, true);
+    Check(none.x == 0.0f && none.y == 0.0f, "opposite keys cancel out");
+}
+
+void TestStateStack() {
+    std::printf("[GameStateManager]\n");
+    GameStateManager s;
+    Check(s.Current() == GameState::MainMenu, "starts at the main menu");
+    s.Reset(GameState::Playing);
+    s.Push(GameState::Paused);
+    s.Push(GameState::Settings);
+    Check(s.Current() == GameState::Settings && s.Contains(GameState::Playing), "overlays stack on gameplay");
+    s.Pop();
+    s.Pop();
+    s.Pop();
+    Check(s.Current() == GameState::Playing && s.Depth() == 1, "never pops the last state");
+}
+
+void TestSpatialGrid() {
+    std::printf("[SpatialGrid]\n");
+    SpatialGrid grid;
+    grid.Init(1000.0f, 1000.0f, 100.0f);
+    grid.Insert(1, {50.0f, 50.0f});
+    grid.Insert(2, {950.0f, 950.0f});
+    grid.Insert(3, {-20.0f, 2000.0f});  // outside: clamped into an edge cell
+    std::vector<int> out;
+    grid.Query({0.0f, 0.0f, 120.0f, 120.0f}, out);
+    Check(out.size() == 1 && out[0] == 1, "query returns only the nearby id");
+    out.clear();
+    grid.Query({5000.0f, 5000.0f, 10.0f, 10.0f}, out);
+    Check(out.empty(), "query outside the world returns nothing");
+}
+
+WorldConfig SmallTestWorld() {
+    WorldConfig cfg;  // defaults mirror data/balance.json
+    return cfg;
+}
+
+void TestWorldGeneration() {
+    std::printf("[World]\n");
+    const WorldConfig cfg = SmallTestWorld();
+    World a;
+    World b;
+    a.Generate(cfg);
+    b.Generate(cfg);
+
+    Check(a.Props().size() == b.Props().size(), "same seed gives the same number of props");
+    bool identical = a.Props().size() == b.Props().size();
+    for (std::size_t i = 0; identical && i < a.Props().size(); ++i) {
+        identical = a.Props()[i].position.x == b.Props()[i].position.x &&
+                    a.Props()[i].position.y == b.Props()[i].position.y;
+    }
+    Check(identical, "same seed gives identical positions");
+
+    const GreenForestConfig& f = cfg.greenForest;
+    Check(a.CountOf(PropKind::Tree) >= f.trees.count * 9 / 10, "at least 90% of trees placed");
+    Check(a.CountOf(PropKind::Rock) >= f.rocks.count * 9 / 10, "at least 90% of rocks placed");
+    Check(a.CountOf(PropKind::Bush) >= f.bushes.count * 9 / 10, "at least 90% of bushes placed");
+    std::printf("  trees=%d rocks=%d bushes=%d total=%zu\n", a.CountOf(PropKind::Tree), a.CountOf(PropKind::Rock),
+                a.CountOf(PropKind::Bush), a.Props().size());
+
+    // No solid prop overlaps another, every prop is inside the world, spawn is clear.
+    std::vector<const WorldProp*> solids;
+    bool inside = true;
+    bool spawnClear = true;
+    for (const WorldProp& p : a.Props()) {
+        if (p.position.x < 0.0f || p.position.y < 0.0f || p.position.x > cfg.width || p.position.y > cfg.height) {
+            inside = false;
+        }
+        if (IsSolidPlacement(p.kind)) {
+            solids.push_back(&p);
+            // Spawn logs are placed inside the clearing on purpose; everything else stays out.
+            if (p.kind != PropKind::Log && Distance(p.position, a.SpawnPoint()) < cfg.spawnClearRadius + p.radius - 0.01f) {
+                spawnClear = false;
+            }
+        }
+    }
+    int overlaps = 0;
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        for (std::size_t j = i + 1; j < solids.size(); ++j) {
+            const float minDist = solids[i]->radius + solids[j]->radius + cfg.propPadding;
+            if (DistanceSq(solids[i]->position, solids[j]->position) < minDist * minDist - 0.01f) ++overlaps;
+        }
+    }
+    Check(inside, "all props are inside the world bounds");
+    Check(spawnClear, "the spawn area is free of trees, rocks and bushes");
+    int spawnLogs = 0;
+    for (const WorldProp& p : a.Props()) {
+        if (p.kind == PropKind::Log && Distance(p.position, a.SpawnPoint()) < cfg.spawnClearRadius) ++spawnLogs;
+    }
+    Check(spawnLogs >= cfg.greenForest.spawnLogs - 1, "logs are waiting near the spawn for bare-hand gathering");
+    Check(a.CountOf(PropKind::Log) >= f.logs.count * 9 / 10, "at least 90% of logs placed");
+    Check(overlaps == 0, "no tree / rock / bush overlaps another (" + std::to_string(overlaps) + " found)");
+}
+
+void TestCollision() {
+    std::printf("[Collision]\n");
+    const WorldConfig cfg = SmallTestWorld();
+    World world;
+    world.Generate(cfg);
+    CollisionSystem collision;
+    const float radius = 34.0f;
+
+    // Push out of a specific tree trunk.
+    const WorldProp* tree = nullptr;
+    for (const WorldProp& p : world.Props()) {
+        if (p.kind == PropKind::Tree) {
+            tree = &p;
+            break;
+        }
+    }
+    Check(tree != nullptr, "world contains a tree");
+    if (tree != nullptr) {
+        Vector2 pos{tree->position.x + 3.0f, tree->position.y};
+        collision.ResolveCircle(world, pos, radius);
+        Check(Distance(pos, tree->position) >= radius + tree->colliderRadius - 0.01f, "player is pushed out of a trunk");
+    }
+
+    // Boundary clamp.
+    Vector2 edge{-500.0f, cfg.height + 500.0f};
+    collision.ResolveCircle(world, edge, radius);
+    Check(edge.x >= radius && edge.y <= cfg.height - radius, "player is kept inside the world boundary");
+
+    // Simulated walking: random directions for many frames, never inside a collider.
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<float> angle(0.0f, kTau);
+    Vector2 pos = world.SpawnPoint();
+    Vector2 dir = FromAngle(angle(rng));
+    float worstPenetration = 0.0f;
+    for (int frame = 0; frame < 60 * 120; ++frame) {
+        if (frame % 45 == 0) dir = FromAngle(angle(rng));
+        pos = Add(pos, Scale(dir, 280.0f / 60.0f));
+        collision.ResolveCircle(world, pos, radius);
+        std::vector<int> near;
+        world.QueryColliders(pos, radius, near);
+        for (int id : near) {
+            const WorldProp& p = world.Props()[static_cast<std::size_t>(id)];
+            const float pen = radius + p.colliderRadius - Distance(pos, p.position);
+            worstPenetration = std::max(worstPenetration, pen);
+        }
+    }
+    std::printf("  worst penetration over 2 simulated minutes: %.3f units\n", worstPenetration);
+    Check(worstPenetration < 1.0f, "walking never sinks into trees or rocks");
+}
+
+void TestConfigValidation() {
+    std::printf("[Config]\n");
+    GameConfig cfg;
+    cfg.player.moveSpeed = -50.0f;
+    cfg.world.greenForest.trees.count = -3;
+    cfg.world.greenForest.rocks.maxRadius = 1.0f;
+    ValidateGameConfig(cfg);
+    Check(cfg.player.moveSpeed >= 0.0f, "negative speed is clamped");
+    Check(cfg.world.greenForest.trees.count == 0, "negative count is clamped");
+    Check(cfg.world.greenForest.rocks.maxRadius >= cfg.world.greenForest.rocks.minRadius, "radius range is ordered");
+}
+
+
+// ---------------------------------------------------------------------------
+// Phase 2
+// ---------------------------------------------------------------------------
+void TestExperience() {
+    std::printf("[Experience]\n");
+    const ProgressionConfig prog;
+    Check(ExpRequiredForLevel(prog, 1) == 100, "Level 1 needs 100 EXP");
+    Check(ExpRequiredForLevel(prog, 2) == 283, "Level 2 needs round(100*2^1.5) = 283 EXP");
+    Check(ExpRequiredForLevel(prog, 10) == 3162, "Level 10 needs 3162 EXP");
+
+    Player p;
+    p.Reset(PlayerConfig{}, prog, {0.0f, 0.0f});
+    Check(p.Level() == 1 && p.Experience() == 0 && p.Items().wood == 0, "starts at Level 1 with empty hands");
+    const float hp1 = p.MaxHp();
+    Check(p.AddExperience(99) == 0 && p.Level() == 1, "99 EXP is not enough");
+    Check(p.AddExperience(1) == 1 && p.Level() == 2 && p.Experience() == 0, "100 EXP reaches Level 2");
+    Check(p.MaxHp() > hp1 && p.Defense() > prog.baseDefense && p.AttackBonus() > prog.baseAttack,
+          "levelling raises HP, Defense and Attack");
+    Check(p.Hp() == p.MaxHp(), "a full-health player stays at full health after levelling");
+    const int gained = p.AddExperience(50000000);
+    Check(p.Level() == 50 && gained == 48 && p.Experience() == 0 && p.IsMaxLevel(), "levels stop at the cap of 50");
+    Check(p.AddExperience(1000) == 0 && p.Level() == 50, "no EXP gain past the cap");
+}
+
+void TestEquipment() {
+    std::printf("[Equipment]\n");
+    EquipmentSystem eq;
+    eq.Init(EquipmentConfig::Defaults());
+    Check(eq.TierIndexForLevel(1) == 0 && eq.TierIndexForLevel(9) == 0, "Levels 1-9: Wooden");
+    Check(eq.TierIndexForLevel(10) == 1 && eq.TierIndexForLevel(19) == 1, "Levels 10-19: Stone");
+    Check(eq.TierIndexForLevel(20) == 2 && eq.TierIndexForLevel(29) == 2, "Levels 20-29: Iron");
+    Check(eq.TierIndexForLevel(30) == 3 && eq.TierIndexForLevel(49) == 3, "Levels 30-49: Golden");
+    Check(eq.TierIndexForLevel(50) == 4, "Level 50: Diamond");
+
+    Check(eq.Owns(ToolKind::Hands) && !eq.HasAnyCraftedTool(), "only bare hands at the start");
+    Check(!eq.Select(ToolKind::Axe) && eq.Selected() == ToolKind::Hands, "cannot equip a tool that was not crafted");
+    Check(!eq.Owns(ToolKind::Sword), "reaching a level never grants a free tool");
+
+    Inventory inv;
+    inv.wood = 29;
+    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::NotEnoughWood && inv.wood == 29, "29 Wood cannot craft an Axe");
+    inv.wood = 30;
+    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::Crafted && inv.wood == 0, "30 Wood crafts a Wooden Axe");
+    Check(eq.Owns(ToolKind::Axe) && eq.Selected() == ToolKind::Axe, "the crafted Axe is equipped");
+    inv.wood = 100;
+    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::AlreadyOwned && inv.wood == 100, "no duplicate crafting");
+    Check(eq.Craft(ToolKind::Hands, inv) == CraftResult::NotCraftable, "bare hands are not craftable");
+    Check(eq.Craft(ToolKind::Sword, inv) == CraftResult::Crafted && inv.wood == 80, "Sword costs 20 Wood");
+    Check(eq.Craft(ToolKind::Pickaxe, inv) == CraftResult::Crafted && inv.wood == 55, "Pickaxe costs 25 Wood");
+
+    Check(eq.ToolName(ToolKind::Axe, 25) == "Iron Axe", "Axe becomes an Iron Axe at Level 25");
+    Check(static_cast<int>(eq.Stats(ToolKind::Axe, 25).woodGathering) == 8, "Iron Axe gathers 8 Wood");
+    Check(static_cast<int>(eq.Stats(ToolKind::Sword, 50).damage) == 100, "Diamond Sword deals 100");
+    Check(static_cast<int>(eq.Stats(ToolKind::Pickaxe, 1).stoneGathering) == 2, "Wooden Pickaxe gathers 2 Stone");
+    const ToolStats hands = eq.Stats(ToolKind::Hands, 50);
+    Check(static_cast<int>(hands.damage) == 5 && static_cast<int>(hands.woodGathering) == 1 &&
+              static_cast<int>(hands.stoneGathering) == 0,
+          "bare hands: 5 damage, 1 Wood, no Stone");
+}
+
+const WorldProp* FindProp(const World& w, PropKind kind) {
+    for (const WorldProp& p : w.Props()) {
+        if (p.kind == kind) return &p;
+    }
+    return nullptr;
+}
+
+void TestGathering() {
+    std::printf("[Gathering]\n");
+    World world;
+    world.Generate(WorldConfig{});
+    ResourcesConfig rc;
+    ResourceSystem res;
+    res.Init(world, rc);
+    Check(static_cast<int>(res.Nodes().size()) ==
+              world.CountOf(PropKind::Tree) + world.CountOf(PropKind::Log) + world.CountOf(PropKind::Rock),
+          "every tree, log and rock is a resource node");
+
+    EquipmentSystem eq;
+    eq.Init(EquipmentConfig::Defaults());
+    const ToolStats hands = eq.Stats(ToolKind::Hands, 1);
+    const ToolStats pick = eq.Stats(ToolKind::Pickaxe, 1);
+
+    // Rock + bare hands: no stone, durability untouched.
+    const WorldProp* rock = FindProp(world, PropKind::Rock);
+    const int rockId = static_cast<int>(rock - world.Props().data());
+    const int rockNode = res.FindTarget(world, rock->position, 10.0f);
+    Check(rockNode >= 0, "a rock can be targeted");
+    GatherResult r = res.Gather(world, rockNode, hands, rock->position);
+    Check(r.needsBetterTool && r.amount == 0 && res.NodeForProp(rockId)->durability == rc.rock.maxDurability,
+          "bare hands cannot mine stone");
+    r = res.Gather(world, rockNode, pick, rock->position);
+    Check(r.amount == 2 && r.type == ResourceType::Stone && r.experience == 10, "Wooden Pickaxe: +2 Stone, +10 EXP");
+
+    // Log: hit until used up, then it disappears and comes back later.
+    const WorldProp* log = FindProp(world, PropKind::Log);
+    const int logId = static_cast<int>(log - world.Props().data());
+    const int logNode = res.FindTarget(world, log->position, 10.0f);
+    int wood = 0;
+    int gold = 0;
+    for (int i = 0; i < rc.log.maxDurability; ++i) {
+        const GatherResult g = res.Gather(world, logNode, hands, log->position);
+        wood += g.amount;
+        gold += g.gold;
+    }
+    Check(wood == rc.log.maxDurability && gold == rc.log.goldOnDeplete, "a log gives Wood each hit and Gold when used up");
+    Check(!world.Props()[static_cast<std::size_t>(logId)].active && res.NodeForProp(logId)->depleted,
+          "a used-up log disappears");
+    CollisionSystem col;
+    Check(!col.Overlaps(world, log->position, 10.0f), "a used-up log no longer blocks movement");
+    Check(res.FindTarget(world, log->position, 10.0f) != logNode, "a used-up log cannot be hit");
+
+    // Standing on the spot delays the respawn.
+    res.Update(rc.log.respawnSeconds + 1.0f, world, log->position, 34.0f);
+    Check(!world.Props()[static_cast<std::size_t>(logId)].active, "no respawn on top of the player");
+    res.Update(1.0f, world, {log->position.x + 2000.0f, log->position.y}, 34.0f);
+    Check(world.Props()[static_cast<std::size_t>(logId)].active &&
+              res.NodeForProp(logId)->durability == rc.log.maxDurability,
+          "the log respawns at full durability once the spot is clear");
+}
+
+void TestSessionLoop() {
+    std::printf("[Session]\n");
+    GameConfig cfg;
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.Init(cfg, EquipmentConfig::Defaults(), nullptr, world, nullptr);
+
+    // Stand next to a spawn log, face it and hold the mouse button.
+    const WorldProp* log = nullptr;
+    for (const WorldProp& p : world.Props()) {
+        if (p.kind == PropKind::Log && Distance(p.position, world.SpawnPoint()) < cfg.world.spawnClearRadius) {
+            log = &p;
+            break;
+        }
+    }
+    Check(log != nullptr, "a spawn log exists");
+    if (log == nullptr) return;
+    const Vector2 dir = Normalize(Sub(world.SpawnPoint(), log->position));
+    session.GetPlayer().SetPosition(Add(log->position, Scale(dir, log->colliderRadius + session.GetPlayer().Radius() + 4.0f)));
+
+    GameSession::FrameInput in;
+    in.aimWorld = log->position;
+    in.useHeld = true;
+    for (int frame = 0; frame < 60 * 4; ++frame) session.Update(1.0f / 60.0f, in, world);
+
+    const Inventory& items = session.GetPlayer().Items();
+    Check(items.wood == cfg.resources.log.maxDurability, "punching a log for 4 s collects all of its Wood (" +
+                                                             std::to_string(items.wood) + ")");
+    Check(items.gold == cfg.resources.log.goldOnDeplete, "using up the log pays Gold");
+    Check(session.GetPlayer().Experience() == items.wood * 3, "Wood gives 3 EXP each");
+    Check(!log->active, "the log is gone after it was used up");
+
+    // Crafting through the session.
+    session.GetPlayer().Items().wood = 30;
+    Check(session.Craft(ToolKind::Axe) == CraftResult::Crafted && session.Equipment().Selected() == ToolKind::Axe,
+          "crafting from the session equips the new Axe");
+    in.useHeld = false;
+    in.selectItem = static_cast<int>(HeldItem::Pickaxe);
+    session.Update(1.0f / 60.0f, in, world);
+    Check(session.Equipment().Selected() == ToolKind::Axe && !session.Notifications().Items().empty(),
+          "selecting an uncrafted Pickaxe keeps the Axe and shows a hint");
+
+    session.StartNewRun(world);
+    Check(log->active && session.GetPlayer().Items().wood == 0 && !session.Equipment().HasAnyCraftedTool(),
+          "a new run restores the forest and starts with bare hands");
+}
+
+void TestEquipmentConfigValidation() {
+    std::printf("[EquipmentConfig]\n");
+    EquipmentConfig cfg = EquipmentConfig::Defaults();
+    cfg.tiers[2].minLevel = 5;  // lower than the previous tier
+    cfg.tools[0].swingsPerSecond = -3.0f;
+    cfg.tools[1].woodGathering[0] = -4.0f;
+    ValidateEquipmentConfig(cfg);
+    Check(cfg.tiers[2].minLevel >= cfg.tiers[1].minLevel, "tier thresholds never go down");
+    Check(cfg.tools[0].swingsPerSecond > 0.0f, "swing rate stays positive");
+    Check(cfg.tools[1].woodGathering[0] >= 0.0f, "gathering is never negative");
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2.1 / Phase 3
+// ---------------------------------------------------------------------------
+
+constexpr float kStep = 1.0f / 60.0f;
+
+void Run(GameSession& session, World& world, GameSession::FrameInput in, float seconds) {
+    in.usePressed = false;
+    in.commandPressed = false;
+    in.recallPressed = false;
+    in.selectItem = -1;
+    in.skillPressed = {};
+    in.skillReleased = {};
+    for (float t = 0.0f; t < seconds; t += kStep) session.Update(kStep, in, world);
+}
+
+void Tap(GameSession& session, World& world, GameSession::FrameInput in) { session.Update(kStep, in, world); }
+
+const Unit* FindUnit(const GameSession& session, UnitKind kind) {
+    for (const Unit& u : session.Units().Units()) {
+        if (u.kind == kind && u.alive) return &u;
+    }
+    return nullptr;
+}
+
+void TestDataFiles(PetDatabase& db) {
+    std::printf("[Data files]\n");
+    GameConfig cfg;
+    Check(LoadGameConfig(Paths::Data("balance.json"), cfg), "balance.json loads");
+    Check(std::fabs(cfg.items.appleDropChance - 0.2f) < 1e-4f && cfg.items.appleHeal == 15 && cfg.items.appleMaxStack == 999,
+          "Apple: 20% drop, heals 15, stacks to 999");
+    Check(std::fabs(cfg.items.appleCooldown - 1.0f) < 1e-4f && std::fabs(cfg.items.feederCooldown - 1.5f) < 1e-4f,
+          "Apple 1 s / Feeder 1.5 s cooldowns");
+    Check(cfg.items.feedHeal == 15 && cfg.items.feedExp == 25, "feeding gives +15 HP and +25 EXP");
+    const std::vector<int> expected{1, 3, 5, 7, 10, 12, 15, 17, 20, 22, 25, 27, 30, 33, 36, 40, 45, 50};
+    Check(cfg.pets.skillPointLevels == expected, "18 Skill Point levels from Design Update 1");
+    Check(cfg.pets.MaxRank(static_cast<int>(SkillSlot::Q)) == 5 && cfg.pets.MaxRank(static_cast<int>(SkillSlot::R)) == 3, "max ranks Q 5 / R 3");
+    Check(cfg.pets.maxLevel == 50 && cfg.pets.mythicalLevel == 40 && std::fabs(cfg.pets.respawnSeconds - 75.0f) < 1e-4f,
+          "pet level cap 50, Mythical at 40, 75 s knock-out");
+    EquipmentConfig eq = EquipmentConfig::Defaults();
+    Check(LoadEquipmentConfig(Paths::Data("equipment.json"), eq), "equipment.json loads");
+
+    Check(db.Load(Paths::Data("pets.json"), Paths::Data("skills.json")), "pets.json + skills.json load");
+    Check(db.Errors().empty(), "pet data has no errors" + (db.Errors().empty() ? std::string() : ": " + db.Errors()[0]));
+    Check(db.Starters().size() == 6, "six starter pets");
+    const char* ids[6] = {"red_fox", "snowy_owl", "otter", "pangolin", "cheetah", "cobra"};
+    const Element elements[6] = {Element::Fire, Element::Ice, Element::Water, Element::Earth, Element::Lightning, Element::Poison};
+    for (int i = 0; i < 6; ++i) {
+        const PetData* p = db.Pet(ids[i]);
+        Check(p != nullptr && p->element == elements[i], std::string(ids[i]) + " exists with the right element");
+        if (p == nullptr) continue;
+        Check(db.Skill(p->basicAttack) && db.Skill(p->passive) && db.Skill(p->skills[0]) && db.Skill(p->skills[1]) &&
+                  db.Skill(p->skills[2]) && p->skills[3].empty(),
+              std::string(ids[i]) + ": basic, passive, Q, E, F exist and R is empty before Mythical");
+    }
+    if (const SkillData* fireball = db.Skill("fireball")) {
+        Check(fireball->RankCount() == 5 && fireball->Get("damage", 0) == 30.0f && fireball->Get("damage", 4) == 70.0f,
+              "Fireball damage 30 -> 70 over five ranks");
+        Check(fireball->Get("cooldown", 0) == 6.0f && fireball->Get("cooldown", 4) == 4.0f, "Fireball cooldown 6 s -> 4 s");
+    } else {
+        Check(false, "fireball exists");
+    }
+}
+
+void TestPetProgression(const PetDatabase& db) {
+    std::printf("[Pet stats and Skill Points]\n");
+    const PetData* fox = db.Pet("red_fox");
+    if (fox == nullptr) return Check(false, "red fox data");
+    PetRulesConfig rules;
+    Pet pet;
+    pet.Init(fox, rules, 1);
+    Check(std::fabs(pet.MaxHp() - fox->base.hp) < 0.01f && pet.Hp() == pet.MaxHp(), "Level 1 uses the base stats");
+    Check(pet.ExperienceToNextLevel() == 100, "Level 1 -> 2 needs 100 EXP");
+    pet.SetLevel(40);
+    Check(std::fabs(pet.MaxHp() - fox->mythical.hp) < 0.01f && std::fabs(pet.Attack() - fox->mythical.atk) < 0.01f,
+          "Level 40 reaches the Mythical stats");
+    pet.SetLevel(50);
+    Check(std::fabs(pet.MaxHp() - fox->mythical.hp * 1.25f) < 0.05f, "Level 50 adds +25% HP");
+    Check(std::fabs(pet.MoveSpeed() - fox->mythical.moveSpeed) < 0.01f, "move speed stops growing after 40");
+
+    pet.Init(fox, rules, 1);
+    Check(pet.SkillPointsEarned() == 1 && pet.AvailableSkillPoints() == 1, "1 Skill Point at Level 1");
+    Check(pet.SkillRank(SkillSlot::Q) == 0, "no automatic allocation");
+    Check(pet.CanUpgrade(SkillSlot::E) == UpgradeBlock::LevelTooLow, "E needs Level 5");
+    Check(pet.CanUpgrade(SkillSlot::R) != UpgradeBlock::None, "R cannot be ranked before Mythical");
+    Check(pet.Upgrade(SkillSlot::Q) && pet.SkillRank(SkillSlot::Q) == 1 && pet.AvailableSkillPoints() == 0, "Q learned");
+    Check(pet.CanUpgrade(SkillSlot::Q) != UpgradeBlock::None && pet.CanUpgrade(SkillSlot::E) != UpgradeBlock::None,
+          "nothing else can be ranked at Level 1");
+    pet.SetLevel(5);
+    Check(pet.SkillPointsEarned() == 3 && pet.AvailableSkillPoints() == 2, "Levels 1, 3, 5 give 3 points");
+    Check(pet.CanUpgrade(SkillSlot::Q) == UpgradeBlock::LevelTooLow && pet.NextRankLevel(SkillSlot::Q) == 10,
+          "Q rank 2 needs Level 10");
+    Check(pet.CanUpgrade(SkillSlot::F) == UpgradeBlock::LevelTooLow, "F needs Level 10");
+    Check(pet.Upgrade(SkillSlot::E), "E learned at Level 5");
+    pet.StartCooldown(SkillSlot::Q, 5.0f);
+    pet.SetLevel(10);
+    Check(pet.Upgrade(SkillSlot::Q) && pet.SkillRank(SkillSlot::Q) == 2, "Q rank 2 at Level 10");
+    Check(std::fabs(pet.CooldownRemaining(SkillSlot::Q) - 5.0f) < 1e-4f, "ranking up never resets a cooldown");
+    pet.SetLevel(50);
+    while (pet.Upgrade(SkillSlot::Q) || pet.Upgrade(SkillSlot::E) || pet.Upgrade(SkillSlot::F)) {
+    }
+    Check(pet.SkillRank(SkillSlot::Q) == 5 && pet.SkillRank(SkillSlot::E) == 5 && pet.SkillRank(SkillSlot::F) == 5,
+          "Level 50 can max Q, E and F");
+    Check(pet.SkillPointsEarned() == 18 && pet.AvailableSkillPoints() == 3, "18 points total, 3 kept for R");
+    Check(pet.CanUpgrade(SkillSlot::Q) == UpgradeBlock::MaxRank, "rank 5 is the cap");
+}
+
+void TestStatusEffects() {
+    std::printf("[Status effects]\n");
+    StatusEffects s;
+    s.Apply(StatusType::Freeze, 5.0f, 1.0f);
+    Check(s.Find(StatusType::Freeze) && s.Find(StatusType::Freeze)->remaining <= 3.0f + 1e-4f, "Freeze lasts at most 3 s");
+    Check(!s.CanMove() && !s.CanAct(), "frozen units cannot move or act");
+    StatusEffects boss;
+    boss.Apply(StatusType::Shock, 2.0f, 1.0f, 0.0f, 1, true);
+    Check(boss.Find(StatusType::Shock) && std::fabs(boss.Find(StatusType::Shock)->remaining - 0.6f) < 1e-3f,
+          "bosses take 70% shorter hard CC");
+    StatusEffects slow;
+    slow.Apply(StatusType::Chill, 30.0f, 0.95f);
+    Check(std::fabs(slow.MoveMultiplier() - 0.2f) < 1e-3f, "slows are capped at 80%");
+    Check(slow.Find(StatusType::Chill)->remaining <= 10.0f + 1e-4f, "no status lasts more than 10 s");
+    StatusEffects poison;
+    for (int i = 0; i < 5; ++i) poison.Apply(StatusType::Poison, 4.0f, 2.0f, 0.0f, 3);
+    Check(poison.Find(StatusType::Poison)->stacks == 3, "Poison stacks up to its limit");
+    const StatusTick a = poison.Update(0.25f);
+    const StatusTick b = poison.Update(0.25f);
+    Check(!a.ready && b.ready && b.damage > 0.0f, "damage over time ticks every 0.5 s");
+    StatusEffects shield;
+    shield.Apply(StatusType::Shield, 4.0f, 30.0f);
+    Check(std::fabs(shield.AbsorbDamage(50.0f) - 20.0f) < 1e-3f && !shield.Has(StatusType::Shield),
+          "a shield absorbs damage and breaks");
+}
+
+void TestItemsAndPet(const PetDatabase& db) {
+    std::printf("[Apple, Apple Crossbow and pet commands]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.StartNewRun(world, "red_fox", "Tester");
+    Check(session.HasPet() && session.ActivePet().Level() == 1, "the chosen starter joins at Level 1");
+    Check(session.GetPlayer().Name() == "Tester", "the typed name is used");
+    Check(session.Equipment().OwnsItem(HeldItem::Feeder) && session.GetPlayer().Items().apples == 0,
+          "free Apple Crossbow, no Apples at the start");
+    Check(FindUnit(session, UnitKind::TrainingDummy) && FindUnit(session, UnitKind::MovingTarget) &&
+              FindUnit(session, UnitKind::SparringDummy),
+          "the Training Ground has every kind of target");
+
+    GameSession::FrameInput in;
+    in.aimWorld = Add(session.GetPlayer().Position(), {100.0f, 0.0f});
+    Run(session, world, in, 0.5f);
+
+    // Apple
+    Inventory& items = session.GetPlayer().Items();
+    items.apples = 3;
+    in.selectItem = static_cast<int>(HeldItem::Apple);
+    Tap(session, world, in);
+    in.selectItem = -1;
+    Check(session.Equipment().SelectedItem() == HeldItem::Apple, "key 5 selects the Apple");
+    in.usePressed = true;
+    Tap(session, world, in);
+    Check(items.apples == 3, "no Apple is eaten at full health");
+    session.GetPlayer().TakeDamage(40.0f);
+    const float hpBefore = session.GetPlayer().Hp();
+    Run(session, world, in, 1.1f);
+    Tap(session, world, in);
+    Check(items.apples == 2 && std::fabs(session.GetPlayer().Hp() - std::min(session.GetPlayer().MaxHp(), hpBefore + 15.0f)) < 1.0f,
+          "eating an Apple heals 15 HP");
+    Tap(session, world, in);
+    Check(items.apples == 2, "the Apple has a 1 s cooldown");
+    in.usePressed = false;
+
+    // Feeder
+    in.selectItem = static_cast<int>(HeldItem::Feeder);
+    Tap(session, world, in);
+    in.selectItem = -1;
+    Pet& pet = session.ActivePet();
+    Check(pet.Hp() == pet.MaxHp(), "the pet is at full health");
+    in.usePressed = true;
+    Tap(session, world, in);
+    in.usePressed = false;
+    Check(items.apples == 1 && !session.Combat().Projectiles().empty(), "the Feeder shoots an Apple");
+    Run(session, world, in, 1.0f);
+    Check(pet.Experience() == 25, "feeding gives 25 EXP even at full health");
+    pet.KnockOut(75.0f);
+    Run(session, world, in, 1.6f);
+    in.usePressed = true;
+    Tap(session, world, in);
+    in.usePressed = false;
+    Check(items.apples == 1, "no Apple is used without a pet to feed");
+    pet.Revive();
+    session.GetPlayer().Items().apples = 0;
+
+    // Commands: attack a dummy, recall, move.
+    const Unit* dummy = FindUnit(session, UnitKind::TrainingDummy);
+    session.GetPlayer().SetPosition(Add(dummy->position, {-260.0f, 0.0f}));
+    pet.position = Add(dummy->position, {-200.0f, 40.0f});
+    Run(session, world, in, 0.2f);
+    in.aimWorld = dummy->position;
+    in.commandPressed = true;
+    Tap(session, world, in);
+    in.commandPressed = false;
+    Check(pet.state == PetState::AttackTarget && pet.targetUnit == dummy->id, "right-click on a target attacks it");
+    const float dummyHp = dummy->hp;
+    Run(session, world, in, 3.0f);
+    Check(dummy->hp < dummyHp || dummy->lastDps > 0.0f, "basic attacks hurt the target");
+    in.recallPressed = true;
+    Tap(session, world, in);
+    in.recallPressed = false;
+    Check(pet.targetUnit < 0 && (pet.state == PetState::Return || pet.state == PetState::Follow), "Space recalls the pet");
+    const Vector2 spot = Add(session.GetPlayer().Position(), {0.0f, 220.0f});
+    in.aimWorld = spot;
+    in.commandPressed = true;
+    Tap(session, world, in);
+    in.commandPressed = false;
+    Check(pet.state == PetState::MoveToPosition, "right-click on the ground moves the pet");
+    Run(session, world, in, 2.5f);
+    Check(Distance(pet.position, spot) < 60.0f, "the pet reaches the spot and holds there");
+
+    // Skills: E not learned, Ctrl+Q learns Q, indicator then release casts.
+    in.aimWorld = dummy->position;
+    in.skillPressed[1] = true;
+    Tap(session, world, in);
+    in.skillPressed[1] = false;
+    Check(!session.IsAiming() && pet.CooldownRemaining(SkillSlot::E) == 0.0f, "an unlearned skill does not cast");
+    in.ctrlDown = true;
+    in.skillPressed[0] = true;
+    Tap(session, world, in);
+    in.ctrlDown = false;
+    Check(pet.SkillRank(SkillSlot::Q) == 1 && !session.IsAiming(), "Ctrl+Q spends the Skill Point");
+    Tap(session, world, in);  // Q is still held from the Ctrl press: no aiming starts
+    in.skillPressed[0] = false;
+    pet.position = Add(dummy->position, {-220.0f, 0.0f});
+    in.castMode = CastMode::Indicator;
+    in.skillPressed[0] = true;
+    Tap(session, world, in);
+    in.skillPressed[0] = false;
+    Check(session.IsAiming() && session.AimingSlot() == 0, "Q shows the indicator while held");
+    in.skillReleased[0] = true;
+    Tap(session, world, in);
+    in.skillReleased[0] = false;
+    Check(!session.IsAiming(), "releasing Q ends the indicator");
+    Run(session, world, in, 0.4f);
+    Check(pet.CooldownRemaining(SkillSlot::Q) > 0.0f, "Fireball was cast and went on cooldown");
+
+    // Apple drop: chop a standing tree with an Axe.
+    session.GetPlayer().Items().wood = 30;
+    session.Craft(ToolKind::Axe);
+    const WorldProp* tree = nullptr;
+    for (const WorldProp& p : world.Props()) {
+        if (p.kind == PropKind::Tree && Distance(p.position, world.SpawnPoint()) < 1500.0f) {
+            tree = &p;
+            break;
+        }
+    }
+    if (tree != nullptr) {
+        const Vector2 dir = Normalize(Sub(world.SpawnPoint(), tree->position));
+        session.GetPlayer().SetPosition(
+            Add(tree->position, Scale(dir, tree->colliderRadius + session.GetPlayer().Radius() + 4.0f)));
+        GameSession::FrameInput chop;
+        chop.aimWorld = tree->position;
+        chop.useHeld = true;
+        const int woodBefore = session.GetPlayer().Items().wood;
+        Run(session, world, chop, 25.0f);
+        const int hits = (session.GetPlayer().Items().wood - woodBefore);
+        Check(session.GetPlayer().Items().apples > 0 && session.GetPlayer().Items().apples < hits,
+              "trees sometimes drop Apples (" + std::to_string(session.GetPlayer().Items().apples) + ")");
+    } else {
+        Check(false, "a tree near the spawn");
+    }
+}
+
+void TestEverySkillCasts(const PetDatabase& db) {
+    std::printf("[Every starter skill casts]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    for (const PetData* data : db.Starters()) {
+        session.StartNewRun(world, data->id);
+        session.DevAddPetLevels(9);
+        Pet& pet = session.ActivePet();
+        Check(pet.Level() == 10 && pet.AvailableSkillPoints() == 5, data->name + " Level 10 has 5 Skill Points");
+        pet.Upgrade(SkillSlot::Q);
+        pet.Upgrade(SkillSlot::E);
+        pet.Upgrade(SkillSlot::F);
+        const Unit* dummy = FindUnit(session, UnitKind::TrainingDummy);
+        session.GetPlayer().SetPosition(Add(dummy->position, {-160.0f, 30.0f}));
+        pet.position = Add(dummy->position, {-130.0f, 0.0f});
+        GameSession::FrameInput in;
+        in.castMode = CastMode::Instant;
+        in.aimWorld = dummy->position;
+        Run(session, world, in, 0.1f);
+        for (int s = 0; s < 3; ++s) {
+            in.skillPressed[static_cast<std::size_t>(s)] = true;
+            Tap(session, world, in);
+            in.skillPressed[static_cast<std::size_t>(s)] = false;
+            Run(session, world, in, 0.6f);
+            Check(pet.CooldownRemaining(static_cast<SkillSlot>(s)) > 0.0f,
+                  data->name + " casts " + db.Skill(data->skills[static_cast<std::size_t>(s)])->name);
+            pet.position = Add(dummy->position, {-130.0f, 0.0f});
+        }
+        Run(session, world, in, 2.0f);
+        float damage = 0.0f;
+        for (const Unit& u : session.Units().Units()) damage += u.maxHp - u.hp;
+        bool anyDefeated = false;
+        for (const Unit& u : session.Units().Units()) anyDefeated = anyDefeated || !u.alive;
+        Check(damage > 0.0f || anyDefeated, data->name + "'s kit damages the training targets");
+    }
+}
+}  // namespace
+
+int main() {
+    TestHexColor();
+    TestMoveInput();
+    TestStateStack();
+    TestSpatialGrid();
+    TestWorldGeneration();
+    TestCollision();
+    TestConfigValidation();
+    TestExperience();
+    TestEquipment();
+    TestGathering();
+    TestSessionLoop();
+    TestEquipmentConfigValidation();
+    PetDatabase db;
+    TestDataFiles(db);
+    TestPetProgression(db);
+    TestStatusEffects();
+    TestItemsAndPet(db);
+    TestEverySkillCasts(db);
+    std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}
