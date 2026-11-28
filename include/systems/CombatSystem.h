@@ -18,7 +18,7 @@ class World;
 // How a projectile looks; behaviour comes from its fields.
 // FlameBolt / Fireball: layered fire look (Red Fox, Phase 3.5H-D).
 // Venom = Cobra basic glob, PoisonOrb = Cobra Q (both VFX v2 since D4).
-enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball, PoisonOrb };
+enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball, PoisonOrb, InfernoOrb };
 
 struct Projectile {
     ProjectileLook look = ProjectileLook::Orb;
@@ -34,6 +34,9 @@ struct Projectile {
     bool pierce = false;
     float explodeRadius = 0.0f;
     HitPayload payload;
+    float groundDuration = 0.0f; // explosion leaves a timed burning area (Inferno)
+    float groundDps = 0.0f;
+    float groundTickInterval = 0.5f;
     std::vector<int> hits;
     float age = 0.0f;
     float spin = 0.0f;
@@ -57,7 +60,9 @@ struct GroundZone {
     HitPayload tick;          // applied to every enemy inside, each tick
     float endFreeze = 0.0f;   // Frozen Field: freeze whoever is still inside at the end
     bool small = false;       // trail patches
-    std::uint8_t visual = 0;  // 0 default look, 2 = Inferno burning ring
+    std::uint8_t visual = 0;  // 0 default look, 2 Inferno, 3 Glacial Bloom
+    float mistDelay = 0.0f;   // Glacial Bloom: frost mist starts after the crystal phase
+    std::vector<int> burningProps; // visual ignition, no resource destruction/rewards
     float fxAccum = 0.0f;     // visual emitter accumulator
     float age = 0.0f;
 };
@@ -89,7 +94,7 @@ public:
     static Color ElementAccent(Element element);
 
 private:
-    void Explode(const Projectile& p, UnitSystem& units, EffectsSystem& effects);
+    void Explode(const Projectile& p, const World& world, UnitSystem& units, EffectsSystem& effects);
     void SpawnTrail(const Projectile& p, EffectsSystem& effects);
 
     std::vector<Projectile> projectiles_;

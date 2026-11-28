@@ -69,6 +69,7 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
     for (Unit& u : units_) {
         u.hitFlash = std::max(0.0f, u.hitFlash - dt * 5.0f);
         u.wobble = std::max(0.0f, u.wobble - dt * 3.0f);
+        u.iceChillVisual = std::max(0.0f, u.iceChillVisual - dt);
         u.attackAnim = std::max(0.0f, u.attackAnim - dt * 3.0f);
         u.dpsTimer += dt;
         if (u.dpsTimer >= 3.0f) {
@@ -79,6 +80,8 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
 
         if (!u.alive) {
             u.wasPetrified = false;
+            u.iceChillVisual = 0.0f;
+            u.brittleFreezeSound = false;
             u.respawnTimer -= dt;
             if (u.respawnTimer <= 0.0f) {
                 u.alive = true;
@@ -92,7 +95,12 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
         }
 
         // Damage / healing over time from statuses.
+        const bool wasFrozen = u.status.Has(StatusType::Freeze);
         const StatusTick tick = u.status.Update(dt);
+        if (wasFrozen && !u.status.Has(StatusType::Freeze)) {
+            vfx::FreezeBreak(effects, u.position, u.radius, u.brittleFreezeSound);
+            u.brittleFreezeSound = false;
+        }
         if (tick.ready && tick.damage > 0.0f) {
             Damage(u.id, tick.damage, StatusColor(tick.mainSource), effects, true);
             if (tick.mainSource == StatusType::Burn || tick.mainSource == StatusType::Inferno) vfx::BurnTick(effects, u.position);

@@ -21,6 +21,7 @@
 #include "entities/Player.h"
 #include "systems/EquipmentSystem.h"
 #include "systems/ResourceSystem.h"
+#include "systems/SkillAudio.h"
 #include "world/World.h"
 
 namespace {
@@ -446,7 +447,7 @@ void TestDataFiles(PetDatabase& db) {
         Check(p != nullptr && p->element == elements[i], std::string(ids[i]) + " exists with the right element");
         if (p == nullptr) continue;
         // Ultimates arrive pet by pet in Phase 3.5H-D (Red Fox D3, Cobra D4); the others stay empty for now.
-        const bool hasUltimate = std::string(ids[i]) == "red_fox" || std::string(ids[i]) == "cobra";
+        const bool hasUltimate = std::string(ids[i]) == "red_fox" || std::string(ids[i]) == "cobra" || std::string(ids[i]) == "snowy_owl";
         Check(db.Skill(p->basicAttack) && db.Skill(p->passive) && db.Skill(p->skills[0]) && db.Skill(p->skills[1]) &&
                   db.Skill(p->skills[2]) && (hasUltimate ? db.Skill(p->skills[3]) != nullptr : p->skills[3].empty()),
               std::string(ids[i]) + ": basic, passive, Q, E, F exist" + (hasUltimate ? " and R" : ", R not yet"));
@@ -788,17 +789,19 @@ void TestUltimateCharge(const PetDatabase& db) {
     Run(session, world, in, 0.2f);
     Check(pet.Charging() && std::fabs(hpOf() - hp0) < 0.01f, "no damage before the charge completes (0.35 s)");
     Run(session, world, in, 0.25f);
-    Check(!pet.Charging() && hpOf() < hp0, "Inferno erupts after the charge and damages the target");
+    Check(!pet.Charging(), "Inferno launches after the charge");
+    Run(session, world, in, 0.3f);
+    Check(hpOf() < hp0, "Inferno projectile impacts after flight and damages the target");
     bool burning = false;
     for (const Unit& u : session.Units().Units()) {
         if (u.id == dummyId) burning = u.status.Has(StatusType::Inferno);
     }
     bool ring = false;
-    for (const GroundZone& z : session.Combat().Zones()) ring = ring || z.visual == 2;
+    for (const GroundZone& z : session.Combat().Zones()) ring = ring || z.visual == 4;
     Check(burning && ring, "targets get Inferno and the ground keeps burning");
 
     // Hard CC cancels: no effect, 2 s cooldown.
-    Run(session, world, in, 3.5f);
+    Run(session, world, in, 7.5f);
     pet.StartCooldown(SkillSlot::R, 0.0f);
     place();
     const float hp1 = hpOf();
@@ -904,6 +907,256 @@ void TestCobraUltimate(const PetDatabase& db) {
     Run(session, world, in, 0.5f);
     Check(std::fabs(unit().hp - hp1) < 0.01f && !unit().status.Has(StatusType::Petrify), "targets behind the cobra are not hit");
 }
+void TestOwlKit(const PetDatabase& db) {
+    std::printf("[Snowy Owl: Glacial Bloom, unchanged Q/E/F and passive]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    UnitSystem units;
+    units.SpawnTrainingGround(world, cfg.world.training);
+    Player player;
+    SkillSystem skills;
+    skills.Init(&db, &cfg.pets);
+    CombatSystem combat;
+    EffectsSystem fx;
+    Pet pet;
+    pet.Init(db.Pet("snowy_owl"), cfg.pets);
+    Check(pet.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, "Owl R locked below Lv10");
+    for (int rank = 0; rank < 3; ++rank) {
+        const int level = rank == 0 ? 10 : (rank == 1 ? 25 : 40);
+        pet.SetLevel(level - 1);
+        Check(pet.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, "next Owl R rank has level gate");
+        pet.SetLevel(level);
+        const int points = pet.AvailableSkillPoints();
+        pet.StartCooldown(SkillSlot::R, 12.0f);
+        Check(pet.Upgrade(SkillSlot::R) && pet.AvailableSkillPoints() == points - 1, "R rank consumes exactly one point");
+        Check(pet.CooldownRemaining(SkillSlot::R) == 12.0f, "R upgrade preserves cooldown");
+        pet.StartCooldown(SkillSlot::R, 0.0f);
+        pet.position = world.TrainingCenter();
+        const Vector2 origin = pet.position;
+        const Vector2 center = Add(origin, {60.0f, 0.0f}); // pet displaced during charge
+        const float radius = 180.0f + static_cast<float>(rank) * 20.0f;
+        for (const Unit& view : units.Units()) {
+            Unit* u = units.Get(view.id);
+            u->position = Add(center, {1000.0f, 0.0f});
+            u->hp = u->maxHp = 10000.0f;
+            u->status.Clear();
+        }
+        Unit* target = units.Get(0);
+        Unit* outside = units.Get(1);
+        target->position = center;
+        outside->position = Add(center, {radius + outside->radius + 1.0f, 0.0f});
+        const float expectedDamage = (70.0f + 30.0f * rank + 0.6f * pet.Attack()) * 100.0f / (100.0f + target->defense);
+        Check(skills.Cast(pet, SkillSlot::R, Add(origin, {1000.0f, 0.0f}), player, units, combat, fx) == CastResult::Cast,
+              "Glacial Bloom starts charging");
+        Check(db.Skill("glacial_bloom")->targeting == SkillTargeting::SelfArea, "Owl R targets itself, not the cursor");
+        skills.UpdateCharge(pet, 0.34f, player, units, combat, fx);
+        Check(pet.Charging() && target->hp == 10000.0f && !target->status.Has(StatusType::Freeze), "no early R hit or Freeze");
+        pet.position = center; // self-area follows displacement during charge
+        skills.UpdateCharge(pet, 0.02f, player, units, combat, fx);
+        Check(!pet.Charging() && std::fabs(10000.0f - target->hp - expectedDamage) < 0.01f, "R damage uses approved rank and ATK, once");
+        Check(outside->hp == 10000.0f && !outside->status.Has(StatusType::Freeze), "R respects radius plus target collision radius");
+        const auto* frozen = target->status.Find(StatusType::Freeze);
+        const float freezeTime = 1.0f + 0.2f * rank;
+        Check(frozen && std::fabs(frozen->duration - freezeTime) < 0.001f, "R Freeze uses approved rank duration");
+        Check(combat.Zones().size() == 1 && Distance(combat.Zones()[0].position, pet.position) < 0.01f, "Owl R erupts around its current position");
+        combat.Update(freezeTime - 0.01f, world, units, &pet, fx);
+        Check(!target->status.Has(StatusType::Chill), "mist slow waits until crystal phase ends");
+        combat.Update(0.02f, world, units, &pet, fx);
+        const auto* chill = target->status.Find(StatusType::Chill);
+        Check(chill && std::fabs(chill->strength - 0.4f) < 0.001f, "mist slows 40 percent");
+        for (int i = 0; i < 310; ++i) combat.Update(0.01f, world, units, &pet, fx);
+        Check(combat.Zones().empty() && std::fabs(10000.0f - target->hp - expectedDamage) < 0.01f,
+              "mist expires after three seconds and never deals extra damage");
+        fx.Update(8.0f);
+        Check(fx.AliveParticles() == 0 && fx.Decals().empty(), "R presentation leaves no permanent particles or decals");
+        fx.Clear();
+    }
+    // The shared cancellation contract applies to Owl too, with no zone or damage.
+    for (StatusType cc : {StatusType::Freeze, StatusType::Shock, StatusType::Petrify, StatusType::Silence}) {
+        pet.status.Clear(); pet.StartCooldown(SkillSlot::R, 0.0f);
+        skills.Cast(pet, SkillSlot::R, pet.position, player, units, combat, fx);
+        pet.status.Apply(cc, 1.0f, 1.0f);
+        Check(skills.UpdateCharge(pet, 0.1f, player, units, combat, fx) == ChargeEvent::Cancelled &&
+              pet.CooldownRemaining(SkillSlot::R) == kChargeCancelCooldown && combat.Zones().empty(),
+              "Owl charge cancelled by CC without spawning gameplay effects");
+    }
+    pet.status.Clear(); pet.StartCooldown(SkillSlot::R, 0.0f);
+    skills.Cast(pet, SkillSlot::R, pet.position, player, units, combat, fx);
+    pet.KnockOut(5.0f);
+    skills.UpdateCharge(pet, 0.1f, player, units, combat, fx);
+    Check(!pet.Charging() && pet.CooldownRemaining(SkillSlot::R) == 0.0f, "KO cancels Owl R without cooldown");
+    pet.Revive();
+    // Existing F still freezes at the END, never on creation. Basic remains homing
+    // with its existing 25% / 1.5s passive; Q is still piercing.
+    pet.Upgrade(SkillSlot::F); pet.Upgrade(SkillSlot::Q);
+    Unit* target = units.Get(0);
+    target->status.Clear(); target->position = pet.position;
+    skills.Cast(pet, SkillSlot::F, pet.position, player, units, combat, fx);
+    combat.Update(0.01f, world, units, &pet, fx);
+    Check(!target->status.Has(StatusType::Freeze) && target->status.Has(StatusType::Chill), "Frozen Field starts with Chill only");
+    for (int i = 0; i < 401; ++i) combat.Update(0.01f, world, units, &pet, fx);
+    Check(target->status.Has(StatusType::Freeze) && combat.Zones().empty(), "Frozen Field freezes at four-second expiry");
+    target->position = Add(pet.position, {100.0f, 0.0f});
+    skills.PerformBasicAttack(pet, target->id, units, combat, fx);
+    Check(!combat.Projectiles().empty() && combat.Projectiles().back().homingUnit == target->id &&
+          std::fabs(combat.Projectiles().back().payload.slowPct - 0.25f) < 0.001f &&
+          combat.Projectiles().back().payload.slowDuration == 1.5f, "Frost Feather retains homing and Chilling Touch values");
+    skills.Cast(pet, SkillSlot::Q, target->position, player, units, combat, fx);
+    Check(combat.Projectiles().back().pierce && combat.Projectiles().back().speed == 760.0f, "Ice Shard retains piercing and speed");
+    target->status.Clear(); target->iceChillVisual = 0.0f;
+    HitPayload poisonSlow;
+    poisonSlow.element = Element::Poison; poisonSlow.slowPct = 0.2f; poisonSlow.slowDuration = 0.6f;
+    combat.ApplyHit(target->id, poisonSlow, pet.position, units, fx);
+    Check(target->status.Has(StatusType::Chill) && target->iceChillVisual == 0.0f, "Cobra slow does not acquire ice VFX");
+}
+void TestIceAudio() {
+    std::printf("[Ice audio sample validity and audible energy]\n");
+    const auto recipes = IceSoundRecipes();
+    Check(recipes.size() == 16, "Ice recipes include separate fracture statuses without replacing F");
+    for (const auto& recipe : recipes) {
+        for (int v = 0; v < recipe.variations; ++v) {
+            sfx::Rng rng(static_cast<std::uint32_t>(std::hash<std::string>{}(recipe.name)) + 7919u * static_cast<unsigned>(v + 1));
+            const auto samples = recipe.render(rng, v);
+            bool finite = !samples.empty();
+            double energy = 0.0;
+            float peak = 0.0f;
+            for (float sample : samples) {
+                finite = finite && std::isfinite(sample);
+                energy += static_cast<double>(sample) * sample;
+                peak = std::max(peak, std::fabs(sample));
+            }
+            const double rms = std::sqrt(energy / std::max<std::size_t>(1, samples.size()));
+            Check(finite && peak <= 0.96f && rms >= 0.015, std::string(recipe.name) + " variant " + std::to_string(v) + " finite, unclipped, non-silent");
+        }
+    }
+}
+
+void TestIceStatusAudio(const PetDatabase& db) {
+    std::printf("[Owl Q/E/R fracture sounds and approved F status sounds]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    UnitSystem units;
+    units.SpawnTrainingGround(world, cfg.world.training);
+    CollisionSystem collision;
+    EffectsSystem fx;
+    CombatSystem combat;
+    SkillSystem skills;
+    skills.Init(&db, &cfg.pets);
+    Player player;
+    Pet pet;
+    pet.Init(db.Pet("snowy_owl"), cfg.pets, 40);
+    pet.position = world.TrainingCenter();
+    for (int i = 0; i < 4; ++i) pet.Upgrade(static_cast<SkillSlot>(i));
+    for (const auto& view : units.Units()) units.Get(view.id)->position = Add(pet.position, {2000.0f, 2000.0f});
+    Unit* target = units.Get(0);
+    target->position = target->home = Add(pet.position, {100.0f, 0.0f});
+    target->hp = target->maxHp = 10000.0f;
+    auto hasSound = [&](const char* wanted) {
+        const auto cues = fx.TakeSounds();
+        return std::any_of(cues.begin(), cues.end(), [&](const SoundCue& cue) { return std::string(cue.name) == wanted; });
+    };
+    skills.Cast(pet, SkillSlot::Q, target->position, player, units, combat, fx);
+    combat.Update(0.1f, world, units, &pet, fx);
+    Check(hasSound("ice/fracture_chill"), "Q routes its chill to the dry fracture bank");
+    combat.Clear(); target->status.Clear();
+    skills.Cast(pet, SkillSlot::E, target->position, player, units, combat, fx);
+    Check(hasSound("ice/fracture_chill"), "E routes its chill to the dry fracture bank");
+    target->status.Clear();
+    skills.Cast(pet, SkillSlot::R, target->position, player, units, combat, fx);
+    skills.UpdateCharge(pet, 0.36f, player, units, combat, fx);
+    Check(hasSound("ice/fracture_freeze") && target->brittleFreezeSound, "R freezes with the separate fracture sound");
+    combat.Clear();
+    units.Update(1.1f, world, collision, player, fx);
+    Check(hasSound("ice/fracture_thaw") && !target->brittleFreezeSound, "R thaw uses the matching fracture and clears its sound flag");
+    target->status.Clear(); target->position = target->home;
+    skills.Cast(pet, SkillSlot::F, target->position, player, units, combat, fx);
+    combat.Update(4.1f, world, units, &pet, fx);
+    Check(hasSound("ice/freeze") && !target->brittleFreezeSound, "F still uses its approved Freeze sound after an R");
+    units.Update(2.0f, world, collision, player, fx);
+    Check(hasSound("ice/thaw"), "F still uses its approved thaw sound");
+}
+
+void TestInfernoProjectile(const PetDatabase& db) {
+    std::printf("[Inferno: projectile, swept impacts and 7-second burning area]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    UnitSystem units;
+    units.SpawnTrainingGround(world, cfg.world.training);
+    EffectsSystem fx;
+    CombatSystem combat;
+    SkillSystem skills;
+    skills.Init(&db, &cfg.pets);
+    Player player;
+    Pet fox;
+    fox.Init(db.Pet("red_fox"), cfg.pets, 40);
+    fox.Upgrade(SkillSlot::R); fox.Upgrade(SkillSlot::R); fox.Upgrade(SkillSlot::R);
+    const Vector2 origin = world.TrainingCenter();
+    fox.position = origin;
+    for (const auto& view : units.Units()) {
+        Unit* u = units.Get(view.id);
+        u->position = Add(origin, {2000.0f, 2000.0f});
+        u->hp = u->maxHp = 10000.0f;
+    }
+    Unit* target = units.Get(0);
+    target->position = Add(origin, {300.0f, 0.0f});
+    Unit* behind = units.Get(1);
+    behind->position = Add(origin, {-180.0f, 0.0f});
+    skills.Cast(fox, SkillSlot::R, target->position, player, units, combat, fx);
+    skills.UpdateCharge(fox, 0.34f, player, units, combat, fx);
+    Check(combat.Projectiles().empty() && combat.Zones().empty() && target->hp == 10000.0f, "Inferno charge has no early projectile or damage");
+    skills.UpdateCharge(fox, 0.02f, player, units, combat, fx);
+    Check(combat.Projectiles().size() == 1 && combat.Projectiles()[0].look == ProjectileLook::InfernoOrb && combat.Zones().empty(), "charged R launches a separate massive orb");
+    for (int i = 0; i < 6 && combat.Zones().empty(); ++i) combat.Update(0.1f, world, units, &fox, fx);
+    Check(combat.Projectiles().empty() && combat.Zones().size() == 1 && target->hp < 10000.0f, "first enemy contact detonates exactly once");
+    Check(behind->hp == 10000.0f, "Inferno no longer explodes around the caster");
+    if (!combat.Zones().empty()) {
+        const auto& z = combat.Zones()[0];
+        Check(z.visual == 4 && z.radius == 210.0f && z.duration == 7.0f && z.tick.damage == 8.0f,
+              "rank3 impact uses radius210 and a seven-second damaging field");
+        Check(std::fabs(z.position.x - (target->position.x - target->radius - 28.0f)) < 0.01f,
+              "explosion is located at first surface contact");
+    }
+    const auto* burning = target->status.Find(StatusType::Inferno);
+    Check(burning && burning->duration == 7.0f, "impact ignites the enemy for seven seconds");
+    combat.Update(6.7f, world, units, &fox, fx);
+    Check(!combat.Zones().empty(), "field is still present near the end of seven seconds");
+    combat.Update(0.3f, world, units, &fox, fx);
+    Check(combat.Zones().empty(), "burning field expires without permanent props or flames");
+
+    // A single step crossing an enemy must still hit it, never tunnel.
+    Projectile orb;
+    orb.look = ProjectileLook::InfernoOrb; orb.element = Element::Fire;
+    orb.position = origin; orb.velocity = {2000.0f, 0.0f}; orb.speed = 2000.0f;
+    orb.radius = 28.0f; orb.range = 620.0f; orb.explodeRadius = 170.0f;
+    orb.groundDuration = 7.0f; orb.groundDps = 8.0f;
+    orb.payload.damage = 80.0f; orb.payload.element = Element::Fire;
+    combat.Fire(orb);
+    combat.Update(0.25f, world, units, &fox, fx);
+    Check(combat.Projectiles().empty() && combat.Zones().size() == 1 && combat.Zones()[0].position.x < target->position.x,
+          "swept projectile detects an enemy crossed in one long frame");
+    combat.Clear();
+    for (const auto& view : units.Units()) units.Get(view.id)->position = Add(origin, {2000.0f, 2000.0f});
+    orb.range = 60.0f;
+    combat.Fire(orb); combat.Update(0.25f, world, units, &fox, fx);
+    Check(combat.Projectiles().empty() && combat.Zones().size() == 1 &&
+          std::fabs(combat.Zones()[0].position.x - origin.x - 60.0f) < 0.01f, "a missed orb explodes at max range, not beyond it");
+    combat.Clear();
+    for (const auto& prop : world.Props()) {
+        if (!prop.active || prop.colliderRadius <= 0.0f) continue;
+        orb.position = Add(prop.position, {-prop.colliderRadius - 50.0f, 0.0f});
+        orb.range = 620.0f;
+        combat.Fire(orb); combat.Update(0.25f, world, units, &fox, fx);
+        Check(combat.Projectiles().empty() && combat.Zones().size() == 1 && !combat.Zones()[0].burningProps.empty(),
+              "solid obstacle stops the orb and nearby props receive timed ignition visuals");
+        break;
+    }
+}
 }  // namespace
 
 int main() {
@@ -927,6 +1180,10 @@ int main() {
     TestEverySkillCasts(db);
     TestUltimateCharge(db);
     TestCobraUltimate(db);
+    TestOwlKit(db);
+    TestIceAudio();
+    TestIceStatusAudio(db);
+    TestInfernoProjectile(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

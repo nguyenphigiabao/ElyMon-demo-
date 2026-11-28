@@ -29,8 +29,12 @@ namespace {
 //   --shot-crop <x> <y> <w> <h> [scale]  save only that screen region, enlarged (default 2x)
 //   --gallery-pet <n>      Skill Icons page at zoom 2x: which pet (0-5)
 //   --vfx-lab [pet]        skill effects preview: pet Lv 40, all ranks, Training Ground, no cooldowns
-//   --lab-cast <keys> <frame>  VFX Lab: keys B/Q/E/F/R in turn on the nearest dummy (X = petrify it 3 s)
+//   --lab-cast <keys> <frame>  VFX Lab: B/Q/E/F/R on nearest dummy; X/Y petrify/freeze; O = R at obstacle
 //   --lab-every <frames>       repeat the --lab-cast keys every N frames (stress test)
+//   --lab-speed 0|1|2         simulation speed: 1x / 0.5x / 0.25x
+//   --lab-quality 0..3        temporary VFX quality (does not change Settings)
+//   --lab-clean               hide range guides
+//   --lab-profile             print measured frame times and peak particles/voices on exit
 elymon::LaunchOptions ParseArgs(int argc, char** argv) {
     elymon::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -73,6 +77,14 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.labCastFrame = std::atoi(argv[++i]);
         } else if (arg == "--lab-every" && hasValue) {
             options.labCastEvery = std::max(1, std::atoi(argv[++i]));
+        } else if (arg == "--lab-speed" && hasValue) {
+            options.labSpeed = std::clamp(std::atoi(argv[++i]), 0, 2);
+        } else if (arg == "--lab-quality" && hasValue) {
+            options.labQuality = std::clamp(std::atoi(argv[++i]), 0, 3);
+        } else if (arg == "--lab-clean") {
+            options.labClean = true;
+        } else if (arg == "--lab-profile") {
+            options.labProfile = true;
         } else if (arg == "--open-settings") {
             options.openSettings = true;
         } else if (arg == "--gallery-gray") {

@@ -76,12 +76,16 @@ void WorldRenderer::DrawZones(const GameSession& session, float time) {
     DrawChargeTelegraph(session, time);  // Ultimate wind-up area (VfxRenderer.cpp)
     for (const GroundZone& z : session.Combat().Zones()) {
         const float fade = std::min({1.0f, z.age / 0.2f, z.remaining / 0.4f});
-        if (z.visual == 2 || (z.element == Element::Fire && z.small)) {
+        if (z.visual == 2 || z.visual == 4 || (z.element == Element::Fire && z.small)) {
             DrawFireZone(z, fade, time);  // flames come from particles, this is the hot ground
             continue;
         }
         if (z.element == Element::Poison && !z.small) {
             DrawPoisonZone(z, fade, time);  // venom pool surface; bubbles and mist are particles
+            continue;
+        }
+        if (z.element == Element::Ice) {
+            DrawIceZone(z, fade, time);
             continue;
         }
         const Color base = CombatSystem::ElementColor(z.element);
@@ -252,7 +256,7 @@ void WorldRenderer::DrawUnit(const Unit& u, float time) {
                                 : (u.status.Has(StatusType::Chill) ? Color{205, 232, 255, 255} : WHITE);
     DrawSprite(assets_->Get(h), u.position, u.radius, rot, tint);
     if (u.hitFlash > 0.0f) FillCircleAlpha(u.position, u.radius * 0.95f, WHITE, 0.45f * u.hitFlash);
-    DrawStatusVisuals(u.status, u.position, u.radius, time);
+    DrawStatusVisuals(u.status, u.position, u.radius, time, u.iceChillVisual > 0.0f);
 }
 
 void WorldRenderer::DrawPet(const Pet& pet, float time, PetAnimState* anim, float scaleMul) {
@@ -400,12 +404,16 @@ void WorldRenderer::DrawPet(const Pet& pet, float time, PetAnimState* anim, floa
 void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
     (void)time;
     for (const Projectile& p : session.Combat().Projectiles()) {
-        if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball) {
+        if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball || p.look == ProjectileLook::InfernoOrb) {
             DrawFireProjectile(p, time);  // VFX v2 (VfxRenderer.cpp)
             continue;
         }
         if (p.look == ProjectileLook::Venom || p.look == ProjectileLook::PoisonOrb) {
             DrawVenomProjectile(p, time);  // VFX v2 (VfxRenderer.cpp)
+            continue;
+        }
+        if (p.look == ProjectileLook::Feather || p.look == ProjectileLook::Shard) {
+            DrawIceProjectile(p, time);
             continue;
         }
         const Color base = CombatSystem::ElementColor(p.element);
@@ -456,7 +464,8 @@ void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
             case ProjectileLook::Venom:
             case ProjectileLook::PoisonOrb:
             case ProjectileLook::FlameBolt:
-            case ProjectileLook::Fireball: break;  // drawn above
+            case ProjectileLook::Fireball:
+            case ProjectileLook::InfernoOrb: break;  // drawn above
         }
     }
 }
@@ -475,7 +484,7 @@ void WorldRenderer::DrawCombatEffects(const EffectsSystem& effects) {
     }
 }
 
-void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, float radius, float time) {
+void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, float radius, float time, bool iceChill) {
     for (const StatusEffect& e : status.All()) {
         const Color c = StatusColor(e.type);
         switch (e.type) {
@@ -488,13 +497,14 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
                 DrawPoisoned(p, radius, time, e.stacks);  // toxic bubbles + drip (VfxRenderer.cpp)
                 break;
             case StatusType::Chill:
-                RingAlpha(p, radius + 4.0f, 3.0f, c, 0.6f);
+                if (iceChill) {
+                    if (!status.Has(StatusType::Freeze)) DrawIced(p, radius, e.duration - e.remaining, false, e.remaining);
+                } else {
+                    RingAlpha(p, radius + 4.0f, 3.0f, c, 0.6f);
+                }
                 break;
             case StatusType::Freeze: {
-                const Rectangle block{p.x - radius * 1.05f, p.y - radius * 1.05f, radius * 2.1f, radius * 2.1f};
-                DrawRectangleRounded(block, 0.35f, 8, gfx::WithAlpha(c, 0.45f));
-                DrawLineEx({block.x + 6.0f, block.y + 10.0f}, {block.x + radius * 0.7f, block.y + 4.0f}, 3.0f,
-                           gfx::WithAlpha(WHITE, 0.8f));
+                DrawIced(p, radius, e.duration - e.remaining, true, e.remaining);
                 break;
             }
             case StatusType::Shock:

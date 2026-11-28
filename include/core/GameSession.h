@@ -104,6 +104,7 @@ public:
     void DevAttack(int unitId) { petController_.CommandAttack(pet_, unitId); }
     // VFX Lab: petrify a unit directly (preview of the Petrify status look and sounds).
     void DevPetrify(int unitId, float seconds);
+    void DevFreeze(int unitId, float seconds);
 
     // Named sound through the mixer (skills, impacts); positional by default.
     void PlaySfx(const std::string& name, Vector2 where, SoundPriority priority = SoundPriority::Skill,

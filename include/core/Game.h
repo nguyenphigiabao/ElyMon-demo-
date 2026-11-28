@@ -49,9 +49,13 @@ struct LaunchOptions {
     bool vfxLab = false;          // --vfx-lab [pet]: skill effects preview (Phase 3.5H-D)
     std::string vfxLabPet = "red_fox";
     int labDemoFrame = -1;        // --lab-demo N: fire the foundation demo at frame N (screenshots)
-    std::string labCastKeys;      // --lab-cast <keys> N: B/Q/E/F/R (X = petrify) on the nearest dummy at frame N
+    std::string labCastKeys;      // --lab-cast <keys> N: B/Q/E/F/R, X/Y = petrify/freeze, O = R at an obstacle
     int labCastEvery = 0;         // --lab-every M: repeat that every M frames (stress test)
     int labCastFrame = -1;
+    int labSpeed = 0;            // --lab-speed 0/1/2 = 1x/0.5x/0.25x
+    int labQuality = -1;         // --lab-quality 0..3, temporary override
+    bool labClean = false;       // --lab-clean hides range guides
+    bool labProfile = false;     // --lab-profile logs frame-time statistics after warmup
     bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
 };
 
@@ -136,6 +140,7 @@ private:
     bool labPaused_ = false;
     bool labOverlay_ = true;   // H: real skill ranges
     int labSpeed_ = 0;         // T: 1x / 0.5x / 0.25x
+    char labReplayKey_ = 'R';
     int labPet_ = 0;
 };
 

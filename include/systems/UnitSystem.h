@@ -37,6 +37,8 @@ struct Unit {
     float hitFlash = 0.0f;
     float wobble = 0.0f;       // dummies sway when hit
     bool wasPetrified = false; // effect trigger only: the stone breaks (VFX + sound) when Petrify ends
+    float iceChillVisual = 0.0f; // presentation only; Poison's slow keeps its existing look
+    bool brittleFreezeSound = false; // sound of the current Freeze onset/expiry; no gameplay effect
     float facing = 0.0f;
     Vector2 patrolA{0.0f, 0.0f};
     Vector2 patrolB{0.0f, 0.0f};

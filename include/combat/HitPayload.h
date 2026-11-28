@@ -28,9 +28,11 @@ struct HitPayload {
     float decayHealPct = 0.0f; // 0..1
     float decayDefPct = 0.0f;  // 0..1
     float decayDuration = 0.0f;
+    bool brittleIceSound = false; // presentation only: Q/E/R fracture sounds, F keeps its approved bank
 
     // Adds the statuses of another payload (used for on-hit passives).
     void Merge(const HitPayload& other) {
+        brittleIceSound = brittleIceSound || other.brittleIceSound;
         damage += other.damage;
         if (other.burnDps > 0.0f) {
             burnDps = std::max(burnDps, other.burnDps);

@@ -1,9 +1,15 @@
 # PROGRESS.md — Tiến độ thực tế ELYMON
 
+**Chốt review 2026-11-28:** chủ dự án xác nhận âm Basic/F mới đạt ("Oke perfect r") và yêu cầu commit. Q/E/R Ice và R Fox đã được duyệt ở các lượt trước. D5-A được duyệt để ghi Git; không mở D5-B/C/D/D6/D7. Release/Debug:343 checks/bản,0 failures. Các dòng chờ review/chưa commit bên dưới giữ lịch sử từng lượt.
+
 Tiến độ **đã kiểm tra trên mã nguồn và bản build thật**, đối chiếu roadmap `GAME_DESIGN.md` §30 và Design Update 1 §9.
 Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa: `docs/VISUAL_OVERHAUL_PLAN.md`. Quy tắc mỹ thuật: `docs/ART_DIRECTION.md`.
 
 **Cập nhật:** 2026-11-28.
+- **Mới nhất — âm Basic/F Owl:** chủ dự án đã nghe và duyệt Q/E/R ở lượt trước, yêu cầu F và đánh thường cũng là tiếng băng nứt. Đã sửa7 recipe Basic/F và status đi kèm;26 biến thể Q/E/R/nền dùng chung giữ nguyên từng sample. Chỉ đổi `IceAudio.cpp` và tài liệu, không đổi hình/gameplay/Fox. Release/Debug343 checks/bản đạt; mẫu WAV/bằng chứng ở báo cáo D5 §7. Chờ review Basic/F mới, chưa commit.
+- **Lượt mới nhất — chỉ Q/E/R Ice + cọc băng R:** chủ dự án duyệt R Fox và F Owl; không chỉnh hai phần này. Đã thay lớp nốt ngân Q/E/R bằng các tiếng nứt/vỡ/vụn bất quy tắc, tách âm status để bảo toàn F; R thêm24 cọc chạm sát viền, không đổi radius/hitbox. Release/Debug **343 checks/bản, 0 failures**, đã xem ảnh. Đối chiếu sample xác nhận23 biến thể F/Basic/status cũ giữ nguyên. Hai video YouTube tham chiếu không tải được, **chưa nghe/đối chiếu**, âm mới vẫn chờ review. Chi tiết và files: báo cáo D5 §6. Chưa commit; dừng trước D5-B.
+- **Revision Owl + Fox theo phản hồi mới của chủ dự án:** đã sửa mất tiếng Basic/Q/E Ice do filter tạo NaN; R/Freeze có tiếng nứt/vỡ nhiều lớp riêng. Glacial Bloom bung quanh cú, bán kính180/200/220. Inferno phóng cầu lửa thẳng tầm620, nổ170/190/210 và đốt mục tiêu/đất/vật cản7s. Vật cản cháy về hình ảnh, không bị phá/hái tự động. Build Release/Debug và CTest **328 checks/bản, 0 failures**; đã xem hình R tự tâm, đạn bay/nổ, lửa trên vật cản và vùng cháy cuối vòng đời. VFX Owl trước revision đã được chủ dự án đánh giá đạt; âm và hai R chỉnh sửa chờ chơi/nghe review. [Thông số, file và bằng chứng](D5_REMAINING_PETS_AUDIT.md#5-revision-theo-phản-hồi-chủ-dự-án--2026-11-28). Các kết quả276 checks/số đo D5-A bên dưới thuộc bản trước revision. Chưa commit/merge/push.
+- **D5-A Snowy Owl: bản triển khai chờ chủ dự án review.** Basic/Passive/Q/E/F VFX/SFX mới và R Glacial Bloom với số liệu đã duyệt trong chat; 10 SVG VFX, icon R, 13 recipe Ice, replay/Freeze/profile trong Lab. Release + Debug: 276 checks mỗi bản, 0 failures. Đã xem hình; chưa nghe SFX. Chưa có file CC0. [Báo cáo và kiểm kê bốn pet](D5_REMAINING_PETS_AUDIT.md). Dừng trước D5-B; D6/D7 chưa bắt đầu. Snapshot bảng Phase 3/5 bên dưới là lịch sử: hiện 33 skills/16 status, R có ở Fox/Cobra/Owl, Base học Lv10/25/40.
 - Vòng 3 (Skill Icon Overhaul) đã được duyệt và commit (`8051222`).
 - **Vòng 4 (3.5H-D, Skill VFX/SFX + Ultimate):**
   - D1 (audit + kế hoạch) xong; chủ dự án đã chốt 8 quyết định.

@@ -115,6 +115,13 @@ void GameSession::DevPetrify(int unitId, float seconds) {
     if (const Unit* u = units_.Get(unitId)) combat_.ApplyHit(unitId, h, u->position, units_, effects_);
 }
 
+void GameSession::DevFreeze(int unitId, float seconds) {
+    HitPayload h;
+    h.element = Element::Ice;
+    h.freezeDuration = seconds;
+    if (const Unit* u = units_.Get(unitId)) combat_.ApplyHit(unitId, h, u->position, units_, effects_);
+}
+
 void GameSession::UpdateSoundLoops(float dt) {
     for (SoundLoop& l : soundLoops_) {
         l.remaining -= dt;

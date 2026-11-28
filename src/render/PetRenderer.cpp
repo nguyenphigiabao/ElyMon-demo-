@@ -341,6 +341,10 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     if (rig.wing.Valid()) {
         const Sprite& wing = assets_->Get(assets_->Find(rig.wing.sprite));
         float open = mo.wingRestDeg * kDegToRad + 0.03f * std::sin(pet.animTime * 2.4f);
+        if (pet.Charging() && pet.Data()->id == "snowy_owl") {
+            const float p = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
+            open += 0.55f + 0.45f * p;
+        }
         open += moving * mo.wingFlapDeg * kDegToRad * (0.45f + 0.55f * std::sin(pet.animTime * (12.0f + 5.0f * moving)));
         open += (0.9f * cast + 0.4f * strike);
         DrawSpriteEx(wing, B(rig.wing.pivot), R, (body + open) * kRadToDeg, WHITE, 1.0f, 1.0f, false);

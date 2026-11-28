@@ -35,7 +35,7 @@
       },
       "basicAttack": "frost_feather",
       "passive": "chilling_touch",
-      "skills": { "Q": "ice_shard", "E": "frost_wind", "F": "frozen_field", "R": "" }
+      "skills": { "Q": "ice_shard", "E": "frost_wind", "F": "frozen_field", "R": "glacial_bloom" }
     },
     {
       "id": "otter",

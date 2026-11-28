@@ -628,6 +628,19 @@ ic.part("stone", '<polygon points="86,100 98,92 114,96 120,108 110,120 92,120 84
 ic.sparks([dot(118, 50, 3, P["base"]), star(112, 16, 5.5, P["light"], 2.4), dot(20, 112, 3, P["purpleLight"])])
 
 
+ic = icon("glacial_bloom", "Glacial Bloom (Snowy Owl, R). Radial faceted crystal flower around a white frozen core.")
+for i in range(8):
+    angle = i * 45
+    ic.body.append(f'<g data-layer="petal{i}" transform="rotate({angle} 64 64)">'
+                   '<path d="M 54,65 L 48,35 L 61,7 L 75,31 L 72,57 L 64,72 Z" fill="#55BDDA" stroke="#20516E" stroke-width="3"/>'
+                   '<path d="M 61,7 L 75,31 L 63,40 L 64,72 L 54,65 L 48,35 Z" fill="#A7EDF5"/>'
+                   '<path d="M 61,7 L 63,40 L 51,34 Z" fill="#EBFFFF"/>'
+                   '<path d="M 63,40 L 75,31 L 72,57 L 64,72 Z" fill="#277FAD"/>'
+                   '<path d="M 58,24 L 57,39 L 61,54" fill="none" stroke="#F1FFFF" stroke-width="2"/>'
+                   '</g>')
+ic.sparks([star(64, 64, 20, "#F2FFFF", 2), star(18, 22, 5, ICE["light"], 1.5), star(111, 99, 6, ICE["light"], 1.5)])
+
+
 def main():
     os.makedirs(os.path.join(ROOT, "plates"), exist_ok=True)
     os.makedirs(os.path.join(ROOT, "skills"), exist_ok=True)

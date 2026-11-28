@@ -255,6 +255,7 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     }
 
     // 6. Big flashes above the canopy, then health bars and floating "+3 Wood" texts.
+    if (scene.session != nullptr) DrawIgnitedProps(*scene.session, world);
     if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Top);
     if (scene.session != nullptr) DrawOverheadBars(*scene.session, scene.font, time);
     if (scene.effects != nullptr && scene.font != nullptr) DrawFloatingTexts(*scene.effects, *scene.font);

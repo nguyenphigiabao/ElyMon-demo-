@@ -49,6 +49,16 @@ const char* VfxSpriteName(VfxSprite sprite) {
         case VfxSprite::PetrifyShell: return "stone/petrify_shell";
         case VfxSprite::PetrifyCracks: return "stone/petrify_cracks";
         case VfxSprite::Crystal: return "stone/crystal";
+        case VfxSprite::IceShard: return "ice/shard";
+        case VfxSprite::IceFeather: return "ice/feather";
+        case VfxSprite::IceCluster1: return "ice/cluster_1";
+        case VfxSprite::IceCluster2: return "ice/cluster_2";
+        case VfxSprite::IceCluster3: return "ice/cluster_3";
+        case VfxSprite::IceSnow: return "ice/snow";
+        case VfxSprite::IceMist: return "ice/mist";
+        case VfxSprite::IceWind: return "ice/wind";
+        case VfxSprite::IceFrost: return "ice/frost";
+        case VfxSprite::IceShell: return "ice/shell";
         case VfxSprite::Count: break;
     }
     return "none";

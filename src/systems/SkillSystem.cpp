@@ -43,6 +43,10 @@ vfx::ChargeArea ChargeAreaOf(const Pet& pet, const SkillData& s, int r) {
     area.radius = s.Get("radius", r, 0.0f);
     area.range = s.Get("range", r, 0.0f);
     area.spread = s.Get("angle", r, 0.0f) * kDegToRad;
+    if (s.id == "inferno") {
+        area.angle = std::atan2(pet.chargeDirection.y, pet.chargeDirection.x);
+        area.radius = s.Get("projectileRadius", r, 28.0f) * 1.5f;
+    }
     return area;
 }
 }  // namespace
@@ -69,6 +73,7 @@ const SkillData* SkillSystem::Passive(const Pet& pet) const {
 HitPayload SkillSystem::Payload(const SkillData& s, int r, const Pet& pet) const {
     HitPayload h;
     h.element = s.element;
+    h.brittleIceSound = s.id == "ice_shard" || s.id == "frost_wind" || s.id == "glacial_bloom";
     const float atk = pet.Attack();
     h.damage = s.Get("damage", r) + s.Get("attackScaling", r) * atk;
     if (s.Has("burnDps")) {
@@ -165,6 +170,7 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
         pet.chargeRemaining = charge;
         pet.chargeTotal = charge;
         pet.chargeAim = aim;
+        pet.chargeDirection = FromAngle(angle);
         pet.chargeFx = 0.0f;
         pet.StartCooldown(slot, s.Get("cooldown", r, 60.0f));
         pet.facing = angle;
@@ -193,7 +199,11 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
         pet.chargeRemaining = 0.0f;
         pet.castTimer = 0.0f;
         pet.StartCooldown(slot, cooldown);
-        vfx::ChargeFizzle(effects, pet.position, s != nullptr && s->element == Element::Poison);
+        if (s != nullptr && s->id == "glacial_bloom") {
+            effects.Sound("ice/fracture_thaw", pet.position, 2, 0.4f);
+        } else {
+            vfx::ChargeFizzle(effects, pet.position, s != nullptr && s->element == Element::Poison);
+        }
         return ChargeEvent::Cancelled;
     };
     if (s == nullptr) {
@@ -217,20 +227,22 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
 }
 
 bool SkillSystem::HasOwnEffects(const SkillData& s) {
-    // Skills already moved to the VFX v2 presets (and their own sounds): Red Fox (D3), Cobra (D4).
-    return s.element == Element::Fire || s.element == Element::Poison;
+    // Skills moved to VFX v2 and their own sounds: Red Fox, Cobra, Snowy Owl.
+    return s.element == Element::Fire || s.element == Element::Poison || s.element == Element::Ice;
 }
 
 CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim, Player& player, UnitSystem& units,
                                 CombatSystem& combat, EffectsSystem& effects) const {
     const bool fire = HasOwnEffects(s) && s.element == Element::Fire;
     const bool venom = HasOwnEffects(s) && s.element == Element::Poison;
+    const bool ice = s.element == Element::Ice;
     const Color color = CombatSystem::ElementColor(s.element);
     const Color accent = CombatSystem::ElementAccent(s.element);
 
     Vector2 dir = Sub(aim, pet.position);
     if (LengthSq(dir) < 1.0f) dir = FromAngle(pet.facing);
     dir = Normalize(dir);
+    if (s.id == "inferno") dir = pet.chargeDirection;
     const float angle = std::atan2(dir.y, dir.x);
 
     BurstStyle burst;
@@ -250,11 +262,21 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             p.pierce = s.Get("pierce", r) > 0.0f;
             p.explodeRadius = s.Get("explodeRadius", r);
             p.payload = Payload(s, r, pet);
+            if (s.id == "inferno") {
+                p.look = ProjectileLook::InfernoOrb;
+                p.groundDuration = s.Get("duration", r, 7.0f);
+                p.groundDps = s.Get("tickDamage", r);
+                p.groundTickInterval = s.Get("tickInterval", r, 0.5f);
+            }
             combat.Fire(p);
-            if (fire) {
+            if (s.id == "inferno") {
+                vfx::InfernoLaunch(effects, p.position, angle);
+            } else if (fire) {
                 vfx::FireballCast(effects, p.position, angle);
             } else if (venom) {
                 vfx::PoisonOrbCast(effects, p.position, angle);
+            } else if (ice) {
+                vfx::IceCast(effects, p.position, angle, true);
             } else {
                 burst.speedMax = 120.0f;
                 effects.Burst(p.position, 8, burst);
@@ -271,6 +293,10 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             }
             if (venom) {  // Cobra Ultimate: Petrifying Venom fan
                 vfx::PetrifyingVenom(effects, Add(pet.position, Scale(dir, pet.Radius() * 0.8f)), angle, spread, range);
+                break;
+            }
+            if (ice) {
+                vfx::FrostWind(effects, pet.position, angle, spread, range);
                 break;
             }
             effects.Cone(pet.position, angle, spread, range, color, 0.35f);
@@ -306,6 +332,29 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             break;
         }
         case SkillBehavior::Nova: {
+            if (s.id == "glacial_bloom") {
+                // Self-area: follow the Owl through charge, then leave the field where it erupts.
+                const Vector2 center = pet.position;
+                const float radius = s.Get("radius", r);
+                HitPayload hit = Payload(s, r, pet);
+                hit.slowPct = hit.slowDuration = 0.0f;
+                combat.HitCircle(center, radius, hit, units, effects);
+                GroundZone z;
+                z.element = Element::Ice; z.position = center; z.radius = radius;
+                z.mistDelay = s.Get("freezeDuration", r);
+                z.duration = z.mistDelay + s.Get("duration", r);
+                z.remaining = z.duration;
+                z.tickInterval = s.Get("tickInterval", r, 0.5f);
+                z.tickTimer = z.mistDelay;
+                z.tick.element = Element::Ice;
+                z.tick.brittleIceSound = true;
+                z.tick.slowPct = s.Get("slowPct", r) / 100.0f;
+                z.tick.slowDuration = s.Get("slowDuration", r, 0.6f);
+                z.visual = 3;
+                combat.AddZone(z);
+                vfx::GlacialBloom(effects, center, radius, z.duration);
+                break;
+            }
             // Ultimate (Red Fox Inferno): burst on everything inside, then the ground keeps burning.
             const float radius = s.Get("radius", r, 200.0f);
             combat.HitCircle(pet.position, radius, Payload(s, r, pet), units, effects);
@@ -339,6 +388,8 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             combat.AddZone(z);
             if (venom) {
                 vfx::ToxicPoolStart(effects, z.position, z.radius, z.duration);
+            } else if (ice) {
+                vfx::FrozenFieldStart(effects, z.position, z.radius, z.duration);
             } else {
                 effects.Ring(z.position, z.radius, color, 0.4f);
             }
@@ -475,6 +526,7 @@ void SkillSystem::PerformBasicAttack(Pet& pet, int unitId, UnitSystem& units, Co
     p.payload = payload;
     if (basic->element == Element::Fire && HasOwnEffects(*basic)) vfx::FlameShotCast(effects, p.position, pet.facing);
     if (basic->element == Element::Poison && HasOwnEffects(*basic)) vfx::VenomShotCast(effects, p.position, pet.facing);
+    if (basic->element == Element::Ice) vfx::IceCast(effects, p.position, pet.facing, false);
     combat.Fire(p);
 }
 

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <functional>
+#include <vector>
+#include "systems/SfxSynth.h"
+
 namespace elymon {
 
 class AudioSystem;
@@ -9,5 +13,13 @@ class AudioSystem;
 // (see docs/AUDIO_ASSET_MANIFEST.md). D2 ships the shared building blocks; every pet gets its
 // own set from D3 on (Red Fox first).
 void RegisterSkillSounds(AudioSystem& audio);
+void RegisterIceSounds(AudioSystem& audio);
+// The same offline recipes feed the mixer and headless sample validation.
+struct SkillSoundRecipe {
+    const char* name;
+    std::function<sfx::Buffer(sfx::Rng&, int)> render;
+    int variations;
+};
+std::vector<SkillSoundRecipe> IceSoundRecipes();
 
 }  // namespace elymon

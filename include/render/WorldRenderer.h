@@ -83,8 +83,12 @@ private:
     // Ultimate charge telegraph.
     void DrawVfxSprite(VfxSprite sprite, Vector2 position, float height, float rotationDeg, Color tint,
                        Vector2 origin = {0.5f, 0.5f});
+    void DrawIceProjectile(const Projectile& projectile, float time);
+    void DrawIceZone(const GroundZone& zone, float fade, float time);
+    void DrawIced(Vector2 position, float radius, float time, bool frozen, float remaining);
     void DrawFireProjectile(const Projectile& projectile, float time);
     void DrawFireZone(const GroundZone& zone, float fade, float time);
+    void DrawIgnitedProps(const GameSession& session, const World& world);
     void DrawBurning(Vector2 position, float radius, float time, bool inferno);
     void DrawChargeTelegraph(const GameSession& session, float time);
     // Poison (Cobra, D4): venom globs and orb, Toxic Pool surface, poisoned / cursed targets,
@@ -108,7 +112,7 @@ private:
     void DrawPetAura(const Pet& pet, Vector2 ground, float radius, float time);
     void DrawProjectiles(const GameSession& session, float time);
     void DrawCombatEffects(const EffectsSystem& effects);
-    void DrawStatusVisuals(const StatusEffects& status, Vector2 position, float radius, float time);
+    void DrawStatusVisuals(const StatusEffects& status, Vector2 position, float radius, float time, bool iceChill = false);
     void DrawOverheadBars(const GameSession& session, const Font* font, float time);
     void DrawMarkers(const GameSession& session, float time);
     SpriteHandle PropSprite(const WorldProp& prop) const;

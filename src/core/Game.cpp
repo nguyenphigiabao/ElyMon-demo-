@@ -108,12 +108,15 @@ constexpr float kLabSpeeds[3] = {1.0f, 0.5f, 0.25f};
 void Game::SetUpVfxLab(const std::string& petId) {
     // Preview only: a fresh throw-away run (nothing is saved), placed at the Training Ground.
     labActive_ = true;
+    labSpeed_ = options_.labSpeed;
+    if (options_.labClean) labOverlay_ = false;
     for (int i = 0; i < 6; ++i) {
         if (petId == kLabPets[i]) labPet_ = i;
     }
     StartNewGame(kLabPets[labPet_], "VFX Lab");
     const Vector2 c = world_.TrainingCenter();
-    session_.DevPrepareLab(40, {c.x - 250.0f, c.y + 60.0f}, world_);
+    // Keep the nearest dummy inside Owl's self-centered ultimate in the preview.
+    session_.DevPrepareLab(40, {c.x - (petId == "snowy_owl" ? 100.0f : 250.0f), c.y + 60.0f}, world_);
     camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
     hintTimer_ = 0.0f;
     fade_ = 0.0f;
@@ -142,6 +145,21 @@ void Game::UpdateVfxLab() {
         }
         return target;
     };
+    for (int key : {KEY_Q, KEY_E, KEY_F, KEY_R}) {
+        if (IsKeyPressed(key)) labReplayKey_ = static_cast<char>(key);
+    }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) labReplayKey_ = 'B';
+    if (IsKeyPressed(KEY_J)) {
+        if (const Unit* target = nearestDummy()) {
+            if (labReplayKey_ == 'B') session_.DevAttack(target->id);
+            else session_.DevCast(labReplayKey_ == 'Q' ? SkillSlot::Q : labReplayKey_ == 'E' ? SkillSlot::E :
+                                  labReplayKey_ == 'F' ? SkillSlot::F : SkillSlot::R, target->position);
+        }
+    }
+    if (IsKeyPressed(KEY_Y)) {
+        const int id = session_.Units().UnitAt(camera_.ScreenToWorld(input_.MouseScreen()), 400.0f);
+        if (id >= 0) session_.DevFreeze(id, 1.4f);
+    }
     // X: Petrify preview on the target nearest the cursor (the status look and its sounds, 3 s).
     if (IsKeyPressed(KEY_X)) {
         const int id = session_.Units().UnitAt(camera_.ScreenToWorld(input_.MouseScreen()), 400.0f);
@@ -162,7 +180,21 @@ void Game::UpdateVfxLab() {
                 case 'E': session_.DevCast(SkillSlot::E, target->position); break;
                 case 'F': session_.DevCast(SkillSlot::F, target->position); break;
                 case 'R': session_.DevCast(SkillSlot::R, target->position); break;
+                case 'O': { // preview an ultimate aimed at the nearest solid obstacle
+                    const WorldProp* obstacle = nullptr;
+                    float distance = 1e9f;
+                    for (const auto& prop : world_.Props()) {
+                        const float d = DistanceSq(prop.position, session_.ActivePet().position);
+                        if (prop.active && prop.colliderRadius > 0.0f && d < distance) {
+                            obstacle = &prop;
+                            distance = d;
+                        }
+                    }
+                    if (obstacle != nullptr) session_.DevCast(SkillSlot::R, obstacle->position);
+                    break;
+                }
                 case 'X': session_.DevPetrify(target->id, 3.0f); break;
+                case 'Y': session_.DevFreeze(target->id, 1.4f); break;
                 default: break;
             }
         }
@@ -219,6 +251,8 @@ void Game::DrawLoadingFrame() {
 }
 
 int Game::Run() {
+    std::vector<float> labFrameMs;
+    int peakParticles = 0, peakVoices = 0;
     while (!quit_ && !WindowShouldClose()) {
         const float rawDt = GetFrameTime();
         const float dt = std::min(rawDt, config_.window.maxFrameTime);
@@ -234,13 +268,26 @@ int Game::Run() {
         audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
         audio_.SetListener(camera_.Camera().target);
         audio_.Update(dt);
-        session_.SetVfxQuality(static_cast<int>(settings_.vfxQuality));
+        session_.SetVfxQuality(labActive_ && options_.labQuality >= 0 ? options_.labQuality : static_cast<int>(settings_.vfxQuality));
+        if (labActive_ && options_.labProfile && frameIndex_ > 120) {
+            labFrameMs.push_back(rawDt * 1000.0f);
+            peakParticles = std::max(peakParticles, session_.Effects().AliveParticles());
+            peakVoices = std::max(peakVoices, audio_.ActiveVoices());
+        }
         camera_.SetShake(settings_.screenShake, settings_.shakeIntensity);
         camera_.AddTrauma(session_.TakeShakeTrauma());
         camera_.UpdateShake(labPaused_ ? 0.0f : dt);
 
         Render(dt);
         ExecuteCommand();
+    }
+    if (!labFrameMs.empty()) {
+        float total = 0.0f;
+        for (float ms : labFrameMs) total += ms;
+        std::sort(labFrameMs.begin(), labFrameMs.end());
+        TraceLog(LOG_INFO, "LAB PROFILE: %d frames, mean %.2f ms (%.1f FPS), p95 %.2f ms, max %.2f ms, peak particles %d, voices %d",
+                 static_cast<int>(labFrameMs.size()), total / labFrameMs.size(), 1000.0f * labFrameMs.size() / total,
+                 labFrameMs[static_cast<std::size_t>((labFrameMs.size() - 1) * 0.95f)], labFrameMs.back(), peakParticles, peakVoices);
     }
     SaveSettingsNow();
     return 0;
@@ -570,10 +617,10 @@ void Game::DrawVfxLabOverlay(ui::Context& ctx) {
     char line1[192];
     std::snprintf(line1, sizeof(line1), "VFX LAB  -  %s (Lv %d, Base form)   %s%s   VFX %s   particles %d/%d   voices %d   %d FPS",
                   pet.Data()->name.c_str(), pet.Level(), labPaused_ ? "PAUSED " : "",
-                  labSpeed_ == 0 ? "1x" : (labSpeed_ == 1 ? "0.5x" : "0.25x"), VfxQualityName(settings_.vfxQuality),
+                  labSpeed_ == 0 ? "1x" : (labSpeed_ == 1 ? "0.5x" : "0.25x"), VfxQualityName(static_cast<VfxQuality>(fx.Quality())),
                   fx.AliveParticles(), fx.Capacity(), audio_.ActiveVoices(), GetFPS());
     const char* line2 =
-        "[ ] pet   Q/E/F/R skills (no cooldown)   RMB target = basic attack   X petrify target   V foundation demo   "
+        "[ ] pet   Q/E/F/R skills   RMB basic   J replay   X petrify   Y freeze   V demo   "
         "T speed   P pause   M mute   H ranges   ESC menu";
     const float w = std::max(ui::MeasureText(*ctx.font, line1, ctx.S(18.0f)).x, ui::MeasureText(*ctx.font, line2, ctx.S(15.0f)).x) +
                     ctx.S(36.0f);

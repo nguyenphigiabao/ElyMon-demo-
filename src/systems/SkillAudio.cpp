@@ -8,6 +8,20 @@ namespace elymon {
 using namespace elymon::sfx;
 
 void RegisterSkillSounds(AudioSystem& audio) {
+    RegisterIceSounds(audio);
+    audio.RegisterRecipe("fire/inferno_launch", [](Rng& rng, int v) {
+        Buffer b = Make(0.65f);
+        Noise(b, rng, 0.0f, 0.55f, 0.9f, {0.02f, 0.08f, 0.13f}, Filter::BandPass, 400.0f + 40.0f * v, 2300.0f, 1.2f);
+        Tone(b, 0.0f, 0.28f, 180.0f, 65.0f, 0.45f, {0.005f, 0.01f, 0.08f});
+        Crackle(b, rng, 0.02f, 0.45f, 80.0f, 0.2f, 0.01f, 2800.0f, 0.5f);
+        Normalize(b, 0.85f); FadeOut(b, 0.1f); return b;
+    });
+    audio.RegisterRecipe("fire/inferno_ground_loop", [](Rng& rng, int) {
+        Buffer b = Make(1.7f);
+        Noise(b, rng, 0.0f, 1.7f, 0.8f, {0.06f, 1.6f, 0.1f}, Filter::LowPass, 500.0f, 650.0f);
+        Crackle(b, rng, 0.0f, 1.7f, 70.0f, 0.2f, 0.013f, 2200.0f, 0.6f);
+        MakeLoopable(b, 0.15f); Normalize(b, 0.6f); return b;
+    }, 2);
     // --- Shared building blocks (D2) -------------------------------------------------------
     // Soft air whoosh: band-passed noise sweeping up then down.
     audio.RegisterRecipe("common/whoosh_soft", [](Rng& rng, int v) {

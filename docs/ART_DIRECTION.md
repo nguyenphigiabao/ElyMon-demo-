@@ -183,4 +183,29 @@ Mỗi pet là một **linh thú nguyên tố** với cấu trúc cơ thể riên
 
 ## 11. Checklist chất lượng (trước khi coi một asset là xong)
 
+### Ghi nhận D5-A — Ice (2026-11-28, chủ dự án đã duyệt hướng hình)
+
+Phản hồi mới nhất: F Owl và R Fox đã được duyệt; chỉ R Owl cần lấp khoảng trống
+tới vòng phạm vi. Renderer thêm24 cọc tinh thể mảnh nhiều mặt bao quanh hoa băng,
+đầu nhọn tại radius-1px, bung/tan cùng pha R, hiện cả Low. Không phóng hitbox hoặc
+đổi hình F. Ảnh đã xem: `Claude outputs/d5a-fracture/r_rim.png`. Âm Q/E/R sửa riêng;
+giới hạn video tham chiếu tại báo cáo D5 §6.
+
+Revision theo phản hồi: giữ nét băng mảnh/sắc đã được khen, dời hoa tinh thể về quanh
+chính cú, mở bán kính180/200/220 và khoảng trống ở tâm để thấy pet. R cáo đổi thành
+cầu lửa lớn có đuôi và các cung lửa xoay, vụ nổ dùng ngôn ngữ VFX Fire đã duyệt;
+lửa bám đất, vật cản7s. Icon Inferno vẽ lại thành cầu lửa chéo có đuôi (SVG nguyên
+bản viết tay); các icon khác giữ nguyên. Hai R chỉnh sửa chờ review trong game.
+
+Ảnh tham chiếu #1 của chủ dự án: vụ nổ tinh thể nhiều mặt, cyan/teal, rìa tối,
+highlight trắng, mảnh văng và sương lạnh. Chuyển thành SVG 2D nguyên bản, không nhúng
+ảnh nguồn. Ice tách vật rắn (mặt phẳng cel + viền xanh đậm) và sương/gió (không ink,
+alpha nhẹ). Basic=lông băng nhỏ; Q=mũi xuyên; E=dải gió nhiều lớp; F=mặt băng thấp,
+trung tâm thoáng; R=hoa tinh thể hai vành lớn, 8+6 cánh. Vỏ Freeze trong suốt vẫn thấy
+mục tiêu. Giữ nguyên pet rigs và icon cũ; chỉ thêm icon Glacial Bloom cùng chủ đề.
+
+Ảnh #2 dành cho Water (sóng cuộn, bọt trắng), #3 Lightning (phân nhánh, lõi trắng,
+glow xanh ngắn), #4 Earth (cột đá trồi theo vòng, khe nứt/bụi; chuyển sang 2D).
+Ba hệ này mới kiểm kê, chưa triển khai. Xem `D5_REMAINING_PETS_AUDIT.md`.
+
 Silhouette nhận ra được khi tô đen? Đẹp khi đứng yên? Viền đều và đúng màu ink? Bảng màu hài hòa? Có ≥2 tông tạo khối? Các bộ phận nối tự nhiên? Animation mượt? Rõ ở kích thước thật (zoom 1×)? Cùng phong cách với phần còn lại? Không clipping/viền răng cưa/halo?

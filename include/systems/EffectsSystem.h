@@ -49,6 +49,17 @@ enum class VfxSprite : std::uint8_t {
     PetrifyShell,
     PetrifyCracks,
     Crystal,     // stone crystal shard pointing up
+    // Ice (Snowy Owl, D5-A).
+    IceShard,
+    IceFeather,
+    IceCluster1,
+    IceCluster2,
+    IceCluster3,
+    IceSnow,
+    IceMist,
+    IceWind,
+    IceFrost,
+    IceShell,
     Count
 };
 const char* VfxSpriteName(VfxSprite sprite);

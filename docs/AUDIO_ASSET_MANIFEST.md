@@ -1,5 +1,7 @@
 # AUDIO_ASSET_MANIFEST.md — ELYMON
 
+**Chốt review 2026-11-28:** chủ dự án xác nhận âm Basic/F mới đạt ("Oke perfect r") và yêu cầu commit. Q/E/R Ice và R Fox đã được duyệt ở các lượt trước. D5-A được duyệt để ghi Git; không mở D5-B/C/D/D6/D7. Release/Debug:343 checks/bản,0 failures. Các dòng chờ review/chưa commit bên dưới giữ lịch sử từng lượt.
+
 Danh sách âm thanh của kỹ năng và chiến đấu: tên trong game, nguồn, giấy phép, kỹ năng sử dụng.
 Quy định (chủ dự án, Phase 3.5H-D):
 - Chỉ dùng **CC0** từ nguồn tin cậy, hoặc âm **tổng hợp bằng code** (nguyên bản).
@@ -19,6 +21,67 @@ Quy định (chủ dự án, Phase 3.5H-D):
   - Master / SFX / Music trong Settings.
 
 ## Trạng thái
+
+**Mới nhất — Basic/F (2026-11-28):** chủ dự án đã nghe duyệt Q/E/R phiên fracture,
+yêu cầu đổi tiếp đánh thường và F theo chất băng nứt. `feather_cast`, `feather_hit`,
+`chill`, `freeze`, `thaw`, `field_form`, `field_break` (21 biến thể, SYN nguyên bản)
+đã chuyển sang xung noise nứt/vỡ/vụn; không còn helper nốt Crystal. Nguồn vẫn
+`IceAudio.cpp`, không có asset ngoài mới. 26 biến thể còn lại (Q/E/R và nền chung)
+giữ nguyên từng sample; vẫn16 recipes/47 biến thể Ice,46 tên trong bank. CTest
+Release/Debug343 checks/bản đạt. Chờ nghe duyệt riêng Basic/F; không yêu cầu duyệt
+lại Q/E/R. Chi tiết/mẫu WAV: báo cáo D5 §7. Các mục dưới giữ lịch sử từng lượt.
+
+**Lượt mới nhất (2026-11-28):** chủ dự án nhận xét Q/E/R Ice giống piano, duyệt
+F Owl và R Fox. Q cast/hit, E, R charge/erupt được phối lại từ các xung noise
+ngắn, không dùng Crystal/Tone hoặc nốt tăng cao độ; thêm `ice/fracture_chill`,
+`ice/fracture_freeze`, `ice/fracture_thaw` (3 biến thể mỗi tên, SYN nguyên bản,
+`IceAudio.cpp`) để F giữ âm cũ. Nay16 Ice recipes/47 biến thể, tổng bank46 tên.
+Helper so sample trước/sau:23 biến thể ngoài phạm vi sửa giữ nguyên,0 lỗi.
+343 checks/bản Release/Debug; tín hiệu hữu hạn/có năng lượng, chưa xác nhận nghe.
+Hai video tham chiếu chủ dự án gửi không tải được qua web, không có nội dung âm
+để đối chiếu và không lấy audio vào game. URL/giới hạn tại báo cáo D5 §6. Bản mới
+dựa trên mô tả nứt/vỡ, cần nghe review; các ghi nhận dưới đây là lịch sử.
+
+**Revision sau phản hồi ngày2026-11-28:** chủ dự án không nghe thấy Basic/Q/E Owl.
+Tái hiện được bộ lọc cuối Ice8500Hz mất ổn định, tạoNaN rồi Normalize làm mất tiếng.
+Đổi riêng Ice xuống5500Hz; không sửa mixer/bộ lọc chung hay âm Fox/Cobra đã duyệt.
+Test cả38 biến thể hữu hạn, không rỗng, peak<=0.96 và RMS>=0.015.
+Âm `bloom_erupt` được phối lại: nhát vỡ đầu mạnh, chín tiếng nứt từng phiến dồn
+nhau, cộng hưởng tinh thể, hạt vụn lách cách; `freeze` có các tiếng kết tinh/vỡ rời.
+Giảm nền frost của R để âm vỡ nổi rõ. Đã xuất13 WAV mẫu trong
+`Claude outputs/d5a-revision/`, cần chủ dự án nghe/chốt cảm giác thực tế.
+
+Fox R thêm `fire/inferno_launch` (3 biến thể, SYN) và
+`fire/inferno_ground_loop` (2 biến thể, SYN, loop gắn7s game time), cùng nguồn
+`src/systems/SkillAudio.cpp`; giữ âm charge/burst đã duyệt. Âm cũ
+`inferno_burn` vẫn đăng ký để tương thích nhưng R mới dùng loop. Tổng bank43 tên.
+Không có file CC0 mới; các ghi nhận D5-A ban đầu dưới đây là lịch sử trước sửa lỗi.
+
+**Cập nhật D5-A 2026-11-28:** Snowy Owl có 13 recipe Ice nguyên bản tại
+`src/systems/IceAudio.cpp` (38 biến thể render lúc startup). Nạp thành công trong
+game, **chưa được nghe/duyệt chất lượng**. Không phải file CC0 hay tiếng beep đơn;
+các lớp gió lọc, crackle, cộng hưởng tinh thể phi điều hòa và echo được phối riêng.
+
+| Tên `ice/…` | Sự kiện | Biến thể |
+|---|---|---|
+| `feather_cast`, `feather_hit` | Basic phóng / chạm | 3 mỗi tên |
+| `shard_cast`, `shard_hit` | Q phóng / chạm, hết tầm, vật cản | 3 mỗi tên |
+| `chill` | Chill mới từ Ice, có minInterval | 3 |
+| `freeze`, `thaw` | Đóng băng / tan; thaw dùng cả cuối R và hủy charge | 3 mỗi tên |
+| `frost_wind` | E | 3 |
+| `field_form`, `field_break` | F tạo vùng / kết thúc | 3 mỗi tên |
+| `frost_bed` | Loop F/R, vòng đời gắn game time | 2 |
+| `bloom_charge`, `bloom_erupt` | R tụ 0.35s / nổ | 3 mỗi tên |
+
+CC0 khảo sát: [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds),
+tác giả Kenney; trang chính ghi **Creative Commons CC0**, xác minh 2026-11-28.
+Không tải thành công: URL ZIP cũ trả HTML, endpoint `download-link` của trang trả
+`forbidden`. **Không có file này được đưa vào assets hoặc gắn nhãn CC0 trong game.**
+Còn thiếu để phối nếu bản tổng hợp cần cải thiện sau khi nghe: glass/ice fracture
+ngắn, debris/shatter nhiều mảnh, gió lạnh tự nhiên. Không tuyên bố CC0 đã tích hợp.
+
+Cap mixer thực tế hiện tại: 16 one-shot + 8 loop riêng, không phải tổng16 như mô tả
+lịch sử bên dưới. D5-A chưa sửa mixer của Fox/Cobra. Stress có thể hiển thị >16 voices.
 | Ký hiệu | Nghĩa |
 |---|---|
 | SYN | Tổng hợp bằng code (nguyên bản, không cần giấy phép) |
@@ -40,7 +103,7 @@ Mỗi pet có âm riêng; không dùng một âm đổi pitch cho mọi pet.
 |---|---|---|
 | Red Fox (D3) | `fire/flame_shot_cast`, `fire/flame_shot_hit`, `fire/burn_tick`, `fire/fireball_cast`, `fire/fireball_explode`, `fire/flame_wave`, `fire/blazing_dash`, `fire/inferno_charge`, `fire/inferno_burst`, `fire/inferno_burn` (3.3 s, tự tắt dần), `fire/fizzle` | **SYN** (`SkillAudio.cpp`), chờ chủ dự án nghe. Âm nào chưa đạt sẽ được thay bằng CC0 cùng tên |
 | Cobra (D4) | `poison/venom_shot_cast`, `poison/venom_hit`, `poison/poison_tick`, `poison/poison_orb_cast`, `poison/poison_orb_burst`, `poison/toxic_pool_start`, `poison/toxic_pool_loop` (lặp liền mạch, phát đúng thời gian vũng tồn tại), `poison/venom_curse`, `poison/cobra_hiss`, `poison/petrify_charge`, `poison/petrify_spray`, `poison/petrify_on`, `poison/petrify_break`, `poison/fizzle` | **SYN** (`SkillAudio.cpp`), **chủ dự án đã nghe và duyệt (2026-11-28)** |
-| Snowy Owl (D5) | `ice/feather_cast`, `ice/crystal_hit`, `ice/ice_shard_cast`, `ice/shatter`, `ice/frost_wind`, `ice/field_form`, `ice/field_loop`, `ice/freeze` + R | PLAN |
+| Snowy Owl (D5-A) | 13 tên âm trong bảng D5-A phía trên, gồm Basic/Passive/Q/E/F/R, Freeze và thaw | SYN (`IceAudio.cpp`), chờ chủ dự án nghe duyệt |
 | Otter (D5) | `water/bubble_cast`, `water/bubble_pop`, `water/aqua_shot`, `water/splash`, `water/heal_wave`, `water/shield_up`, `water/shield_pop` + R | PLAN |
 | Pangolin (D5) | `earth/stone_cast`, `earth/stone_hit`, `earth/boulder_roll`, `earth/boulder_hit`, `earth/armor_on`, `earth/slam`, `earth/debris` + R | PLAN |
 | Cheetah (D5) | `lightning/claw_zap`, `lightning/dash_crack`, `lightning/chain_zap`, `lightning/overcharge_on`, `lightning/overcharge_loop` + R | PLAN |

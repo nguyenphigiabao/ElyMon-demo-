@@ -6,9 +6,30 @@ Nhánh: `phase-3.5h-d-complete-skill-vfx-sfx` (tách từ `8051222`, Vòng 3).
 **Trạng thái:** D1, D2, D3 (commit `74e47e7`) và **D4 (Cobra) xong; chủ dự án đã duyệt Cobra (hình, animation, SFX, hóa đá) ngày 2026-11-28.**
 Những mục còn chờ duyệt: §0.2 mục 1 và 2 (mục 3 đã được duyệt ở D3).
 
+**Cập nhật D5-A (2026-11-28):** Glacial Bloom đã được chủ dự án duyệt concept và số liệu §6.3 trong chat. Snowy Owl đã có bản VFX/SFX/R để review; chưa được duyệt chất lượng hình/âm. Chi tiết kiểm kê bốn pet, implementation, tests và giới hạn: [D5_REMAINING_PETS_AUDIT.md](D5_REMAINING_PETS_AUDIT.md). Những câu "bốn Ultimate còn là đề xuất" ở phần D1 lịch sử hiện chỉ còn đúng với Otter/Pangolin/Cheetah. Dừng sau Owl theo text D5 §15/§19.
+
 ---
 
 ## 0. Quyết định của chủ dự án (2026-11-27)
+
+**Review tiếp theo2026-11-28 (ưu tiên mới nhất):** chủ dự án đã nghe và duyệt
+Q/E/R Ice fracture, yêu cầu F và đánh thường cũng chuyển sang tiếng băng nứt.
+Đã sửa7 recipe tương ứng, giữ nguyên các âm Q/E/R đã duyệt; chỉ âm thanh, không
+đổi hình hoặc gameplay. Báo cáo D5 §7; Basic/F mới chờ nghe review.
+
+**Review mới nhất2026-11-28:** chủ dự án duyệt R Fox mới và F Owl. Chỉ sửa âm
+Q/E/R Ice (bỏ cảm giác piano, hướng băng nứt/vỡ) và cọc R chạm viền, giữ nguyên
+gameplay. Bản mới đã build/test343 checks/bản, chờ nghe review; hai video tham
+chiếu không truy cập được âm để đối chiếu. Chi tiết báo cáo D5 §6.
+
+**Bổ sung được yêu cầu ngày2026-11-28, thay thế hướng nhắm/phạm vi R cũ dưới đây:**
+Glacial Bloom bung tinh thể quanh chính Owl, tự tâm180/200/220; tâm theo pet lúc tụ,
+chốt khi phát. Inferno của Fox là cầu lửa bay thẳng theo hướng khóa từ đầu tụ,
+tầm620, tốc độ520, bán kính đạn28, nổ170/190/210 khi chạm địch/vật cản hoặc hết tầm;
+đốt mục tiêu và vùng đất7s, thêm lửa trên vật cản. Chủ dự án giao cân bằng phạm vi
+nổ; các con số mới để chơi thử, chưa coi là chốt balance. Damage/cooldown giữ cũ;
+quy tắc tụ0.35s/hủy/Skill Point giữ nguyên. SFX Owl Basic/Q/E sửa mất tiếng,
+R/Freeze chuyển sang băng vỡ mạnh và lách cách. Báo cáo D5 §5 là kết quả hiện tại.
 
 ### 0.1 Đã chốt
 | # | Chủ đề | Quyết định |
@@ -23,7 +44,7 @@ Những mục còn chờ duyệt: §0.2 mục 1 và 2 (mục 3 đã được duy
 | 8 | Settings | Thêm:<br>- Graphics: **VFX Quality** (Low / Medium / High / Ultra, mặc định High), **Screen Shake** On/Off, **Shake Intensity**.<br>- Audio: **Master / SFX / Music Volume** bằng thanh trượt, có hiệu lực ngay.<br>- **Lưu lại sau khi thoát game.**<br>- VFX Quality không bao giờ đổi sát thương, hitbox hay phạm vi. Ở Low vẫn thấy hiệu ứng chính và phạm vi kỹ năng. |
 
 ### 0.2 Còn chờ chủ dự án duyệt (trước khi làm phần tương ứng)
-1. **Ultimate của Snowy Owl (Glacial Bloom), Otter (Tidal Surge), Pangolin (Earthen Bastion), Cheetah (Thunderstorm):** bảng §6.3 vẫn là đề xuất. Cần duyệt trước D5.
+1. **Ultimate của Otter (Tidal Surge), Pangolin (Earthen Bastion), Cheetah (Thunderstorm):** bảng §6.3 vẫn là đề xuất. Cần duyệt trước phần triển khai tương ứng. **Snowy Owl (Glacial Bloom) đã được duyệt concept/số liệu ngày 2026-11-28**, D5-A đã triển khai, chờ review chất lượng.
 2. **Số liệu cụ thể của Inferno và Petrifying Venom** (§6.3: sát thương, phạm vi, cooldown, thời lượng Petrify 1.2 / 1.4 / 1.6 s). Hướng đã được duyệt; số sẽ chỉnh sau khi bạn thử ở D3/D4, cần duyệt trước khi chốt.
 3. **Quy tắc khi R đang tụ lực** — **đã duyệt ở D3** ("oke, làm D3"), dùng cho Inferno và Petrifying Venom:
 

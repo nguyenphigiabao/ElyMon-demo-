@@ -38,7 +38,9 @@ void BurnTick(EffectsSystem& fx, Vector2 at);
 // Inferno (R): charge (0.35 s), eruption, burning ring.
 void InfernoChargeStart(EffectsSystem& fx, Vector2 at);
 void InfernoCharge(EffectsSystem& fx, Vector2 at, float radius, float progress, float dt, float& accumulator);
-void InfernoBurst(EffectsSystem& fx, Vector2 at, float radius);
+void InfernoBurst(EffectsSystem& fx, Vector2 at, float radius, float duration = 3.0f);
+void InfernoLaunch(EffectsSystem& fx, Vector2 at, float angle);
+void InfernoImpact(EffectsSystem& fx, Vector2 at, float radius, float duration);
 void InfernoBurning(EffectsSystem& fx, Vector2 at, float radius, float fade, float dt, float& accumulator);
 // ---- Poison / Cobra (D4) -------------------------------------------------------------------
 // Liquid venom (lime body, dark violet rim), bubbles and layered mist; never round dots.
@@ -66,6 +68,21 @@ void PetrifyingVenom(EffectsSystem& fx, Vector2 origin, float angle, float sprea
 // Petrify status: stone forms / stone breaks (the shell itself is drawn on the target).
 void PetrifyOn(EffectsSystem& fx, Vector2 at, float radius);
 void PetrifyBreak(EffectsSystem& fx, Vector2 at, float radius);
+
+// Ice / Snowy Owl (D5-A). All callbacks are presentation-only.
+void IceCast(EffectsSystem& fx, Vector2 at, float angle, bool shard);
+void IceTravel(EffectsSystem& fx, Vector2 at, Vector2 velocity, bool shard, float dt, float& accumulator);
+void IceHit(EffectsSystem& fx, Vector2 at, bool shard);
+void ChillOn(EffectsSystem& fx, Vector2 at, float radius, bool brittle = false);
+void FreezeOn(EffectsSystem& fx, Vector2 at, float radius, bool brittle = false);
+void FreezeBreak(EffectsSystem& fx, Vector2 at, float radius, bool brittle = false);
+void FrostWind(EffectsSystem& fx, Vector2 at, float angle, float spread, float range);
+void FrozenFieldStart(EffectsSystem& fx, Vector2 at, float radius, float duration);
+void FrozenFieldTick(EffectsSystem& fx, Vector2 at, float radius, float dt, float& accumulator);
+void FrozenFieldEnd(EffectsSystem& fx, Vector2 at, float radius);
+void GlacialChargeStart(EffectsSystem& fx, Vector2 at);
+void GlacialCharge(EffectsSystem& fx, Vector2 at, float radius, float progress, float dt, float& accumulator);
+void GlacialBloom(EffectsSystem& fx, Vector2 at, float radius, float duration);
 
 // ---- Ultimate charge dispatch ----------------------------------------------------------------
 // Area of a charging Ultimate (aim locked when the charge starts).

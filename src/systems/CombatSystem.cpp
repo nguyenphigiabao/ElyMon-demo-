@@ -38,6 +38,21 @@ float AngleDiff(float a, float b) {
     if (d < 0.0f) d += kTau;
     return std::fabs(d - kPi);
 }
+
+// First contact of a moving circle against a stationary circle (normalized step).
+// Used by the large Inferno orb so it cannot tunnel through a trunk at low FPS.
+float SweepCircle(Vector2 from, Vector2 step, Vector2 center, float radius) {
+    const Vector2 rel = Sub(from, center);
+    const float c = LengthSq(rel) - radius * radius;
+    if (c <= 0.0f) return 0.0f;
+    const float a = LengthSq(step);
+    if (a < 0.0001f) return 2.0f;
+    const float b = rel.x * step.x + rel.y * step.y;
+    const float disc = b * b - a * c;
+    if (disc < 0.0f) return 2.0f;
+    const float t = (-b - std::sqrt(disc)) / a;
+    return t >= 0.0f && t <= 1.0f ? t : 2.0f;
+}
 }  // namespace
 
 Color CombatSystem::ElementColor(Element e) {
@@ -91,9 +106,24 @@ void CombatSystem::ApplyHit(int unitId, const HitPayload& h, Vector2 from, UnitS
     if (h.poisonDps > 0.0f && h.poisonDuration > 0.0f) {
         units.ApplyStatus(unitId, StatusType::Poison, h.poisonDuration, h.poisonDps, 0.0f, h.poisonStacks);
     }
-    if (h.slowPct > 0.0f && h.slowDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Chill, h.slowDuration, h.slowPct);
+    if (h.slowPct > 0.0f && h.slowDuration > 0.0f) {
+        const bool chilled = u->status.Has(StatusType::Chill);
+        units.ApplyStatus(unitId, StatusType::Chill, h.slowDuration, h.slowPct);
+        if (h.element == Element::Ice) {
+            Unit* iced = units.Get(unitId);
+            iced->iceChillVisual = std::max(iced->iceChillVisual, h.slowDuration);
+            if (!chilled) vfx::ChillOn(effects, target, u->radius, h.brittleIceSound);
+        }
+    }
     if (h.stunDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Shock, h.stunDuration, 1.0f);
-    if (h.freezeDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Freeze, h.freezeDuration, 1.0f);
+    if (h.freezeDuration > 0.0f) {
+        const bool frozen = u->status.Has(StatusType::Freeze);
+        units.ApplyStatus(unitId, StatusType::Freeze, h.freezeDuration, 1.0f);
+        if (!frozen && u->status.Has(StatusType::Freeze)) {
+            units.Get(unitId)->brittleFreezeSound = h.brittleIceSound;
+            vfx::FreezeOn(effects, target, u->radius, h.brittleIceSound);
+        }
+    }
     if (h.petrifyDuration > 0.0f) {
         units.ApplyStatus(unitId, StatusType::Petrify, h.petrifyDuration, 1.0f);
         const Unit* stone = units.Get(unitId);
@@ -134,8 +164,31 @@ int CombatSystem::HitCone(Vector2 origin, float angle, float spread, float range
     return count;
 }
 
-void CombatSystem::Explode(const Projectile& p, UnitSystem& units, EffectsSystem& effects) {
+void CombatSystem::Explode(const Projectile& p, const World& world, UnitSystem& units, EffectsSystem& effects) {
     HitCircle(p.position, p.explodeRadius, p.payload, units, effects);
+    if (p.look == ProjectileLook::InfernoOrb) {
+        GroundZone z;
+        z.element = Element::Fire; z.position = p.position; z.radius = p.explodeRadius;
+        z.duration = z.remaining = p.groundDuration;
+        z.tickInterval = z.tickTimer = p.groundTickInterval;
+        z.tick.element = Element::Fire;
+        z.tick.damage = p.groundDps * z.tickInterval;
+        z.tick.infernoDps = p.payload.infernoDps;
+        z.tick.infernoDuration = 0.6f; // entrants ignite; initial hits keep their full 7s
+        z.visual = 4;
+        std::vector<int> candidates;
+        world.QueryVisible({z.position.x - z.radius, z.position.y - z.radius, z.radius * 2.0f, z.radius * 2.0f}, candidates);
+        for (int id : candidates) {
+            const auto& prop = world.Props()[static_cast<std::size_t>(id)];
+            if (!prop.active || (prop.kind != PropKind::Tree && prop.kind != PropKind::Log &&
+                                prop.kind != PropKind::Rock && prop.kind != PropKind::Bush)) continue;
+            const float reach = z.radius + std::max(prop.colliderRadius, prop.radius * 0.35f);
+            if (DistanceSq(z.position, prop.position) <= reach * reach) z.burningProps.push_back(id);
+        }
+        AddZone(z);
+        vfx::InfernoImpact(effects, p.position, p.explodeRadius, p.groundDuration);
+        return;
+    }
     if (p.look == ProjectileLook::Fireball) {
         vfx::FireballExplode(effects, p.position, p.explodeRadius);
         return;
@@ -200,12 +253,16 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             }
         }
 
-        const Vector2 step = Scale(p.velocity, dt);
+        const Vector2 previous = p.position;
+        const bool inferno = p.look == ProjectileLook::InfernoOrb;
+        Vector2 step = Scale(p.velocity, dt);
+        if (inferno && Length(step) > p.range - p.traveled) step = Scale(Normalize(step), std::max(0.0f, p.range - p.traveled));
         p.position = Add(p.position, step);
         p.traveled += Length(step);
-        const bool fireLook = p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball;
+        const bool fireLook = p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball || inferno;
         const bool venomLook = p.look == ProjectileLook::Venom || p.look == ProjectileLook::PoisonOrb;
-        if (fireLook || venomLook) {
+        const bool iceLook = p.look == ProjectileLook::Feather || p.look == ProjectileLook::Shard;
+        if (fireLook || venomLook || iceLook) {
             // Visual-only comet tail history (60 Hz) and the travel emitter.
             p.trailTimer += dt;
             if (p.trailTimer >= 1.0f / 60.0f) {
@@ -215,7 +272,9 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                 p.trailCount = std::min(p.trailCount + 1, static_cast<int>(p.trail.size()));
             }
             if (fireLook) {
-                vfx::FireTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::Fireball, dt, p.fxAccum);
+                vfx::FireTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::Fireball || inferno, dt, p.fxAccum);
+            } else if (iceLook) {
+                vfx::IceTravel(effects, p.position, p.velocity, p.look == ProjectileLook::Shard, dt, p.fxAccum);
             } else {
                 vfx::VenomTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::PoisonOrb, dt, p.fxAccum);
             }
@@ -224,6 +283,24 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
         }
         if (p.homingPet) continue;
 
+        if (inferno) {
+            float contact = 2.0f;
+            for (const Unit& u : units.Units()) {
+                if (u.alive) contact = std::min(contact, SweepCircle(previous, step, u.position, p.radius + u.radius));
+            }
+            world.QueryColliders(Add(previous, Scale(step, 0.5f)), Length(step) * 0.5f + p.radius, scratch);
+            for (int id : scratch) {
+                const auto& prop = world.Props()[static_cast<std::size_t>(id)];
+                if (prop.active) contact = std::min(contact, SweepCircle(previous, step, prop.position, p.radius + prop.colliderRadius));
+            }
+            if (contact <= 1.0f || p.traveled >= p.range - 0.001f) {
+                if (contact <= 1.0f) p.position = Add(previous, Scale(step, contact));
+                Explode(p, world, units, effects);
+                p.alive = false;
+            }
+            continue;
+        }
+
         // Units
         for (const Unit& u : units.Units()) {
             if (!u.alive || std::find(p.hits.begin(), p.hits.end(), u.id) != p.hits.end()) continue;
@@ -231,13 +308,14 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             const float r = p.radius + u.radius;
             if (DistanceSq(p.position, u.position) > r * r) continue;
             if (p.explodeRadius > 0.0f) {
-                Explode(p, units, effects);
+                Explode(p, world, units, effects);
                 p.alive = false;
                 break;
             }
             ApplyHit(u.id, p.payload, Sub(p.position, p.velocity), units, effects);
-            if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Venom) {
+            if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Venom || iceLook) {
                 if (p.look == ProjectileLook::FlameBolt) vfx::FlameShotHit(effects, p.position);
+                else if (iceLook) vfx::IceHit(effects, p.position, p.look == ProjectileLook::Shard);
                 else vfx::VenomShotHit(effects, p.position);
                 p.hits.push_back(u.id);
                 if (!p.pierce) {
@@ -264,7 +342,8 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
         // Trees and rocks stop skill shots (homing basic attacks fly over them).
         const bool blocked = p.homingUnit < 0 && HitsWorld(world, p.position, p.radius * 0.6f, scratch);
         if (blocked || p.traveled >= p.range) {
-            if (p.explodeRadius > 0.0f) Explode(p, units, effects);
+            if (iceLook) vfx::IceHit(effects, p.position, p.look == ProjectileLook::Shard);
+            if (p.explodeRadius > 0.0f) Explode(p, world, units, effects);
             p.alive = false;
         }
     }
@@ -280,13 +359,20 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             HitCircle(z.position, z.radius, z.tick, units, effects);
         }
         // Element particles rising from the zone.
-        if (z.visual == 2) {
+        if (z.visual == 2 || z.visual == 4) {
             vfx::InfernoBurning(effects, z.position, z.radius, std::min(1.0f, z.remaining / 0.6f), dt, z.fxAccum);
+            if (z.visual == 4 && z.remaining <= 0.0f) effects.Sound("fire/fizzle", z.position, 2, 0.4f);
         } else if (z.element == Element::Fire && z.small) {
             vfx::FireTrailPatch(effects, z.position, z.radius, dt, z.fxAccum);
         } else if (z.element == Element::Poison && !z.small) {
             vfx::ToxicPoolTick(effects, z.position, z.radius, std::min({1.0f, z.age / 0.3f, z.remaining / 0.6f}), dt, z.fxAccum);
             if (z.remaining <= 0.0f) vfx::ToxicPoolEnd(effects, z.position, z.radius);
+        } else if (z.element == Element::Ice) {
+            vfx::FrozenFieldTick(effects, z.position, z.radius, dt, z.fxAccum);
+            if (z.remaining <= 0.0f) {
+                if (z.visual == 3) effects.Sound("ice/fracture_thaw", z.position, 3, 0.55f);
+                else vfx::FrozenFieldEnd(effects, z.position, z.radius);
+            }
         } else if (static_cast<int>(z.age * 30.0f) % (z.small ? 4 : 2) == 0) {
             BurstStyle mote;
             mote.colorA = ElementColor(z.element);
@@ -305,7 +391,7 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             freeze.element = z.element;
             freeze.freezeDuration = z.endFreeze;
             const int frozen = HitCircle(z.position, z.radius, freeze, units, effects);
-            if (frozen > 0) effects.Ring(z.position, z.radius, Color{220, 248, 255, 255}, 0.5f);
+            if (frozen > 0 && z.element != Element::Ice) effects.Ring(z.position, z.radius, Color{220, 248, 255, 255}, 0.5f);
         }
     }
     zones_.erase(std::remove_if(zones_.begin(), zones_.end(), [](const GroundZone& z) { return z.remaining <= 0.0f; }),

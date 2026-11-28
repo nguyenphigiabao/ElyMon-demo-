@@ -101,6 +101,7 @@ public:
     float chargeRemaining = 0.0f;
     float chargeTotal = 0.0f;
     Vector2 chargeAim{0.0f, 0.0f}; // locked when the charge starts
+    Vector2 chargeDirection{1.0f, 0.0f}; // straight projectile Ultimates lock direction
     float chargeFx = 0.0f;         // visual emitter accumulators (charge / dash trail)
     float dashFx = 0.0f;
     bool Charging() const { return chargeSlot >= 0; }

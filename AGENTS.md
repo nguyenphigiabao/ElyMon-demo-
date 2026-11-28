@@ -1,0 +1,247 @@
+# AGENTS.md — ELYMON
+
+**Chốt review 2026-11-28:** chủ dự án xác nhận âm Basic/F mới đạt ("Oke perfect r") và yêu cầu commit. Q/E/R Ice và R Fox đã được duyệt ở các lượt trước. D5-A được duyệt để ghi Git; không mở D5-B/C/D/D6/D7. Release/Debug:343 checks/bản,0 failures. Các dòng chờ review/chưa commit bên dưới giữ lịch sử từng lượt.
+
+Hướng dẫn tiếp nối dự án cho Codex và coding agent. Được tạo khi bàn giao ngày
+2026-11-28, đối chiếu `CLAUDE.md`, tài liệu, source và Git tại `a742d55`.
+Đây là dự án đang hoạt động; không khởi tạo lại hoặc viết lại các hệ thống đã có.
+
+## Cập nhật D5-A — 2026-11-28 (ưu tiên hơn snapshot bàn giao bên dưới)
+
+- **Cập nhật mới nhất ở báo cáo D5 §7:** chủ dự án đã nghe và duyệt âm Q/E/R
+  fracture, yêu cầu đổi tiếp F/Basic sang băng nứt. Đã sửa7 recipe Basic/F và
+  status đi kèm trong IceAudio;26 biến thể còn lại giữ nguyên từng sample.
+  Release/Debug343 checks/bản đạt. Chỉ đổi âm, không hình/gameplay; chờ nghe
+  review Basic/F mới. Những câu F giữ nguyên/QER chưa duyệt bên dưới là lịch sử.
+
+- **Mới nhất: đọc báo cáo D5 §6 trước.** Chủ dự án duyệt R Fox và F Owl, yêu cầu
+  làm lại âm Q/E/R Ice (bỏ tiếng piano) và cọc R chạm sát viền. Đã có bản sửa:
+  noise fracture không nốt ngân, ba âm status riêng bảo toàn F/Basic; thêm24 cọc
+  viền, không đổi gameplay. Release/Debug343 checks/bản đạt. Hai video YouTube
+  tham chiếu không truy cập được âm, chưa đối chiếu; bản âm mới chờ review.
+  Không sửa Red Fox thêm; không tự chuyển D5-B hoặc coi audio đã được duyệt.
+
+- Chủ dự án đã yêu cầu D5 và duyệt **Glacial Bloom cùng số liệu D1** trong chat.
+  D5-A Snowy Owl đã triển khai để review; dừng trước D5-B theo text D5 §15/§19.
+- Đọc `docs/D5_REMAINING_PETS_AUDIT.md`: kiểm kê bốn pet, thứ tự Owl → Otter →
+  Pangolin → Cheetah, dữ liệu R, assets, kiểm thử và giới hạn. Ba R còn lại chưa duyệt.
+- Hiện có 33 skills, 16 status. Fire/Poison/**Ice** dùng VFX v2. Ice presets,
+  renderer, audio ở `IceVfx.cpp`, `IceRenderer.cpp`, `IceAudio.cpp`; 10 SVG + icon R.
+- **Revision theo yêu cầu tiếp của chủ dự án:** R Owl bung quanh chính pet, bán kính
+  180/200/220; tâm theo pet trong lúc tụ và chốt tại vị trí pet khi phát. R Fox đổi
+  thành cầu lửa bay thẳng tầm620, nổ170/190/210, đốt mục tiêu/đất/vật cản7s.
+  Vật cản chỉ có hình cháy, không tự phá hoặc cấp tài nguyên. Chi tiết ở báo cáo D5 §5.
+- R Owl dùng `GroundZone.visual=3`, `mistDelay` là pha
+  tinh thể, sau đó sương3s Slow40% không damage. `iceChillVisual` chỉ cho trình bày,
+  giữ hình Slow cũ của Cobra. Basic/Passive/QEF và dữ liệu pet cũ không đổi.
+- Build Release/Debug + CTest revision: **328 checks/bản, 0 failures**. Chủ dự án
+  đã khen/duyệt hướng VFX Owl; bản chỉnh R và âm mới chờ review. Sửa bộ lọc Ice
+  tạo NaN làm mất tiếng; cả38 biến thể nay hữu hạn/có năng lượng, đã xuất WAV.
+  Kiểm thử tín hiệu không thay thế nghe chất lượng. Chưa có CC0:
+  Kenney đã xác minh giấy phép, endpoint tải trả forbidden; xem audio manifest.
+- Preview thêm J replay, Y Freeze; CLI `--lab-speed`, `--lab-quality`, `--lab-clean`,
+  `--lab-profile`. Số đo stress và bằng chứng trong báo cáo D5, không thay thế D7.
+- Chưa commit/merge/push. Chờ chủ dự án review Owl; không tự làm D5-B/C/D/D6/D7.
+
+Các mục sau giữ snapshot bàn giao tại `a742d55` để tra lịch sử; con số/trạng thái
+D5 hiện tại lấy ở cập nhật này và báo cáo D5.
+
+## 1. Đọc tài liệu và xác định phạm vi
+
+- Đọc cả `CLAUDE.md`; file này vẫn chứa quy tắc kỹ thuật có hiệu lực. Không xóa,
+  ghi đè hoặc bỏ qua vì đổi coding agent.
+- Đọc `docs/PROGRESS.md`, `docs/SKILL_VFX_SFX_PLAN.md` (§0 và §9),
+  `docs/ART_DIRECTION.md`, rồi tài liệu liên quan đến yêu cầu cụ thể.
+- `GAME_DESIGN.md` chứa nguyên văn Master Prompt (§1–32), Design Update 1,
+  roadmap (§30 và Update §9), phụ lục và Design Change Log. Không có file riêng
+  `MASTER_PROMPT.md` hoặc `ROADMAP.md` trong repo tại thời điểm bàn giao.
+- `DEVELOPMENT.md` là nhật ký; `docs/VISUAL_OVERHAUL_PLAN.md` chứa cả kế hoạch cũ.
+  Phân biệt lịch sử/đề xuất với quyết định đã duyệt và implementation hiện tại.
+- Các thay đổi đã duyệt trong Design Change Log và kế hoạch §0 thay thế những
+  quy tắc cũ được chỉ rõ (R, icon, VFX). Nếu còn mâu thuẫn chưa được giải quyết,
+  báo chủ dự án; không tự chọn cách hiểu rồi sửa gameplay.
+- Trao đổi và tài liệu bằng tiếng Việt; UI game bằng tiếng Anh. Tên code và
+  comment dùng tiếng Anh theo quy ước hiện có.
+
+## 2. Phạm vi và quy tắc bắt buộc
+
+- Chủ dự án quyết định vòng, thứ tự và phạm vi. Không tự đề xuất thứ tự vòng/phase.
+- Bàn giao này chỉ phân tích, kiểm tra môi trường và tạo `AGENTS.md`.
+  **Không bắt đầu D5 hoặc Phase 4 trước yêu cầu tiếp theo của chủ dự án.**
+- Giữ Red Fox và Cobra làm chuẩn chất lượng; không redesign trong bước bàn giao.
+- Không đổi engine/ngôn ngữ, bỏ tính năng, thay kiến trúc đang hoạt động chỉ vì
+  agent khác đã viết. Không đổi stats, cooldown, EXP, AI, collision, hitbox hoặc
+  balance trong công việc thuần hình ảnh; chỉ làm gameplay đã được yêu cầu/duyệt.
+- Sau một vòng triển khai: build Release + Debug, chạy CTest, kiểm tra hình ảnh
+  liên quan, cập nhật `docs/PROGRESS.md` và tài liệu bị ảnh hưởng, báo file thay đổi
+  và giới hạn kiểm chứng, rồi dừng để chủ dự án review. Vòng phân tích không đổi
+  hình ảnh phải nói rõ điều đó.
+- Chỉ commit khi được yêu cầu. Không tự reset/discard, xóa branch, merge, push.
+  Kiểm tra Git trước/sau, bảo toàn thay đổi của người dùng.
+- Không tự nâng compiler, raylib hay dependency. Mục tiêu hiệu năng >= 60 FPS;
+  không lấy số đo lịch sử làm số đo của phiên hiện tại.
+
+## 3. Snapshot đã đối chiếu ngày 2026-11-28
+
+- Phase 1–3 có code; checklist chơi thử Phase 2.1/3 vẫn còn mở trong tài liệu.
+- Phase 3.5H-D: D1 xong (kế hoạch), D2+D3 commit `74e47e7`, D4 commit `a742d55`.
+  Cobra được ghi nhận đã duyệt hình, animation, âm thanh và Petrify. D5/D6/D7
+  chưa hoàn thành; không suy diễn test xanh thành đã hoàn tất QA hoặc cân bằng.
+- Có **6 starter, 32 skill records, 16 status types** (bao gồm Petrify).
+
+| Pet ID | Pet / nguyên tố | R hiện có | Trạng thái VFX/SFX |
+|---|---|---|---|
+| `red_fox` | Red Fox / Fire | Inferno | v2, D3 |
+| `cobra` | Cobra / Poison | Petrifying Venom | v2, D4 |
+| `snowy_owl` | Snowy Owl / Ice | Chưa có | D5, hiệu ứng cũ |
+| `otter` | Otter / Water | Chưa có | D5, hiệu ứng cũ |
+| `pangolin` | Pangolin / Earth | Chưa có | D5, hiệu ứng cũ |
+| `cheetah` | Cheetah / Lightning | Chưa có | D5, hiệu ứng cũ |
+
+- Bốn R Glacial Bloom, Tidal Surge, Earthen Bastion, Thunderstorm vẫn là đề xuất
+  trong kế hoạch §6.3, cần chủ dự án duyệt trước phần triển khai tương ứng.
+- Inferno và Petrifying Venom đã có số liệu trong JSON; số liệu cân bằng cuối
+  vẫn chờ chủ dự án chơi thử và chốt.
+- Chưa có tiến hóa thật, quái/boss Phase 4, hoặc save/load tiến trình chơi.
+  `Pet::Stage()` chỉ suy nhãn theo level; không đồng nghĩa đã tiến hóa.
+  **Settings đã lưu riêng** vào `saves/settings.json`; Music Volume có UI nhưng
+  chưa có nhạc nền. Không đánh đồng các mục này với save game hoàn chỉnh.
+
+## 4. Gameplay đã duyệt cần giữ
+
+- Base học và dùng R bằng Skill Point; rank 1/2/3 ở level pet **10/25/40**,
+  không yêu cầu Mythical. Giữ ngân sách 18 điểm, Q/E/F tối đa 5, R tối đa 3;
+  không tự cộng điểm và không reset cooldown khi nâng rank.
+- Mythical Ultimate Enhancement chờ Phase 5; không bật theo nhãn level 40.
+- Hai R hiện có tụ lực thật `chargeTime = 0.35` giây, chưa gây damage lúc tụ.
+  Cooldown bắt đầu khi tụ; Freeze/Shock/Petrify/Silence hủy R, cooldown 2 giây;
+  KnockedOut hủy R, cooldown 0. Q/E/F bị từ chối khi tụ; lệnh di chuyển/recall
+  chờ sau tụ; knockback không hủy. Quy tắc nhắm: kế hoạch §0.2-3.
+- Cobra R là quạt 80 độ, tầm 320/340/360, Petrify 1.2/1.4/1.6 giây.
+  Petrify là status riêng, chặn move/act/cast; tối đa 3 giây trên mục tiêu thường,
+  boss giảm 70% thời lượng hard CC.
+- Giữ công thức giáp, status stacking và các chỉ số Basic/Passive/Q/E/F hiện có.
+  Diff dữ liệu từ `8051222` đến `a742d55` chỉ thêm hai R, gán chúng cho pet và
+  thay mốc học R; các số liệu kỹ năng cũ không đổi trong diff này.
+
+## 5. Bản đồ kiến trúc
+
+- `core/Game`: vòng lặp, state/UI, flags preview; `GameSession`: sở hữu player,
+  pet, equipment, resources, skills, pet controller, units, combat, effects;
+  chuyển sound cue sang mixer. `Config` và `PetDatabase` đọc `data/*.json`.
+- Một class `entities/Pet` cho mọi loài. `PetController` có FSM bảy trạng thái;
+  `SkillSystem` xử lý basic/passive, upgrade/cast/charge và behavior dùng chung.
+- `CombatSystem`: projectile homing/pierce/explosion, hit circle/cone, ground
+  zone; `HitPayload` mang damage/status. `combat/StatusEffects` quản lý status;
+  `UnitSystem` hiện phục vụ Training Ground, có hook Petrify vào/ra và tick DoT.
+- Gameplay không vẽ. Renderer đọc state; `PetAnimState` riêng cho từng pet được
+  vẽ, không chia sẻ spring giữa game/gallery. `WorldRenderer`, `PetRenderer`,
+  `CombatRenderer`, `VfxRenderer` phụ trách render.
+- `gfx/PetRig` đăng ký bộ phận SVG và motion từng loài; Red Fox mặc định C
+  Spirit Ember. `DrawRiggedPet` ghép chân/đuôi/thân/cánh/tai/đầu/crest/mắt,
+  spring, squash/stretch, blink, head lead, slither và hood charge Cobra.
+- `gfx/SvgLite` là parser/rasterizer của repo. SVG được bake lúc khởi động,
+  supersample + mipmap. Clip shading dùng source-atop; `data-layer` raster riêng
+  rồi composite. Không load/bake asset trong game loop; giữ PNG override/fallback.
+- `gfx/SkillIcons` ghép plate + SVG minh họa; `ui/SkillSlot` dùng chung HUD/gallery.
+  Icon sinh tự động sửa ở `tools/gen_skill_icons.py`; kiểm tra diff khi sinh lại.
+- `world/`: Green Forest, spatial grid, collision và camera. Rung chỉ tác động
+  `RenderCamera`, không đổi camera ngắm/hitbox/gameplay.
+
+## 6. VFX, SFX và asset có thể tái sử dụng
+
+- `EffectsSystem`: pool mặc định 3000 particle, `VfxSpec`, `Emit/EmitRate`, curves
+  màu/alpha/size, gravity/drag/stretch, flipbook và `playOnce`, decal (64),
+  shockwave (32), shake, sound cue; RNG hình ảnh tách khỏi gameplay.
+- `render/VfxAtlas` bake SVG/procedural vào atlas; `VfxRenderer` vẽ bốn lớp
+  Ground/Under/Over/Top, alpha và additive. Low/Medium/High/Ultra chỉ đổi VFX.
+- `systems/VfxLibrary`: preset Fire và Poison theo sự kiện cast/travel/impact/
+  aftermath/status. `SkillSystem::HasOwnEffects` hiện chỉ Fire và Poison;
+  `UltimateChargeStart/UltimateCharge` dispatch theo skill ID với `ChargeArea`.
+  API cũ `Burst/Ring/Cone/Bolt` vẫn phục vụ bốn pet còn lại.
+- Red Fox: Flame Shot, Burn, Fireball sao chổi/nổ, Flame Wave, Blazing Dash,
+  Inferno + vùng cháy, icon R, **11 recipe âm lửa**.
+- Cobra: Venom Shot, Poison theo stack, Poison Orb, Toxic Pool, Venom Curse,
+  Petrifying Venom, vỏ đá/tinh thể/nứt/vỡ Petrify, icon R, **14 recipe âm nọc/đá**.
+- `AudioSystem`: named bank, biến thể + aliases, priority/cooldown, volume/pitch
+  jitter, attenuation/pan, loops/fade, Master/SFX/Music. `SkillAudio` đăng ký
+  recipe; `SfxSynth` có tone/noise/filter/envelope/crackle/bubbles/echo/normalize,
+  Tremolo và MakeLoopable. `SoundLoop` giữ thời lượng theo gameplay dt.
+- File `assets/audio/sfx/<group>/<name>[_n].wav|ogg` override recipe cùng tên.
+  Hiện chỉ có audio tổng hợp, chưa có file CC0. Chỉ dùng CC0 được kiểm chứng hoặc
+  âm nguyên bản; ghi URL tác phẩm, tác giả, license, ngày tải và chỉnh sửa trong
+  `docs/AUDIO_ASSET_MANIFEST.md`. Không rip asset từ Taming.io/LoL/game khác.
+- Art: 2D Cartoon Vector, Spirit series; không pixel art, 3D hay emoji làm asset.
+  Năng lượng/chất lỏng: 2–3 tông + glow vừa phải, không viền ink; vật rắn có
+  cel shading + ink. Chi tiết theo `docs/ART_DIRECTION.md` §9b/9c/10c.
+- SvgLite không hỗ trợ rect, arc A, gradient, even-odd holes hoặc text.
+  Pet SVG dùng `data-units="4"`, pivot trong pet space, hướng +X; viền silhouette
+  vẽ cuối. Scale hình pet bằng `palette::kPetVisualScale`, không sửa radius JSON.
+
+## 7. Build, test và preview
+
+Môi trường xác minh: MSYS2 UCRT64 GCC 16.2.0, CMake 4.5.1, Ninja 1.13.2,
+raylib 6.2.0 cài trên máy; nlohmann/json 3.11.3 đã có trong `build/*/_deps` qua
+FetchContent (không phải package cài hệ thống). Giữ nguyên dependency hiện có.
+Preset cần CMake >= 3.21 dù `CMakeLists.txt` khai báo minimum 3.16.
+
+Chạy từ project root trong PowerShell:
+
+```powershell
+cmake --preset mingw-release
+cmake --build --preset release
+ctest --preset release
+cmake --preset mingw-debug
+cmake --build --preset debug
+ctest --preset debug
+.\build\release\ELYMON.exe
+```
+
+- Cache hiện tại: Release `ELYMON_DEV_TOOLS=OFF`, Debug `ON`. Không đổi âm thầm.
+  Bật có chủ đích bằng `cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON`.
+- CMake dùng `elymon_engine` chung cho game và test, glob `src/**/*.cpp` với
+  `CONFIGURE_DEPENDS`; dependency thiếu sẽ tải fallback raylib 5.5/json 3.11.3.
+- Test là **một CTest target** `elymon_tests`, chứa **223 checks**. Có test dữ liệu,
+  world/collision, progression, mọi Q/E/F, R charge/cancel và Petrify; không thay
+  thế việc xem animation, nghe âm, kiểm FPS hoặc chơi thử cân bằng.
+- Bàn giao: build hai preset thành công (`ninja: no work to do`, incremental,
+  không clean rebuild); CTest Release và Debug mỗi bản 223 checks, 0 failures.
+- Preview: `--gallery` (trang 0–5), `--gallery-page 3` cận pet,
+  `--gallery-page 5` icon, `--quickstart <pet_id>`, `--starter-select`.
+- VFX/SFX Lab: `--vfx-lab red_fox` / `--vfx-lab cobra`; `[`/`]` đổi pet,
+  Q/E/F/R cast, chuột phải basic, X Petrify, V demo, T slow motion, P pause,
+  M mute, H ranges. `--lab-cast QEFR 300 --lab-every 60` hỗ trợ kiểm tra lặp.
+- Lab dùng pet Lv 40 và tiêu Skill Point hợp lệ, không tự cho mọi kỹ năng max
+  rank. Đây là lượt chơi tạm; không có save tiến trình.
+- Ảnh: thêm `--shot "<absolute-path>.png" --shot-frame 420`; dùng thư mục
+  `Claude outputs/` (git-ignored). Phải mở ảnh kiểm tra trước khi kết luận hình.
+  Đã xem ảnh D3 Inferno và D4 Petrify lưu từ trước trong bước bàn giao; chưa chạy
+  GUI/đo FPS/nghe âm mới trong phiên này.
+
+## 8. Điểm chưa đồng bộ cần giữ lại để review
+
+Đây là ghi nhận bàn giao, **không phải phê duyệt sửa gameplay**:
+
+1. `PROGRESS.md` §2 vẫn ghi R luôn khóa; README còn ghi 30 skills/15 status.
+   Thực tế là 32/16, R có ở Fox/Cobra. Các bảng cũ của Visual Overhaul và nhật ký
+   còn chứa hướng minimal icon, outlined VFX và R/Mythical đã bị thay thế.
+2. Tài liệu Git còn nói chủ dự án sẽ commit D4; thực tế HEAD là `a742d55`.
+   Đoạn giới hạn cuối kế hoạch §9.3 nói âm chưa ai nghe, mâu thuẫn với xác nhận
+   duyệt Cobra ngay đầu mục; không yêu cầu chủ dự án duyệt lại phần đã duyệt.
+3. Kế hoạch §6.3 ghi Cobra R "Poison 3 stack". Code `Payload` -> `ApplyHit` ->
+   `StatusEffects::Apply` áp dụng một lần, thêm một stack, giới hạn ba; mục tiêu
+   chưa có Poison nhận một stack. Chưa tự quyết đây là lỗi code hay mô tả cũ.
+4. Tài liệu ghi tối đa 16 voice toàn cục. Code giới hạn 16 one-shot và 8 loop
+   riêng; `StartLoop` không qua `MakeRoom`, âm legacy cũng ngoài `active_`.
+   Không coi stress log 18 voice là bằng chứng cap toàn cục hoạt động.
+5. Quy tắc khóa hướng R cần đối chiếu khi pet đổi vị trí trong lúc tụ: code lưu
+   điểm `chargeAim`, rồi tính lại hướng từ vị trí pet hiện tại. VFX quạt phun
+   xuất phát ở miệng (offset radius * 0.8), hit cone xuất phát ở tâm pet.
+   Đây là quan sát source để review đồng bộ D6; chưa tái hiện gameplay/đo sai lệch.
+6. Chưa có QA D7 mới, save/load tiến trình, Y-sort thực thể hay polish HUD đầy đủ.
+   Không coi ảnh cũ hoặc CTest xanh là xác nhận hết các giới hạn này.
+
+Trước bàn giao Git sạch, không untracked, không remote. Nhánh hiện tại:
+`phase-3.5h-d-complete-skill-vfx-sfx`; `master` ở `ca6c3f6`, nhánh
+`phase-3.5h-b-pet-soul` ở `8051222`. File mới duy nhất của bước bàn giao là
+`AGENTS.md`; chưa commit. Luôn kiểm tra lại Git ở phiên sau.

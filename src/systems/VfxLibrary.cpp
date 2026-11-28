@@ -402,7 +402,7 @@ void InfernoCharge(EffectsSystem& fx, Vector2 at, float radius, float progress, 
     }
 }
 
-void InfernoBurst(EffectsSystem& fx, Vector2 at, float radius) {
+void InfernoBurst(EffectsSystem& fx, Vector2 at, float radius, float duration) {
     // Peak.
     fx.Emit(Glow(Color{255, 210, 150, 255}, radius * 0.8f, 0.14f, 0.7f, VfxLayer::Top), at, 1);
     fx.Emit(Burst(radius * 0.45f, 0.5f), at, 1);
@@ -439,10 +439,22 @@ void InfernoBurst(EffectsSystem& fx, Vector2 at, float radius) {
     smoke.lifeMin = 1.2f;
     smoke.lifeMax = 1.9f;
     fx.Emit(smoke, at, 10);
-    Scorch(fx, at, radius * 1.05f, 4.0f, 0.0f);
+    Scorch(fx, at, radius * 1.05f, duration + 1.0f, 0.0f);
     fx.Shake(0.6f);
     fx.Sound("fire/inferno_burst", at, kUltimate, 1.0f);
-    fx.Sound("fire/inferno_burn", at, kUltimate, 0.65f);
+    fx.SoundLoop("fire/inferno_ground_loop", at, duration, kSkill, 0.5f);
+}
+
+void InfernoLaunch(EffectsSystem& fx, Vector2 at, float angle) {
+    VfxSpec flame = Flame(16.0f, 24.0f, 0.18f, 0.3f);
+    flame.speedMin = 100.0f; flame.speedMax = 200.0f;
+    flame.spread = 0.55f; flame.essential = true;
+    fx.Emit(flame, at, 10, angle);
+    fx.Sound("fire/inferno_launch", at, kUltimate, 0.9f);
+}
+
+void InfernoImpact(EffectsSystem& fx, Vector2 at, float radius, float duration) {
+    InfernoBurst(fx, at, radius, duration);
 }
 
 void InfernoBurning(EffectsSystem& fx, Vector2 at, float radius, float fade, float dt, float& accumulator) {
@@ -1079,13 +1091,15 @@ void ChargeFizzle(EffectsSystem& fx, Vector2 at, bool venom) {
 }
 
 void UltimateChargeStart(EffectsSystem& fx, const std::string& skillId, const ChargeArea& area) {
-    if (skillId == "inferno") InfernoChargeStart(fx, area.at);
+    if (skillId == "glacial_bloom") GlacialChargeStart(fx, area.at);
+    else if (skillId == "inferno") InfernoChargeStart(fx, area.at);
     else if (skillId == "petrifying_venom") PetrifyChargeStart(fx, area.at, area.angle);
 }
 
 void UltimateCharge(EffectsSystem& fx, const std::string& skillId, const ChargeArea& area, float progress, float dt,
                     float& accumulator) {
-    if (skillId == "inferno") InfernoCharge(fx, area.at, area.radius, progress, dt, accumulator);
+    if (skillId == "glacial_bloom") GlacialCharge(fx, area.at, area.radius, progress, dt, accumulator);
+    else if (skillId == "inferno") InfernoCharge(fx, area.at, area.radius, progress, dt, accumulator);
     else if (skillId == "petrifying_venom") PetrifyCharge(fx, area.at, area.angle, area.spread, area.range, progress, dt, accumulator);
 }
 

@@ -1,11 +1,17 @@
 # CLAUDE.md — ELYMON (handoff entry point)
 
+**Chốt review 2026-11-28:** chủ dự án xác nhận âm Basic/F mới đạt ("Oke perfect r") và yêu cầu commit. Q/E/R Ice và R Fox đã được duyệt ở các lượt trước. D5-A được duyệt để ghi Git; không mở D5-B/C/D/D6/D7. Release/Debug:343 checks/bản,0 failures. Các dòng chờ review/chưa commit bên dưới giữ lịch sử từng lượt.
+
 2D top-down open-world survival RPG (single-player, offline). **C++17 + raylib 6.2 + CMake/Ninja (MSYS2 UCRT64, GCC 16.2)** on Windows. Visual feel inspired by Taming.io but every asset must be original.
 Game UI text is **English**. Docs and all conversation with the owner are in **Vietnamese**.
 
 > New session? Read in this order: this file → `docs/PROGRESS.md` (verified state) → `docs/VISUAL_OVERHAUL_PLAN.md` §0.3 and §8 (current round brief) → `docs/ART_DIRECTION.md` (mandatory art rules). `GAME_DESIGN.md` is the full design; `DEVELOPMENT.md` is the historical log.
 
 ## Current state (2026-11-28)
+- **Mới nhất, báo cáo D5 §7:** chủ dự án đã nghe duyệt Q/E/R Ice fracture; yêu cầu đổi F và đánh thường sang băng nứt. Đã sửa7 recipe Basic/F/status trong IceAudio,26 biến thể còn lại giữ nguyên từng sample. Release/Debug343 checks/bản đạt. Không đổi hình/gameplay/Fox; chờ review Basic/F mới, chưa commit. Các ghi nhận giữ F/QER chờ duyệt bên dưới là lịch sử.
+- **Lượt mới nhất:** chủ dự án duyệt R Fox và F Owl. Q/E/R Ice làm lại theo tiếng nứt/vỡ (bỏ nốt ngân), status sound tách riêng để bảo toàn F/Basic; R thêm24 cọc chạm viền, không đổi gameplay. Hai video YouTube tham chiếu không tải được, chưa nghe đối chiếu; bản âm mới chưa được duyệt. Release/Debug343 checks/bản đạt, đã xem ảnh;23 biến thể âm ngoài phạm vi sửa giữ nguyên từng sample. Báo cáo D5 §6. Không sửa Fox/F thêm; dừng review trước D5-B, chưa commit.
+- **Revision mới nhất, ưu tiên hơn ghi nhận D5-A bên dưới:** chủ dự án đã duyệt hướng VFX Owl và yêu cầu sửa âm Basic/Q/E, tiếng R băng vỡ mạnh, R tự bung quanh cú; đồng thời đổi R Fox thành cầu lửa bay thẳng/nổ/đốt7s. Đã triển khai: Owl selfArea180/200/220, Fox tầm620/nổ170/190/210; giữ damage/cooldown cũ. Sửa NaN trong bộ lọc Ice (38 biến thể có tín hiệu), làm lại âm R/Freeze. Release + Debug: 328 checks/bản, 0 failures; đã xem hình. Chờ nghe/chơi thử bản chỉnh, dừng trước D5-B. Chi tiết và files: báo cáo D5 §5. Chưa commit/merge/push.
+- **D5-A update (takes precedence over the handover snapshot below):** owner requested D5 and approved Glacial Bloom's D1 concept/numbers. Snowy Owl Basic/Passive/Q/E/F/R now have Ice VFX/SFX; awaiting owner visual/audio review. Stop before D5-B. See `docs/D5_REMAINING_PETS_AUDIT.md` for all four pets, approved R, files, evidence and limits. 33 skills / 16 statuses; Release + Debug build and CTest: 276 checks each, zero failures. New `IceVfx.cpp`, `IceRenderer.cpp`, `IceAudio.cpp`, 10 VFX SVGs, R icon. `HasOwnEffects` includes Ice. J replay / Y Freeze and `--lab-speed`, `--lab-quality`, `--lab-clean`, `--lab-profile`. No new CC0 files (Kenney download blocked); 13 original Ice synthesis recipes, listening review pending. No commit, merge or push. Other three Ultimates remain proposals.
 - Phases 1–3 done in code (Phase 2.1/3 still await the owner's play-test checklist, `DEVELOPMENT.md` §3D.6).
 - **Phase 3.5 visual overhaul** in progress. Owner's round numbering ("Vòng"):
   - Vòng 1 — Visual audit & plan → done (`docs/VISUAL_OVERHAUL_PLAN.md`).

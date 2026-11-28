@@ -123,7 +123,8 @@ void WorldRenderer::DrawVfxSprite(VfxSprite sprite, Vector2 position, float heig
 }
 
 void WorldRenderer::DrawFireProjectile(const Projectile& p, float time) {
-    const bool big = p.look == ProjectileLook::Fireball;
+    const bool ultimate = p.look == ProjectileLook::InfernoOrb;
+    const bool big = p.look == ProjectileLook::Fireball || ultimate;
     const float r = p.radius;
     const float angle = std::atan2(p.velocity.y, p.velocity.x);
     const float back = angle + kPi;
@@ -165,13 +166,21 @@ void WorldRenderer::DrawFireProjectile(const Projectile& p, float time) {
     BeginBlendMode(BLEND_ADDITIVE);
     DrawVfxSprite(VfxSprite::SoftGlow, core, r * 1.4f, 0.0f, gfx::WithAlpha(Color{255, 230, 160, 255}, 0.55f));
     EndBlendMode();
+    if (ultimate) {
+        // A revolving corona around the compressed core distinguishes the R orb.
+        for (int i = 0; i < 3; ++i) {
+            const float a = p.age * 200.0f + static_cast<float>(i) * 120.0f;
+            DrawRing(p.position, r * 1.13f, r * 1.23f, a, a + 70.0f, 12,
+                     Color{255, 201, 83, 220});
+        }
+    }
 }
 
 void WorldRenderer::DrawFireZone(const GroundZone& z, float fade, float time) {
     // Hot ground under the flames (flames themselves are particles, VfxLibrary).
     const float pulse = 0.9f + 0.1f * std::sin(time * 6.0f + z.position.x * 0.01f);
     BeginBlendMode(BLEND_ADDITIVE);
-    if (z.visual == 2) {
+    if (z.visual == 2 || z.visual == 4) {
         DrawVfxSprite(VfxSprite::SoftGlow, z.position, z.radius * 2.3f, 0.0f, gfx::WithAlpha(Color{255, 110, 40, 255}, 0.28f * fade * pulse));
         DrawRing(z.position, z.radius * 0.86f, z.radius, 0.0f, 360.0f, 96, gfx::WithAlpha(Color{255, 120, 40, 255}, 0.35f * fade * pulse));
     } else {
@@ -364,6 +373,29 @@ void WorldRenderer::DrawChargeTelegraph(const GameSession& session, float time) 
     const int r = std::max(0, pet.SkillRank(static_cast<SkillSlot>(pet.chargeSlot)) - 1);
     const float radius = s->Get("radius", r, 150.0f);
     const float progress = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
+    if (s->id == "glacial_bloom") {
+        const Vector2 at = pet.position;
+        DrawVfxSprite(VfxSprite::IceFrost, at, radius * 2.0f, 0.0f, gfx::WithAlpha(WHITE, 0.4f + 0.6f * progress));
+        DrawVfxSprite(VfxSprite::IceSnow, at, radius * (0.7f - 0.3f * progress), 0.0f, gfx::WithAlpha(WHITE, 0.7f));
+        DrawRing(at, radius - 2.0f, radius, 0.0f, 360.0f, 96, gfx::WithAlpha(Color{182, 246, 255, 255}, 0.7f));
+        return;
+    }
+    if (s->id == "inferno") {
+        const Vector2 dir = pet.chargeDirection;
+        const Vector2 mouth = Add(pet.position, Scale(dir, pet.Radius()));
+        const Vector2 side{-dir.y, dir.x};
+        const float width = s->Get("projectileRadius", r, 28.0f);
+        const Vector2 end = Add(pet.position, Scale(dir, s->Get("range", r, 620.0f)));
+        for (float sign : {-1.0f, 1.0f}) {
+            DrawLineEx(Add(mouth, Scale(side, width * sign)), Add(end, Scale(side, width * sign)), 1.5f,
+                       gfx::WithAlpha(Color{255, 171, 67, 255}, 0.22f));
+        }
+        Projectile orb;
+        orb.look = ProjectileLook::InfernoOrb; orb.position = mouth;
+        orb.velocity = dir; orb.radius = width * (0.2f + 0.8f * progress);
+        DrawFireProjectile(orb, time);
+        return;
+    }
     if (s->targeting == SkillTargeting::Cone) {
         // Fan that will be sprayed (aim locked at the start): filling violet, lime edges, and an
         // arc sweeping in from the far edge as the venom is drawn to the mouth.
