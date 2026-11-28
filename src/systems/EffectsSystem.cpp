@@ -35,6 +35,20 @@ const char* VfxSpriteName(VfxSprite sprite) {
         case VfxSprite::Flame3: return "fire/flame_3";
         case VfxSprite::FireBurst: return "fire/fire_burst";
         case VfxSprite::Scorch: return "fire/scorch";
+        case VfxSprite::VenomBlob: return "poison/venom_blob";
+        case VfxSprite::Stream1: return "poison/stream_1";
+        case VfxSprite::Stream2: return "poison/stream_2";
+        case VfxSprite::Stream3: return "poison/stream_3";
+        case VfxSprite::Splash: return "poison/splash";
+        case VfxSprite::Bubble1: return "poison/bubble_1";
+        case VfxSprite::Bubble2: return "poison/bubble_2";
+        case VfxSprite::BubblePop: return "poison/bubble_pop";
+        case VfxSprite::Mist: return "poison/mist";
+        case VfxSprite::Puddle: return "poison/puddle";
+        case VfxSprite::CurseEye: return "poison/curse_eye";
+        case VfxSprite::PetrifyShell: return "stone/petrify_shell";
+        case VfxSprite::PetrifyCracks: return "stone/petrify_cracks";
+        case VfxSprite::Crystal: return "stone/crystal";
         case VfxSprite::Count: break;
     }
     return "none";
@@ -110,6 +124,10 @@ void EffectsSystem::Emit(const VfxSpec& spec, Vector2 position, int count, float
         p.frames = static_cast<std::uint8_t>(std::clamp(spec.frames, 1, 8));
         p.frameRate = spec.frameRate;
         p.frame0 = static_cast<std::uint8_t>(p.frames > 1 ? static_cast<int>(Random(0.0f, static_cast<float>(p.frames) - 0.001f)) : 0);
+        if (spec.playOnce && p.frames > 1) {  // first frame to last, once, over this particle's life
+            p.frame0 = 0;
+            p.frameRate = static_cast<float>(p.frames) / std::max(0.01f, p.maxLife);
+        }
         p.alive = true;
     }
 }

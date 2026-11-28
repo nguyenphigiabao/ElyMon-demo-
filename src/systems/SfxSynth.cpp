@@ -131,6 +131,28 @@ void FadeOut(Buffer& b, float seconds) {
     }
 }
 
+void Tremolo(Buffer& b, float start, float length, float rateHz, float depth) {
+    const std::size_t i0 = std::min(b.size(), Index(start));
+    const std::size_t i1 = std::min(b.size(), Index(start + length));
+    for (std::size_t i = i0; i < i1; ++i) {
+        const float t = static_cast<float>(i - i0) / static_cast<float>(kRate);
+        b[i] *= 1.0f - depth * 0.5f * (1.0f + std::sin(kTwoPi * rateHz * t));
+    }
+}
+
+void MakeLoopable(Buffer& b, float crossfade) {
+    // Fold the tail onto the head with an equal-power crossfade, then drop the tail: the last
+    // sample now flows into the first one.
+    const std::size_t n = std::min(b.size() / 2, Index(crossfade));
+    if (n == 0) return;
+    const std::size_t tail = b.size() - n;
+    for (std::size_t i = 0; i < n; ++i) {
+        const float k = static_cast<float>(i) / static_cast<float>(n);
+        b[i] = b[i] * std::sin(k * kTwoPi * 0.25f) + b[tail + i] * std::cos(k * kTwoPi * 0.25f);
+    }
+    b.resize(tail);
+}
+
 void Normalize(Buffer& b, float peak) {
     float m = 0.0f;
     for (float s : b) m = std::max(m, std::fabs(s));

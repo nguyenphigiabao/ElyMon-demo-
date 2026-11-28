@@ -199,6 +199,162 @@ void WorldRenderer::DrawBurning(Vector2 p, float radius, float time, bool infern
     }
 }
 
+// =============================================================================================
+// Poison (Cobra, D4)
+// =============================================================================================
+namespace {
+constexpr Color kLime{166, 224, 74, 255};
+constexpr Color kLimeLight{200, 240, 112, 255};
+constexpr Color kVioletC{122, 63, 192, 255};
+constexpr Color kVioletDarkC{78, 36, 136, 255};
+constexpr Color kMistTint{158, 112, 206, 255};
+}  // namespace
+
+void WorldRenderer::DrawVenomProjectile(const Projectile& p, float time) {
+    if (!vfxAtlas_.Ready()) return;
+    const Texture2D& tex = vfxAtlas_.Texture();
+    const bool big = p.look == ProjectileLook::PoisonOrb;
+    const float r = p.radius;
+    const float angle = std::atan2(p.velocity.y, p.velocity.x);
+    const float deg = angle * kRadToDeg;
+    auto sprite = [&](VfxSprite s, Vector2 at, float w, float h, float rotDeg, Color tint, Vector2 origin) {
+        DrawTexturePro(tex, vfxAtlas_.Source(s), {at.x, at.y, w, h}, {w * origin.x, h * origin.y}, rotDeg, tint);
+    };
+
+    // 1. Thin lime glow underneath (subtle).
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawVfxSprite(VfxSprite::SoftGlow, p.position, r * (big ? 3.0f : 2.4f), 0.0f, gfx::WithAlpha(kLime, big ? 0.24f : 0.18f));
+    EndBlendMode();
+
+    // 2. Venom trail: shrinking globs along the recent path (a stream that thins out).
+    const int count = big ? p.trailCount : std::min(p.trailCount, 6);
+    for (int i = count - 1; i >= 0; --i) {
+        const float t = static_cast<float>(i + 1) / static_cast<float>(big ? p.trail.size() : 6);
+        const float h = r * (big ? 1.5f : 1.3f) * (1.0f - 0.75f * t);
+        sprite(VfxSprite::VenomBlob, p.trail[static_cast<std::size_t>(i)], h * 2.0f, h, deg, gfx::WithAlpha(WHITE, 0.9f * (1.0f - t)),
+               {0.6f, 0.5f});
+    }
+
+    // 3. The body: wobbling liquid (squash and stretch).
+    const float wob = std::sin(time * (big ? 14.0f : 22.0f) + p.position.x * 0.03f);
+    if (!big) {
+        const float h = r * 2.2f;
+        sprite(VfxSprite::VenomBlob, p.position, h * 2.0f * (1.0f + 0.12f * wob), h * (1.0f - 0.1f * wob), deg, WHITE, {0.66f, 0.5f});
+        return;
+    }
+    // Poison Orb: a hanging drip behind, the sloshing orb, violet bubbles rising inside.
+    const float drip = 0.8f + 0.25f * std::sin(time * 9.0f);
+    sprite(VfxSprite::VenomBlob, Add(p.position, Scale(FromAngle(angle + kPi), r * 0.55f)), r * 2.4f * drip, r * 1.1f, deg + 180.0f, WHITE,
+           {0.85f, 0.5f});
+    const float size = r * 2.6f;
+    sprite(VfxSprite::Bubble2, p.position, size * (1.0f + 0.07f * wob), size * (1.0f - 0.07f * wob), deg * 0.15f + 8.0f * wob, WHITE,
+           {0.5f, 0.52f});
+    for (int i = 0; i < 3; ++i) {
+        const float t = std::fmod(time * 1.3f + static_cast<float>(i) * 0.37f, 1.0f);
+        const Vector2 b{p.position.x + std::sin(static_cast<float>(i) * 2.1f + time * 3.0f) * r * 0.35f,
+                        p.position.y + r * 0.45f - t * r * 0.8f};
+        const float br = r * (0.12f + 0.08f * t);
+        DrawCircleV(b, br + 1.2f, gfx::WithAlpha(kVioletDarkC, 1.0f - t));
+        DrawCircleV(b, br, gfx::WithAlpha(Color{167, 116, 224, 255}, 1.0f - t));
+    }
+}
+
+void WorldRenderer::DrawPoisonZone(const GroundZone& z, float fade, float time) {
+    if (!vfxAtlas_.Ready()) return;
+    const float grow = PopIn(std::min(1.0f, z.age / 0.3f));
+    const float scale = grow * (0.85f + 0.15f * fade);
+    // Faint venom light under the pool.
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawVfxSprite(VfxSprite::SoftGlow, z.position, z.radius * 2.4f * scale, 0.0f, gfx::WithAlpha(kLime, 0.16f * fade));
+    EndBlendMode();
+    // The pool surface: puddle sprite whose body reaches the real radius, breathing like a liquid.
+    const float h = z.radius * 2.0f / 0.9f * scale;
+    const float w = h * (1.0f + 0.025f * std::sin(time * 2.1f + z.position.x));
+    const float hh = h * (1.0f + 0.025f * std::sin(time * 2.6f + 1.0f + z.position.y));
+    const float rot = std::fmod(z.position.x * 0.37f + z.position.y * 0.11f, 360.0f);
+    DrawTexturePro(vfxAtlas_.Texture(), vfxAtlas_.Source(VfxSprite::Puddle), {z.position.x, z.position.y, w, hh},
+                   {w * 0.5f, hh * 0.5f}, rot, gfx::WithAlpha(WHITE, 0.9f * std::min(1.0f, fade * 1.2f)));
+    // Slow ripples rolling out to the edge.
+    for (int i = 0; i < 2; ++i) {
+        const float k = std::fmod(time * 0.6f + static_cast<float>(i) * 0.5f, 1.0f);
+        const float rr = z.radius * (0.2f + 0.7f * k) * scale;
+        DrawRing(z.position, std::max(0.0f, rr - 2.5f), rr, 0.0f, 360.0f, 64, gfx::WithAlpha(kLimeLight, 0.45f * (1.0f - k) * fade));
+    }
+}
+
+void WorldRenderer::DrawPoisoned(Vector2 p, float radius, float time, int stacks) {
+    // Toxic bubbles rising from the target (more with stacks), each swelling then popping.
+    const int n = std::clamp(1 + stacks, 2, 4);
+    if (stacks >= 3) {
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawVfxSprite(VfxSprite::SoftGlow, {p.x, p.y + radius * 0.3f}, radius * 2.4f, 0.0f, gfx::WithAlpha(kLime, 0.22f));
+        EndBlendMode();
+    }
+    for (int i = 0; i < n; ++i) {
+        const float t = std::fmod(time * 0.9f + static_cast<float>(i) / static_cast<float>(n), 1.0f);
+        const Vector2 at{p.x + std::sin(static_cast<float>(i) * 2.3f + 0.7f) * radius * 0.55f, p.y + radius * 0.25f - t * radius};
+        const VfxSprite s = t < 0.55f ? VfxSprite::Bubble1 : (t < 0.85f ? VfxSprite::Bubble2 : VfxSprite::BubblePop);
+        const float h = radius * (0.34f + 0.18f * t);
+        DrawVfxSprite(s, at, h, 0.0f, gfx::WithAlpha(WHITE, t > 0.85f ? (1.0f - t) / 0.15f : 1.0f));
+    }
+    // A venom drip hanging under the target.
+    const float drip = 0.7f + 0.3f * std::sin(time * 3.0f + p.x * 0.01f);
+    DrawVfxSprite(VfxSprite::VenomBlob, {p.x + radius * 0.3f, p.y + radius * 0.7f}, radius * 0.3f * drip, 90.0f, WHITE, {0.3f, 0.5f});
+}
+
+void WorldRenderer::DrawCursed(Vector2 p, float radius, float time) {
+    if (!vfxAtlas_.Ready()) return;
+    // Violet mist wrapping around the cursed target.
+    for (int i = 0; i < 3; ++i) {
+        const float a = time * 1.6f + static_cast<float>(i) * 2.094f;
+        const Vector2 at{p.x + std::cos(a) * radius * 0.9f, p.y + std::sin(a) * radius * 0.55f};
+        DrawVfxSprite(VfxSprite::Mist, at, radius * 0.9f, a * kRadToDeg, gfx::WithAlpha(kMistTint, 0.35f));
+    }
+    // The cobra's slit eye watching over it, blinking now and then.
+    const Vector2 eye{p.x, p.y - radius * 0.25f};  // on the body: the health bar sits above
+    const float cycle = std::fmod(time + p.x * 0.003f, 2.4f);
+    const float open = cycle < 0.16f ? std::fabs(cycle - 0.08f) / 0.08f : 1.0f;
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawVfxSprite(VfxSprite::SoftGlow, eye, radius * 1.4f, 0.0f, gfx::WithAlpha(kVioletC, 0.3f));
+    EndBlendMode();
+    const float h = radius * 0.5f * std::max(0.1f, open);
+    const float w = radius;
+    DrawTexturePro(vfxAtlas_.Texture(), vfxAtlas_.Source(VfxSprite::CurseEye), {eye.x, eye.y, w, h}, {w * 0.5f, h * 0.5f}, 0.0f,
+                   gfx::WithAlpha(WHITE, 0.85f));
+}
+
+void WorldRenderer::DrawPetrified(Vector2 p, float radius, float time, float duration, float remaining) {
+    if (!vfxAtlas_.Ready()) return;
+    const float age = duration - remaining;
+    const float in = std::min(1.0f, age / 0.22f);
+    // The stone shakes harder and harder before it breaks (break burst = gameplay event).
+    const float end = remaining < 0.35f ? 1.0f - remaining / 0.35f : 0.0f;
+    const Vector2 at{p.x + std::sin(time * 70.0f) * 2.4f * end, p.y + std::cos(time * 53.0f) * 1.6f * end};
+    // Crystals sprouting along the top of the stone (behind the shell), staggered pop-in.
+    const float crystalAngles[4] = {-150.0f, -112.0f, -64.0f, -28.0f};
+    for (int i = 0; i < 4; ++i) {
+        const float ci = std::clamp((age - 0.1f - 0.06f * static_cast<float>(i)) / 0.16f, 0.0f, 1.0f);
+        if (ci <= 0.0f) continue;
+        const float a = crystalAngles[i] * kDegToRad;
+        const Vector2 base{at.x + std::cos(a) * radius * 0.92f, at.y + std::sin(a) * radius * 0.92f};
+        const float h = radius * (i % 2 == 0 ? 0.85f : 0.65f) * PopIn(ci);
+        DrawVfxSprite(VfxSprite::Crystal, base, h, crystalAngles[i] + 90.0f, WHITE, {0.5f, 0.85f});
+    }
+    // Stone shell: grows over the target (easeOutBack), unrotated (top-left light like the rocks).
+    const float scale = 0.55f + 0.45f * PopIn(in);
+    const float size = radius * 2.5f * scale;
+    DrawVfxSprite(VfxSprite::PetrifyShell, at, size, 0.0f, gfx::WithAlpha(WHITE, std::min(1.0f, in * 3.0f)));
+    // Cracks glowing with venom in the last half second.
+    const float crack = std::clamp(1.0f - remaining / 0.5f, 0.0f, 1.0f);
+    if (crack > 0.0f) DrawVfxSprite(VfxSprite::PetrifyCracks, at, size, 0.0f, gfx::WithAlpha(WHITE, crack));
+    // Short venom flash while the stone forms.
+    if (in < 1.0f) {
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawVfxSprite(VfxSprite::SoftGlow, at, radius * 3.0f, 0.0f, gfx::WithAlpha(kLime, 0.5f * (1.0f - in)));
+        EndBlendMode();
+    }
+}
+
 void WorldRenderer::DrawChargeTelegraph(const GameSession& session, float time) {
     if (!session.HasPet()) return;
     const Pet& pet = session.ActivePet();
@@ -208,6 +364,24 @@ void WorldRenderer::DrawChargeTelegraph(const GameSession& session, float time) 
     const int r = std::max(0, pet.SkillRank(static_cast<SkillSlot>(pet.chargeSlot)) - 1);
     const float radius = s->Get("radius", r, 150.0f);
     const float progress = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
+    if (s->targeting == SkillTargeting::Cone) {
+        // Fan that will be sprayed (aim locked at the start): filling violet, lime edges, and an
+        // arc sweeping in from the far edge as the venom is drawn to the mouth.
+        const float range = s->Get("range", r, 300.0f);
+        const float spread = s->Get("angle", r, 60.0f) * kDegToRad;
+        Vector2 dir = Sub(pet.chargeAim, pet.position);
+        const float a = LengthSq(dir) < 1.0f ? pet.facing : std::atan2(dir.y, dir.x);
+        const float a0 = (a - spread * 0.5f) * kRadToDeg;
+        const float a1 = (a + spread * 0.5f) * kRadToDeg;
+        DrawCircleSector(pet.position, range, a0, a1, 40, gfx::WithAlpha(kVioletC, 0.1f + 0.16f * progress));
+        DrawRing(pet.position, range - 4.0f, range, a0, a1, 40, gfx::WithAlpha(kLime, 0.6f + 0.35f * progress));
+        DrawLineEx(pet.position, Add(pet.position, Scale(FromAngle(a - spread * 0.5f), range)), 3.0f, gfx::WithAlpha(kLime, 0.7f));
+        DrawLineEx(pet.position, Add(pet.position, Scale(FromAngle(a + spread * 0.5f), range)), 3.0f, gfx::WithAlpha(kLime, 0.7f));
+        const float inner = range * (1.0f - 0.8f * progress);
+        DrawRing(pet.position, std::max(0.0f, inner - 3.0f), inner, a0, a1, 40,
+                 gfx::WithAlpha(kLimeLight, 0.7f * (0.6f + 0.4f * std::sin(time * 30.0f))));
+        return;
+    }
     const Color fire{255, 120, 40, 255};
     // Area that will erupt: filling disc, solid edge, and a ring closing in on the pet.
     DrawCircleV(pet.position, radius, gfx::WithAlpha(fire, 0.08f + 0.14f * progress));

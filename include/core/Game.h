@@ -49,7 +49,8 @@ struct LaunchOptions {
     bool vfxLab = false;          // --vfx-lab [pet]: skill effects preview (Phase 3.5H-D)
     std::string vfxLabPet = "red_fox";
     int labDemoFrame = -1;        // --lab-demo N: fire the foundation demo at frame N (screenshots)
-    char labCastKey = 0;          // --lab-cast <B|Q|E|F|R> N: use that skill on the nearest dummy at frame N
+    std::string labCastKeys;      // --lab-cast <keys> N: B/Q/E/F/R (X = petrify) on the nearest dummy at frame N
+    int labCastEvery = 0;         // --lab-every M: repeat that every M frames (stress test)
     int labCastFrame = -1;
     bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
 };

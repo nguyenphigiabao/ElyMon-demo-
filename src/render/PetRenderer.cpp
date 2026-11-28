@@ -350,10 +350,19 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     // --- head: leads the turn, looks around, bobs a beat after the hop, reaches on attacks
     const float headAngle = body - wiggle * 1.3f + headLead + st.headTurn.x;
     const float bob = std::sin(gait - 0.9f) * mo.headBob * R * moving + breath * R * 0.01f;
+    // Snakes charging an Ultimate rear back with a flared hood, then strike forward (cast lunge).
+    float rear = 0.0f;
+    if (mo.slither && pet.Charging()) {
+        const float p = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
+        rear = std::sin(std::min(1.0f, p * 1.4f) * kPi * 0.5f);
+    }
+    const float hood = 1.0f + 0.12f * rear;
     Vector2 neck = B(rig.head.pivot);
-    neck = Add(neck, Scale(FromAngle(headAngle), strike * mo.lungeHead * R + cast * 0.08f * R));
+    neck = Add(neck, Scale(FromAngle(headAngle), strike * mo.lungeHead * R + cast * 0.08f * R - rear * 0.14f * R));
     neck.y -= bob;
-    auto H = [&](Vector2 art) { return Add(neck, Rot({(art.x - rig.head.pivot.x) * k, (art.y - rig.head.pivot.y) * k}, headAngle)); };
+    auto H = [&](Vector2 art) {
+        return Add(neck, Rot({(art.x - rig.head.pivot.x) * k * hood, (art.y - rig.head.pivot.y) * k * hood}, headAngle));
+    };
 
     // Ears: rest pose + fold back while running + lag behind head turns + random twitch.
     if (rig.ear.Valid()) {
@@ -372,7 +381,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
                      1.0f, true);
     }
 
-    DrawSprite(assets_->Get(assets_->Find(rig.head.sprite)), neck, R, headAngle * kRadToDeg, WHITE);
+    DrawSprite(assets_->Get(assets_->Find(rig.head.sprite)), neck, R * hood, headAngle * kRadToDeg, WHITE);
 
     if (rig.crest.Valid() && mo.crestMode == 0) {
         const float flicker = 1.0f + 0.07f * std::sin(time * 13.0f) + 0.04f * std::sin(time * 23.0f + 1.3f);
@@ -381,12 +390,12 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
                      (headAngle + lean) * kRadToDeg, WHITE, flicker, 1.0f / std::sqrt(flicker));
     } else if (rig.crest.Valid() && mo.crestMode == 1) {
         // Tongue flick: shoots out and back every couple of seconds, faster when attacking.
-        const float period = pet.attackAnim > 0.0f ? 0.6f : 2.3f;
+        const float period = rear > 0.0f ? 0.32f : (pet.attackAnim > 0.0f ? 0.6f : 2.3f);
         const float t = std::fmod(pet.animTime + 0.4f, period);
-        const float ext = t < 0.28f ? std::sin(kPi * t / 0.28f) : 0.0f;
+        const float ext = t < 0.28f ? std::sin(kPi * std::min(1.0f, t / std::min(0.28f, period * 0.9f))) : 0.0f;
         if (ext > 0.05f) {
             const float flick = std::sin(time * 40.0f) * 8.0f * kDegToRad;
-            DrawSpriteEx(assets_->Get(assets_->Find(rig.crest.sprite)), H(rig.crest.pivot), R,
+            DrawSpriteEx(assets_->Get(assets_->Find(rig.crest.sprite)), H(rig.crest.pivot), R * hood,
                          (headAngle + flick) * kRadToDeg, WHITE, ext, 1.0f);
         }
     }
@@ -407,8 +416,8 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
         if (expr == PetExpression::Happy && rig.eyeHappy.Valid()) eye = &rig.eyeHappy;
         if (expr == PetExpression::Focus && rig.eyeFocus.Valid()) eye = &rig.eyeFocus;
         const Sprite& eyeSprite = assets_->Get(assets_->Find(eye->sprite));
-        DrawSpriteEx(eyeSprite, H(rig.eyeOpen.pivot), R, headAngle * kRadToDeg, WHITE, 1.0f, 1.0f, false);
-        DrawSpriteEx(eyeSprite, H({rig.eyeOpen.pivot.x, -rig.eyeOpen.pivot.y}), R, headAngle * kRadToDeg, WHITE, 1.0f,
+        DrawSpriteEx(eyeSprite, H(rig.eyeOpen.pivot), R * hood, headAngle * kRadToDeg, WHITE, 1.0f, 1.0f, false);
+        DrawSpriteEx(eyeSprite, H({rig.eyeOpen.pivot.x, -rig.eyeOpen.pivot.y}), R * hood, headAngle * kRadToDeg, WHITE, 1.0f,
                      1.0f, true);
     }
 

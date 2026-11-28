@@ -52,6 +52,10 @@ void Bubbles(Buffer& b, Rng& rng, float start, float length, float density, floa
 void Echo(Buffer& b, float delay, float feedback, float mix);
 void LowPass(Buffer& b, float cutoff);
 void FadeOut(Buffer& b, float seconds);
+// Amplitude flutter (snake hiss, rattles): gain dips by `depth` at `rateHz`.
+void Tremolo(Buffer& b, float start, float length, float rateHz, float depth);
+// Seamless loop: crossfades the last `crossfade` seconds into the start and trims them.
+void MakeLoopable(Buffer& b, float crossfade);
 void Normalize(Buffer& b, float peak = 0.85f);
 
 }  // namespace elymon::sfx

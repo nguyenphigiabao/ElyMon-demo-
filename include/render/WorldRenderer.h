@@ -87,6 +87,13 @@ private:
     void DrawFireZone(const GroundZone& zone, float fade, float time);
     void DrawBurning(Vector2 position, float radius, float time, bool inferno);
     void DrawChargeTelegraph(const GameSession& session, float time);
+    // Poison (Cobra, D4): venom globs and orb, Toxic Pool surface, poisoned / cursed targets,
+    // Petrify stone shell (solid, inked).
+    void DrawVenomProjectile(const Projectile& projectile, float time);
+    void DrawPoisonZone(const GroundZone& zone, float fade, float time);
+    void DrawPoisoned(Vector2 position, float radius, float time, int stacks);
+    void DrawCursed(Vector2 position, float radius, float time);
+    void DrawPetrified(Vector2 position, float radius, float time, float duration, float remaining);
     void DrawFloatingTexts(const EffectsSystem& effects, const Font& font);
 
     // Phase 3 (CombatRenderer.cpp)

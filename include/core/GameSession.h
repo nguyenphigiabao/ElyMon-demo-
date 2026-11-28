@@ -102,6 +102,8 @@ public:
     void DevVfxDemo(Vector2 where);      // foundation demo burst (shockwave, glow, sparks, smoke, sound)
     void DevCast(SkillSlot slot, Vector2 aim) { TryCast(slot, aim); }   // VFX Lab screenshots
     void DevAttack(int unitId) { petController_.CommandAttack(pet_, unitId); }
+    // VFX Lab: petrify a unit directly (preview of the Petrify status look and sounds).
+    void DevPetrify(int unitId, float seconds);
 
     // Named sound through the mixer (skills, impacts); positional by default.
     void PlaySfx(const std::string& name, Vector2 where, SoundPriority priority = SoundPriority::Skill,
@@ -117,6 +119,15 @@ private:
     void FeedPet();
     void Deny(const std::string& message, float cooldown = 1.2f);
     void Play(SoundId sound, float volume = 1.0f);
+    void UpdateSoundLoops(float dt);
+    void StopSoundLoops();
+
+    // Looping sound beds started by effects (SoundCue::loopSeconds), stopped after their game time.
+    struct SoundLoop {
+        int handle = 0;
+        float remaining = 0.0f;
+    };
+    std::vector<SoundLoop> soundLoops_;
 
     GameConfig config_;
     const PetDatabase* petDb_ = nullptr;

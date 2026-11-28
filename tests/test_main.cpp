@@ -445,11 +445,11 @@ void TestDataFiles(PetDatabase& db) {
         const PetData* p = db.Pet(ids[i]);
         Check(p != nullptr && p->element == elements[i], std::string(ids[i]) + " exists with the right element");
         if (p == nullptr) continue;
-        // Ultimates arrive pet by pet in Phase 3.5H-D (Red Fox first); the others stay empty for now.
-        const bool hasUltimate = std::string(ids[i]) == "red_fox";
+        // Ultimates arrive pet by pet in Phase 3.5H-D (Red Fox D3, Cobra D4); the others stay empty for now.
+        const bool hasUltimate = std::string(ids[i]) == "red_fox" || std::string(ids[i]) == "cobra";
         Check(db.Skill(p->basicAttack) && db.Skill(p->passive) && db.Skill(p->skills[0]) && db.Skill(p->skills[1]) &&
                   db.Skill(p->skills[2]) && (hasUltimate ? db.Skill(p->skills[3]) != nullptr : p->skills[3].empty()),
-              std::string(ids[i]) + ": basic, passive, Q, E, F exist" + (hasUltimate ? " and R (Inferno)" : ", R not yet"));
+              std::string(ids[i]) + ": basic, passive, Q, E, F exist" + (hasUltimate ? " and R" : ", R not yet"));
     }
     if (const SkillData* fireball = db.Skill("fireball")) {
         Check(fireball->RankCount() == 5 && fireball->Get("damage", 0) == 30.0f && fireball->Get("damage", 4) == 70.0f,
@@ -825,6 +825,85 @@ void TestUltimateCharge(const PetDatabase& db) {
     Run(session, world, in, 0.05f);
     Check(!pet.Charging() && pet.CooldownRemaining(SkillSlot::R) <= 0.0f, "a knock-out cancels the charge, cooldown reset");
 }
+
+void TestCobraUltimate(const PetDatabase& db) {
+    std::printf("[Cobra Ultimate (Petrifying Venom) and Petrify]\n");
+    const SkillData* ult = db.Skill("petrifying_venom");
+    Check(ult != nullptr && ult->slot == "R" && ult->behavior == SkillBehavior::Cone && ult->RankCount() == 3,
+          "Petrifying Venom is a 3-rank cone Ultimate");
+    if (ult == nullptr) return;
+    Check(std::fabs(ult->Get("chargeTime", 0) - 0.35f) < 1e-4f && std::fabs(ult->Get("petrifyDuration", 0) - 1.2f) < 1e-4f &&
+              std::fabs(ult->Get("petrifyDuration", 2) - 1.6f) < 1e-4f,
+          "0.35 s charge, Petrify 1.2 s -> 1.6 s");
+    Check(SkillSystem::HasOwnEffects(*ult), "Cobra skills use their own VFX/SFX presets");
+    // Base / Basic / Q / E / F data untouched by D4 (visual-only round for them).
+    const SkillData* orb = db.Skill("poison_orb");
+    Check(orb != nullptr && orb->Get("damage", 0) == 26.0f && orb->Get("explodeRadius", 4) == 90.0f && orb->Get("cooldown", 4) == 4.0f,
+          "Poison Orb numbers unchanged");
+
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.StartNewRun(world, "cobra");
+    Pet& pet = session.ActivePet();
+    Check(pet.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, "Cobra R is locked before Level 10");
+    session.DevAddPetLevels(9);  // Level 10, Base form (no Mythical evolution)
+    Check(pet.Stage() != EvolutionStage::Mythical && pet.Upgrade(SkillSlot::R) && pet.SkillRank(SkillSlot::R) == 1,
+          "Base-form Cobra learns Petrifying Venom at Level 10");
+
+    const Unit* dummy = FindUnit(session, UnitKind::TrainingDummy);
+    const int dummyId = dummy->id;
+    auto unit = [&]() -> const Unit& {
+        for (const Unit& u : session.Units().Units()) {
+            if (u.id == dummyId) return u;
+        }
+        return *dummy;
+    };
+    auto place = [&]() {
+        session.GetPlayer().SetPosition(Add(unit().position, {-200.0f, 60.0f}));
+        pet.position = Add(unit().position, {-160.0f, 0.0f});
+    };
+    GameSession::FrameInput in;
+    in.castMode = CastMode::Instant;
+    in.aimWorld = unit().position;
+    place();
+    Run(session, world, in, 0.05f);
+    place();
+    const float hp0 = unit().hp;
+
+    in.aimWorld = unit().position;
+    in.skillPressed[3] = true;
+    Tap(session, world, in);
+    in.skillPressed[3] = false;
+    Check(pet.Charging(), "R starts the 0.35 s charge");
+    Run(session, world, in, 0.2f);
+    Check(pet.Charging() && std::fabs(unit().hp - hp0) < 0.01f && !unit().status.Has(StatusType::Petrify),
+          "no damage or Petrify before the charge completes");
+    Run(session, world, in, 0.2f);
+    Check(!pet.Charging() && unit().hp < hp0, "the venom fan hits the target in front");
+    const StatusEffect* stone = unit().status.Find(StatusType::Petrify);
+    Check(stone != nullptr && stone->duration <= 1.2f + 1e-3f && stone->duration > 1.1f, "the target is petrified for 1.2 s (rank 1)");
+    Check(unit().status.Has(StatusType::Poison), "the target is poisoned");
+    Check(!unit().status.CanMove() && !unit().status.CanAct(), "a petrified target cannot move or act");
+    Run(session, world, in, 1.4f);
+    Check(!unit().status.Has(StatusType::Petrify) && !unit().wasPetrified, "Petrify wears off (stone breaks)");
+
+    // Aimed away from the target: the cone misses it.
+    pet.StartCooldown(SkillSlot::R, 0.0f);
+    place();
+    Run(session, world, in, 4.5f);  // poison runs out
+    place();
+    const float hp1 = unit().hp;
+    in.aimWorld = Sub(pet.position, Sub(unit().position, pet.position));
+    in.skillPressed[3] = true;
+    Tap(session, world, in);
+    in.skillPressed[3] = false;
+    Run(session, world, in, 0.5f);
+    Check(std::fabs(unit().hp - hp1) < 0.01f && !unit().status.Has(StatusType::Petrify), "targets behind the cobra are not hit");
+}
 }  // namespace
 
 int main() {
@@ -847,6 +926,7 @@ int main() {
     TestItemsAndPet(db);
     TestEverySkillCasts(db);
     TestUltimateCharge(db);
+    TestCobraUltimate(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

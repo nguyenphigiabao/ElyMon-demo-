@@ -4,11 +4,11 @@ Theo dõi tiến độ phát triển. Tài liệu thiết kế chính thức: [`
 
 **Phase hiện tại:** Phase 3.5 — Visual Overhaul (từ 2026-11-27 phát triển bằng Claude Code).
 - Vòng 1 (audit), Vòng 2 (Pet Soul Redesign) và Vòng 3 (Skill Icon Overhaul, commit `8051222`) đã xong.
-- **Vòng 4 (3.5H-D, Skill VFX/SFX + Ultimate):** D1 (kế hoạch `docs/SKILL_VFX_SFX_PLAN.md`) đã duyệt; D2 (nền tảng VFX/Audio, Settings, VFX Lab, R 10/25/40, Petrify) xong.
+- **Vòng 4 (3.5H-D, Skill VFX/SFX + Ultimate):** D1 (kế hoạch `docs/SKILL_VFX_SFX_PLAN.md`) đã duyệt; D2 (nền tảng VFX/Audio, Settings, VFX Lab, R 10/25/40, Petrify) và D3 (Red Fox) xong, commit `74e47e7`; **D4 (Cobra + Petrifying Venom + Petrify) xong và được chủ dự án duyệt (2026-11-28)**.
 - Phase 2.1 và Phase 3 đã code xong, vẫn chờ chủ dự án chơi thử theo checklist §3D.6.
 
 **Tiến độ đã kiểm chứng:** [`docs/PROGRESS.md`](docs/PROGRESS.md). **Điểm vào cho session mới:** [`CLAUDE.md`](CLAUDE.md).
-**Cập nhật lần cuối:** 2026-11-27
+**Cập nhật lần cuối:** 2026-11-28
 
 ---
 
@@ -21,7 +21,7 @@ Theo dõi tiến độ phát triển. Tài liệu thiết kế chính thức: [`
 | 2 | Resources and Equipment | 🟢 Hoàn thành (build, `ctest` và chơi thử trên Windows đạt) |
 | 2.1 | Bổ sung Design Update 1 cho Phase 2: Apple, Apple Crossbow, hotbar 6 ô | 🟡 Đã code và test sandbox, chờ chơi thử trên Windows |
 | 3 | Starter Pet System (gồm Skill Point theo Design Update 1) | 🟡 Đã code và test sandbox, chờ chơi thử trên Windows |
-| 3.5 | Complete Visual & Art Overhaul (chèn trước Phase 4 theo yêu cầu chủ dự án) | 🟡 Đang làm: lượt 1 + Vòng 1, 2, 3 xong. Chi tiết: `docs/PROGRESS.md` §3 |
+| 3.5 | Complete Visual & Art Overhaul (chèn trước Phase 4 theo yêu cầu chủ dự án) | 🟡 Đang làm: lượt 1 + Vòng 1, 2, 3 xong; Vòng 4 D1–D4 xong. Chi tiết: `docs/PROGRESS.md` §3 |
 | 4 | Combat and Bosses | ⚪ Chưa bắt đầu |
 | 5 | Evolution | ⚪ Chưa bắt đầu |
 | 6 | Extended Pet Collection | ⚪ Chưa bắt đầu |
@@ -362,7 +362,8 @@ Death & Respawn, Save/Load JSON (backup, ghi file tạm), Audio, đầy đủ Se
 - [x] Phase 3.5 Vòng 4 — D1: audit VFX/SFX/Ultimate + kế hoạch (`docs/SKILL_VFX_SFX_PLAN.md`)
 - [x] Phase 3.5 Vòng 4 — D2: VFX & Audio Foundation
 - [x] Phase 3.5 Vòng 4 — D3: Red Fox (VFX + SFX + R Inferno), chờ duyệt
-- [ ] Phase 3.5 Vòng 4 — D4 (Cobra) → D7
+- [x] Phase 3.5 Vòng 4 — D4: Cobra (VFX + SFX + R Petrifying Venom + Petrify hoàn chỉnh), đã duyệt
+- [ ] Phase 3.5 Vòng 4 — D5 → D7
 
 ## 6. Git
 
@@ -371,8 +372,11 @@ Repository khởi tạo ngày 2026-11-27 (trong Claude Code).
 | Nhánh | Commit | Nội dung |
 |---|---|---|
 | `master` | `ca6c3f6` | Baseline: Phase 1–3 + Phase 3.5 lượt 1 |
-| `phase-3.5h-b-pet-soul` (nhánh đang làm, chưa merge) | `f14ab47` | Tài liệu Vòng 1 (kế hoạch overhaul) |
+| `phase-3.5h-b-pet-soul` (chưa merge) | `f14ab47` | Tài liệu Vòng 1 (kế hoạch overhaul) |
 | | `eac2b75` | Vòng 2: SVG pet rig + "Spirit series" cho 6 pet |
+| | `41f609b` | Tài liệu bàn giao sau Vòng 2 |
+| | `8051222` | Vòng 3: icon kỹ năng + Skill HUD |
+| `phase-3.5h-d-complete-skill-vfx-sfx` (nhánh đang làm, tách từ `8051222`, chưa merge) | `74e47e7` | Vòng 4 D2 + D3: nền tảng VFX/Audio, Red Fox |
 
 - Chưa có remote, chưa push.
 - `.gitattributes` giữ LF.
@@ -393,6 +397,7 @@ Repository khởi tạo ngày 2026-11-27 (trong Claude Code).
 | 2026-11-27 | 3.5 | Tiếp nhận dự án sang Claude Code (`CLAUDE.md`, `docs/PROGRESS.md`). Phase 3.5 lượt 1: `docs/ART_DIRECTION.md`, Graphics Preview (`--gallery`), screenshot tự động, vẽ lại Player, 6 pet (chân/cánh/chớp mắt/squash), cây, bụi, đá; bóng đổ màu rừng. Không đổi gameplay. | Xem `docs/PROGRESS.md` §3 | HUD/icon (3.5F), mục tiêu Training Ground, mặt đất |
 | 2026-11-27 | 3.5 Vòng 1 | Audit đồ họa + `docs/VISUAL_OVERHAUL_PLAN.md`; phân tích 3 ảnh tham khảo. Chủ dự án chốt: rung màn hình có tùy chọn tắt; icon kỹ năng minimal; VFX dạng hình có viền. Khởi tạo git (baseline `ca6c3f6`). | `docs/VISUAL_OVERHAUL_PLAN.md`, `.gitignore`, `.gitattributes` | — |
 | 2026-11-27 | 3.5 Vòng 2 | Pet Soul Redesign: `gfx/SvgLite` (SVG riêng), rig nhiều bộ phận (`gfx/PetRig`, `render/PetRenderer.cpp`), 3 biến thể Red Fox → chủ dự án chọn C "Spirit Ember"; vẽ lại 5 pet còn lại cùng phong cách; HUD và màn chọn pet dùng rig; Graphics Preview trang 5; script sinh SVG trong `tools/`. Commit `eac2b75`. | `assets/svg/pets/**`, `src/gfx/{SvgLite,PetRig}.cpp`, `src/render/{PetRenderer,GalleryScene,CombatRenderer}.cpp`, `src/ui/{HUD,StarterSelect}.cpp` | Chủ dự án duyệt 5 pet còn lại; xem animation chạy thật |
+| 2026-11-28 | 3.5 Vòng 4 — D4 | Cobra: R Petrifying Venom (`cone`, tụ lực 0.35 s, quạt 80°, Petrify 1.2/1.4/1.6 s + Poison, dạng Base từ Lv 10); hình Petrify hoàn chỉnh (vỏ đá ink, tinh thể, nứt, vỡ) + âm; VFX v2 cho Venom Shot, Poison status, Poison Orb, Toxic Pool, Venom Curse, Petrifying Venom (14 sprite nọc/đá); 14 âm Cobra tổng hợp; âm lặp theo thời gian gameplay (`SoundLoop`); chọn preset theo nguyên tố; animation rắn ngóc đầu khi tụ R; icon `petrifying_venom.svg`; VFX Lab phím X, `--lab-cast` nhiều phím, `--lab-every`; ảnh chụp tự động không lấy focus bàn phím. 223 test đạt. | `data/{skills,pets}.json`, `src/systems/{SkillSystem,CombatSystem,UnitSystem,VfxLibrary,SkillAudio,SfxSynth,EffectsSystem}.cpp`, `src/render/{VfxRenderer,CombatRenderer,PetRenderer}.cpp`, `src/core/{Game,GameSession}.cpp`, `src/main.cpp`, `assets/svg/vfx/{poison,stone}/*`, `tools/gen_skill_icons.py`, `assets/svg/icons/skills/petrifying_venom.svg`, tests, docs | Chủ dự án đã duyệt hình, animation, âm thanh, hóa đá (2026-11-28); còn chờ duyệt số liệu R |
 | 2026-11-27 | 3.5 Vòng 4 — D3 | Red Fox: R Inferno (`nova`, tụ lực 0.35 s, quy tắc hủy đã duyệt, Inferno status, đất cháy 3 s); VFX v2 cho Flame Shot, Burn, Fireball, Flame Wave, Blazing Dash, Inferno (sprite lửa 3 khung, bông lửa, vết cháy, đạn lửa nhiều lớp, vùng tác động lúc tụ lực); 11 âm lửa tổng hợp; icon `inferno.svg`; `--lab-cast`. 209 test đạt. | `data/{skills,pets}.json`, `src/systems/{SkillSystem,CombatSystem,PetController,UnitSystem,VfxLibrary,SkillAudio,EffectsSystem}.cpp`, `src/render/{VfxRenderer,CombatRenderer,GalleryScene}.cpp`, `src/core/{Game,GameSession}.cpp`, `assets/svg/vfx/fire/*`, `assets/svg/icons/skills/inferno.svg`, tests | Chủ dự án xem animation và nghe âm |
 | 2026-11-27 | 3.5 Vòng 4 — D2 | Chủ dự án chốt 8 quyết định (R 10/25/40, Mythical chờ Phase 5, Petrify riêng, VFX 2 nhóm, âm CC0 + tổng hợp, tụ lực R 0.35 s, Settings + lưu). Làm: mở khóa R không cần Mythical; status Petrify; VFX v2 (atlas, curves, emitter, decal, shockwave, 4 lớp, quality); rung màn hình; sound bank + mixer + `SfxSynth`; Settings 2 cột + thanh trượt + `saves/settings.json`; VFX Lab `--vfx-lab`; `AUDIO_ASSET_MANIFEST.md`. 200 test đạt. Kỹ năng vẫn dùng hiệu ứng cũ tới D3. | `src/systems/{EffectsSystem,AudioSystem,SfxSynth,SkillAudio,VfxLibrary}.cpp`, `src/render/{VfxAtlas,VfxRenderer,WorldRenderer,CombatRenderer}.cpp`, `src/core/{Game,GameSession,GameSettings}.cpp`, `src/ui/{SettingsMenu,UI,HUD,StarterSelect}.cpp`, `src/combat/StatusEffects.cpp`, `src/entities/Pet.cpp`, `assets/svg/vfx/common/*`, `data/balance.json`, tests | Âm thanh: chủ dự án tự nghe; tụ lực R chờ duyệt quy tắc |
 | 2026-11-27 | 3.5 Vòng 4 — D1 | Commit Vòng 3 (`8051222`), tạo nhánh `phase-3.5h-d-complete-skill-vfx-sfx`. Audit VFX/SFX/R: hạt chỉ tròn/vuông; mọi Q/E/F phát `Swing`; đòn đánh thường và va chạm không có âm; R rỗng + chặn Mythical. Đề xuất 6 Ultimate, mốc R, kiến trúc VFX/audio, VFX Lab. Không sửa code. | `docs/SKILL_VFX_SFX_PLAN.md`, `docs/PROGRESS.md`, `DEVELOPMENT.md`, `CLAUDE.md` | Chủ dự án duyệt §6 và §11 |

@@ -118,6 +118,11 @@
     { "id": "venom_curse", "name": "Venom Curse", "slot": "F", "behavior": "targetDebuff", "targeting": "unit", "element": "Poison",
       "description": "Curses the enemy nearest the cursor: its healing and Defense are reduced and it takes a burst of venom damage.",
       "stats": { "damage": [20, 30, 40, 50, 60], "attackScaling": 0.4, "healingReductionPct": [40, 45, 50, 55, 60],
-                 "defenseReductionPct": [15, 20, 25, 30, 35], "duration": [5, 5.5, 6, 6.5, 7], "cooldown": [15, 14.5, 14, 13.5, 13], "range": 380 } }
+                 "defenseReductionPct": [15, 20, 25, 30, 35], "duration": [5, 5.5, 6, 6.5, 7], "cooldown": [15, 14.5, 14, 13.5, 13], "range": 380 } },
+    { "id": "petrifying_venom", "name": "Petrifying Venom", "slot": "R", "behavior": "cone", "targeting": "cone", "element": "Poison",
+      "description": "Rears up for a moment, then sprays a fan of petrifying venom ahead. Every enemy caught is poisoned and turned to stone for a short time.",
+      "stats": { "chargeTime": 0.35, "range": [320, 340, 360], "angle": 80, "damage": [70, 105, 140], "attackScaling": 0.7,
+                 "petrifyDuration": [1.2, 1.4, 1.6], "poisonDps": [6, 8, 10], "poisonDuration": 4, "maxStacks": 3,
+                 "cooldown": [60, 54, 48] } }
   ]
 }

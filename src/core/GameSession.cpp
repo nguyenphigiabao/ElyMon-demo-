@@ -48,6 +48,7 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     equipment_.Reset();
     resources_.Reset(world);
     effects_.Clear();
+    StopSoundLoops();
     notifications_.Clear();
     combat_.Clear();
     units_.SpawnTrainingGround(world, config_.world.training);
@@ -107,6 +108,29 @@ void GameSession::DevVfxDemo(Vector2 where) {
     PlaySfx("common/impact_heavy", where, SoundPriority::Skill, 0.8f);
 }
 
+void GameSession::DevPetrify(int unitId, float seconds) {
+    HitPayload h;
+    h.element = Element::Poison;
+    h.petrifyDuration = seconds;
+    if (const Unit* u = units_.Get(unitId)) combat_.ApplyHit(unitId, h, u->position, units_, effects_);
+}
+
+void GameSession::UpdateSoundLoops(float dt) {
+    for (SoundLoop& l : soundLoops_) {
+        l.remaining -= dt;
+        if (l.remaining <= 0.0f && audio_ != nullptr) audio_->StopLoop(l.handle, 0.45f);
+    }
+    soundLoops_.erase(std::remove_if(soundLoops_.begin(), soundLoops_.end(), [](const SoundLoop& l) { return l.remaining <= 0.0f; }),
+                      soundLoops_.end());
+}
+
+void GameSession::StopSoundLoops() {
+    if (audio_ != nullptr) {
+        for (const SoundLoop& l : soundLoops_) audio_->StopLoop(l.handle, 0.15f);
+    }
+    soundLoops_.clear();
+}
+
 void GameSession::Deny(const std::string& message, float cooldown) {
     // The same hint is not repeated every frame while a key is held.
     if (denyCooldown_ > 0.0f && message == lastDeny_) return;
@@ -154,8 +178,20 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
     effects_.Update(dt);
     // Sounds queued next to the visuals this frame go to the mixer (positional).
     for (const SoundCue& cue : effects_.TakeSounds()) {
+        if (cue.loopSeconds > 0.0f) {
+            if (audio_ == nullptr) continue;
+            SoundParams p;
+            p.volume = cue.volume;
+            p.priority = static_cast<SoundPriority>(cue.priority);
+            p.positional = true;
+            p.position = cue.position;
+            const int handle = audio_->StartLoop(cue.name, p, 0.25f);
+            if (handle != 0) soundLoops_.push_back(SoundLoop{handle, cue.loopSeconds});
+            continue;
+        }
         PlaySfx(cue.name, cue.position, static_cast<SoundPriority>(cue.priority), cue.volume, cue.minInterval);
     }
+    UpdateSoundLoops(dt);
     notifications_.Update(dt);
     denyCooldown_ = std::max(0.0f, denyCooldown_ - dt);
     appleCooldown_ = std::max(0.0f, appleCooldown_ - dt);

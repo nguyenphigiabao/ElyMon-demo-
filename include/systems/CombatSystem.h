@@ -17,7 +17,8 @@ class World;
 
 // How a projectile looks; behaviour comes from its fields.
 // FlameBolt / Fireball: layered fire look (Red Fox, Phase 3.5H-D).
-enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball };
+// Venom = Cobra basic glob, PoisonOrb = Cobra Q (both VFX v2 since D4).
+enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball, PoisonOrb };
 
 struct Projectile {
     ProjectileLook look = ProjectileLook::Orb;

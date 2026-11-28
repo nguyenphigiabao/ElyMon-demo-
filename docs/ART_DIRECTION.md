@@ -128,6 +128,7 @@ Chủ dự án duyệt việc chia VFX làm **hai nhóm**, cả hai đều theo 
   - Không lạm dụng neon hay bloom.
 - **Vật rắn** (đá, cột đá, tinh thể băng, mảnh vỡ): cel shading + viền ink `#2B1D1A`, giống pet và icon.
 - Khói và sương dùng alpha, không viền.
+- **Độc (Cobra, D4):** chất lỏng 3 tông xanh chanh `#6FA82A` → `#A6E04A` → `#C8F070`, viền tím đậm `#4E2488` (tách khỏi cỏ, hợp màu Cobra), bọt tím `#7A3FC0`, một điểm sáng trắng. Sương độc là làn dẹt hai lớp (tím thấp, xanh chanh trên), alpha. Glow xanh chanh rất nhẹ. Đá Petrify thuộc nhóm vật rắn: cel shading + ink, sáng trên-trái như đá môi trường. Sprite: `assets/svg/vfx/poison/`, `assets/svg/vfx/stone/`.
 - Hiệu ứng phải thể hiện đúng **chất liệu**: lửa ra lửa, băng ra tinh thể, nước ra chất lỏng chuyển động, đất ra đá và bụi, độc ra chất nhầy và khí. Không dùng đốm tròn đơn giản làm hình chính.
 - Công cụ: sprite SVG trong atlas VFX (`assets/svg/vfx/`), animated texture, animation procedural, particle v2, shader khi phù hợp, 4 lớp vẽ (Ground / Under / Over / Top).
 - Hình nở bằng easeOutBack và tan bằng thu nhỏ + mờ.

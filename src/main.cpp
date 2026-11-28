@@ -1,6 +1,7 @@
 // ELYMON - Explore. Survive. Evolve.
 // Entry point: resolve paths, load balance data, run the game.
 
+#include <algorithm>
 #include <cstdlib>
 #include <exception>
 #include <string>
@@ -28,6 +29,8 @@ namespace {
 //   --shot-crop <x> <y> <w> <h> [scale]  save only that screen region, enlarged (default 2x)
 //   --gallery-pet <n>      Skill Icons page at zoom 2x: which pet (0-5)
 //   --vfx-lab [pet]        skill effects preview: pet Lv 40, all ranks, Training Ground, no cooldowns
+//   --lab-cast <keys> <frame>  VFX Lab: keys B/Q/E/F/R in turn on the nearest dummy (X = petrify it 3 s)
+//   --lab-every <frames>       repeat the --lab-cast keys every N frames (stress test)
 elymon::LaunchOptions ParseArgs(int argc, char** argv) {
     elymon::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -66,8 +69,10 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
         } else if (arg == "--lab-demo" && hasValue) {
             options.labDemoFrame = std::atoi(argv[++i]);
         } else if (arg == "--lab-cast" && i + 2 < argc) {
-            options.labCastKey = argv[++i][0];
+            options.labCastKeys = argv[++i];
             options.labCastFrame = std::atoi(argv[++i]);
+        } else if (arg == "--lab-every" && hasValue) {
+            options.labCastEvery = std::max(1, std::atoi(argv[++i]));
         } else if (arg == "--open-settings") {
             options.openSettings = true;
         } else if (arg == "--gallery-gray") {
@@ -97,7 +102,11 @@ int main(int argc, char** argv) {
     elymon::LoadGameConfig(elymon::Paths::Data("balance.json"), config);
 
     try {
-        elymon::Game game(config, ParseArgs(argc, argv));
+        const elymon::LaunchOptions options = ParseArgs(argc, argv);
+        // Automatic screenshot runs open without taking the keyboard focus, so keys typed in
+        // another window cannot leak into the capture (raylib ORs this with the window flags).
+        if (!options.screenshotPath.empty()) SetConfigFlags(FLAG_WINDOW_UNFOCUSED);
+        elymon::Game game(config, options);
         return game.Run();
     } catch (const std::exception& e) {
         TraceLog(LOG_ERROR, "ELYMON: Fatal error: %s", e.what());

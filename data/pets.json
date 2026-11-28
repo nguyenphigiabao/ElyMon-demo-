@@ -107,7 +107,7 @@
       },
       "basicAttack": "venom_shot",
       "passive": "toxic_touch",
-      "skills": { "Q": "poison_orb", "E": "toxic_pool", "F": "venom_curse", "R": "" }
+      "skills": { "Q": "poison_orb", "E": "toxic_pool", "F": "venom_curse", "R": "petrifying_venom" }
     }
   ]
 }

@@ -78,6 +78,7 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
         }
 
         if (!u.alive) {
+            u.wasPetrified = false;
             u.respawnTimer -= dt;
             if (u.respawnTimer <= 0.0f) {
                 u.alive = true;
@@ -95,8 +96,16 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
         if (tick.ready && tick.damage > 0.0f) {
             Damage(u.id, tick.damage, StatusColor(tick.mainSource), effects, true);
             if (tick.mainSource == StatusType::Burn || tick.mainSource == StatusType::Inferno) vfx::BurnTick(effects, u.position);
+            if (tick.mainSource == StatusType::Poison) {
+                const StatusEffect* poison = u.status.Find(StatusType::Poison);
+                vfx::PoisonTick(effects, u.position, poison != nullptr ? poison->stacks : 1);
+            }
             if (!u.alive) continue;
         }
+        // Petrify wearing off: the stone shell cracks and falls apart (visual + sound only).
+        const bool petrified = u.status.Has(StatusType::Petrify);
+        if (u.wasPetrified && !petrified) vfx::PetrifyBreak(effects, u.position, u.radius);
+        u.wasPetrified = petrified;
 
         // Knockback slides the unit; dummies spring back to their post.
         if (LengthSq(u.knockVelocity) > 1.0f) {

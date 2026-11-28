@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "raylib.h"
 
 namespace elymon {
@@ -38,8 +40,47 @@ void InfernoChargeStart(EffectsSystem& fx, Vector2 at);
 void InfernoCharge(EffectsSystem& fx, Vector2 at, float radius, float progress, float dt, float& accumulator);
 void InfernoBurst(EffectsSystem& fx, Vector2 at, float radius);
 void InfernoBurning(EffectsSystem& fx, Vector2 at, float radius, float fade, float dt, float& accumulator);
-// A charge cancelled by crowd control or a knock-out.
-void ChargeFizzle(EffectsSystem& fx, Vector2 at);
+// ---- Poison / Cobra (D4) -------------------------------------------------------------------
+// Liquid venom (lime body, dark violet rim), bubbles and layered mist; never round dots.
+// Venom Shot (basic): spit glob.
+void VenomShotCast(EffectsSystem& fx, Vector2 at, float direction);
+void VenomShotHit(EffectsSystem& fx, Vector2 at);
+// Travel for both venom projectiles: drips falling off, mist and bubbles behind the orb (big).
+void VenomTravel(EffectsSystem& fx, Vector2 at, Vector2 velocity, float radius, bool big, float dt, float& accumulator);
+// Poison Orb (Q).
+void PoisonOrbCast(EffectsSystem& fx, Vector2 at, float direction);
+void PoisonOrbBurst(EffectsSystem& fx, Vector2 at, float radius);
+// Toxic Pool (E): pour, bubbling surface (the pool itself is drawn by the renderer), dissolve.
+void ToxicPoolStart(EffectsSystem& fx, Vector2 at, float radius, float duration);
+void ToxicPoolTick(EffectsSystem& fx, Vector2 at, float radius, float fade, float dt, float& accumulator);
+void ToxicPoolEnd(EffectsSystem& fx, Vector2 at, float radius);
+// Venom Curse (F): venom stream from the mouth, slit-eye sigil over the target.
+void VenomCurse(EffectsSystem& fx, Vector2 from, Vector2 to, float targetRadius);
+// Toxic Touch / Poison status tick (the bubbling look itself is drawn on the target).
+void PoisonTick(EffectsSystem& fx, Vector2 at, int stacks);
+// Petrifying Venom (R): charge (0.35 s), venom fan.
+void PetrifyChargeStart(EffectsSystem& fx, Vector2 at, float angle);
+void PetrifyCharge(EffectsSystem& fx, Vector2 at, float angle, float spread, float range, float progress, float dt,
+                   float& accumulator);
+void PetrifyingVenom(EffectsSystem& fx, Vector2 origin, float angle, float spread, float range);
+// Petrify status: stone forms / stone breaks (the shell itself is drawn on the target).
+void PetrifyOn(EffectsSystem& fx, Vector2 at, float radius);
+void PetrifyBreak(EffectsSystem& fx, Vector2 at, float radius);
+
+// ---- Ultimate charge dispatch ----------------------------------------------------------------
+// Area of a charging Ultimate (aim locked when the charge starts).
+struct ChargeArea {
+    Vector2 at{0.0f, 0.0f};
+    float angle = 0.0f;   // aim direction, radians
+    float radius = 0.0f;  // self-area Ultimates
+    float range = 0.0f;   // cone Ultimates
+    float spread = 0.0f;  // cone width, radians
+};
+void UltimateChargeStart(EffectsSystem& fx, const std::string& skillId, const ChargeArea& area);
+void UltimateCharge(EffectsSystem& fx, const std::string& skillId, const ChargeArea& area, float progress, float dt,
+                    float& accumulator);
+// A charge cancelled by crowd control or a knock-out (fire sputter / venom hiss).
+void ChargeFizzle(EffectsSystem& fx, Vector2 at, bool venom = false);
 
 }  // namespace vfx
 }  // namespace elymon

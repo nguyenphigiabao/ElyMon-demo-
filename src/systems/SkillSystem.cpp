@@ -25,7 +25,7 @@ ProjectileLook LookFor(Element e, bool basic) {
         case Element::Ice: return basic ? ProjectileLook::Feather : ProjectileLook::Shard;
         case Element::Water: return ProjectileLook::Bubble;
         case Element::Earth: return basic ? ProjectileLook::Stone : ProjectileLook::Boulder;
-        case Element::Poison: return ProjectileLook::Venom;
+        case Element::Poison: return basic ? ProjectileLook::Venom : ProjectileLook::PoisonOrb;
         default: return ProjectileLook::Orb;
     }
 }
@@ -33,6 +33,18 @@ ProjectileLook LookFor(Element e, bool basic) {
 constexpr Color kHealText{120, 240, 130, 255};
 constexpr Color kShieldText{130, 200, 255, 255};
 constexpr Color kBuffText{255, 236, 140, 255};
+
+// Visual area of a charging Ultimate (same numbers as the gameplay hit test).
+vfx::ChargeArea ChargeAreaOf(const Pet& pet, const SkillData& s, int r) {
+    vfx::ChargeArea area;
+    area.at = pet.position;
+    Vector2 dir = Sub(pet.chargeAim, pet.position);
+    area.angle = LengthSq(dir) < 1.0f ? pet.facing : std::atan2(dir.y, dir.x);
+    area.radius = s.Get("radius", r, 0.0f);
+    area.range = s.Get("range", r, 0.0f);
+    area.spread = s.Get("angle", r, 0.0f) * kDegToRad;
+    return area;
+}
 }  // namespace
 
 void SkillSystem::Init(const PetDatabase* database, const PetRulesConfig* rules) {
@@ -158,7 +170,7 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
         pet.facing = angle;
         pet.castAnim = 1.0f;
         pet.castTimer = charge + (rules_ != nullptr ? rules_->castTime : 0.0f);  // stands still while charging
-        if (s.id == "inferno") vfx::InfernoChargeStart(effects, pet.position);
+        vfx::UltimateChargeStart(effects, s.id, ChargeAreaOf(pet, s, r));
         return CastResult::Cast;
     }
 
@@ -181,7 +193,7 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
         pet.chargeRemaining = 0.0f;
         pet.castTimer = 0.0f;
         pet.StartCooldown(slot, cooldown);
-        vfx::ChargeFizzle(effects, pet.position);
+        vfx::ChargeFizzle(effects, pet.position, s != nullptr && s->element == Element::Poison);
         return ChargeEvent::Cancelled;
     };
     if (s == nullptr) {
@@ -194,7 +206,7 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
     const int r = std::max(0, pet.SkillRank(slot) - 1);
     pet.chargeRemaining -= dt;
     const float progress = 1.0f - std::max(0.0f, pet.chargeRemaining) / std::max(0.01f, pet.chargeTotal);
-    if (s->id == "inferno") vfx::InfernoCharge(effects, pet.position, s->Get("radius", r, 200.0f), progress, dt, pet.chargeFx);
+    vfx::UltimateCharge(effects, s->id, ChargeAreaOf(pet, *s, r), progress, dt, pet.chargeFx);
     if (pet.chargeRemaining > 0.0f) return ChargeEvent::None;
 
     pet.chargeSlot = -1;
@@ -205,13 +217,14 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
 }
 
 bool SkillSystem::HasOwnEffects(const SkillData& s) {
-    // Skills already moved to the VFX v2 presets (and their own sounds). Red Fox first (D3).
-    return s.element == Element::Fire;
+    // Skills already moved to the VFX v2 presets (and their own sounds): Red Fox (D3), Cobra (D4).
+    return s.element == Element::Fire || s.element == Element::Poison;
 }
 
 CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim, Player& player, UnitSystem& units,
                                 CombatSystem& combat, EffectsSystem& effects) const {
-    const bool fire = HasOwnEffects(s);
+    const bool fire = HasOwnEffects(s) && s.element == Element::Fire;
+    const bool venom = HasOwnEffects(s) && s.element == Element::Poison;
     const Color color = CombatSystem::ElementColor(s.element);
     const Color accent = CombatSystem::ElementAccent(s.element);
 
@@ -240,6 +253,8 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             combat.Fire(p);
             if (fire) {
                 vfx::FireballCast(effects, p.position, angle);
+            } else if (venom) {
+                vfx::PoisonOrbCast(effects, p.position, angle);
             } else {
                 burst.speedMax = 120.0f;
                 effects.Burst(p.position, 8, burst);
@@ -252,6 +267,10 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             combat.HitCone(pet.position, angle, spread, range, Payload(s, r, pet), units, effects);
             if (fire) {
                 vfx::FlameWave(effects, Add(pet.position, Scale(dir, pet.Radius() * 0.8f)), angle, spread, range);
+                break;
+            }
+            if (venom) {  // Cobra Ultimate: Petrifying Venom fan
+                vfx::PetrifyingVenom(effects, Add(pet.position, Scale(dir, pet.Radius() * 0.8f)), angle, spread, range);
                 break;
             }
             effects.Cone(pet.position, angle, spread, range, color, 0.35f);
@@ -318,7 +337,11 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             z.tick.damage = s.Get("tickDamage", r) * z.tickInterval;
             z.endFreeze = s.Get("freezeDuration", r);
             combat.AddZone(z);
-            effects.Ring(z.position, z.radius, color, 0.4f);
+            if (venom) {
+                vfx::ToxicPoolStart(effects, z.position, z.radius, z.duration);
+            } else {
+                effects.Ring(z.position, z.radius, color, 0.4f);
+            }
             break;
         }
         case SkillBehavior::SelfPulse: {
@@ -403,7 +426,13 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             const int target = UnitTarget(pet, s, r, aim, units);
             if (target < 0) return CastResult::NoTarget;
             const Vector2 to = units.Get(target)->position;
+            const float targetRadius = units.Get(target)->radius;
             combat.ApplyHit(target, Payload(s, r, pet), pet.position, units, effects);
+            if (venom) {
+                const Vector2 toTarget = Normalize(Sub(to, pet.position));
+                vfx::VenomCurse(effects, Add(pet.position, Scale(toTarget, pet.Radius() * 0.8f)), to, targetRadius);
+                break;
+            }
             effects.Bolt(pet.position, to, color, 4.0f, 0.35f);
             effects.Ring(to, 60.0f, color, 0.5f);
             burst.speedMax = 120.0f;
@@ -444,7 +473,8 @@ void SkillSystem::PerformBasicAttack(Pet& pet, int unitId, UnitSystem& units, Co
     p.range = pet.AttackRange() * 3.0f + 200.0f;
     p.homingUnit = unitId;
     p.payload = payload;
-    if (HasOwnEffects(*basic)) vfx::FlameShotCast(effects, p.position, pet.facing);
+    if (basic->element == Element::Fire && HasOwnEffects(*basic)) vfx::FlameShotCast(effects, p.position, pet.facing);
+    if (basic->element == Element::Poison && HasOwnEffects(*basic)) vfx::VenomShotCast(effects, p.position, pet.facing);
     combat.Fire(p);
 }
 

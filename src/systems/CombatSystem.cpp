@@ -94,7 +94,11 @@ void CombatSystem::ApplyHit(int unitId, const HitPayload& h, Vector2 from, UnitS
     if (h.slowPct > 0.0f && h.slowDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Chill, h.slowDuration, h.slowPct);
     if (h.stunDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Shock, h.stunDuration, 1.0f);
     if (h.freezeDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Freeze, h.freezeDuration, 1.0f);
-    if (h.petrifyDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Petrify, h.petrifyDuration, 1.0f);
+    if (h.petrifyDuration > 0.0f) {
+        units.ApplyStatus(unitId, StatusType::Petrify, h.petrifyDuration, 1.0f);
+        const Unit* stone = units.Get(unitId);
+        if (stone != nullptr && stone->status.Has(StatusType::Petrify)) vfx::PetrifyOn(effects, stone->position, stone->radius);
+    }
     if (h.decayDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Decay, h.decayDuration, h.decayHealPct, h.decayDefPct);
     if (h.knockback > 0.0f) units.Knockback(unitId, Sub(target, from), h.knockback);
 }
@@ -134,6 +138,10 @@ void CombatSystem::Explode(const Projectile& p, UnitSystem& units, EffectsSystem
     HitCircle(p.position, p.explodeRadius, p.payload, units, effects);
     if (p.look == ProjectileLook::Fireball) {
         vfx::FireballExplode(effects, p.position, p.explodeRadius);
+        return;
+    }
+    if (p.look == ProjectileLook::PoisonOrb) {
+        vfx::PoisonOrbBurst(effects, p.position, p.explodeRadius);
         return;
     }
     effects.Ring(p.position, p.explodeRadius, ElementColor(p.element), 0.35f);
@@ -196,7 +204,8 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
         p.position = Add(p.position, step);
         p.traveled += Length(step);
         const bool fireLook = p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball;
-        if (fireLook) {
+        const bool venomLook = p.look == ProjectileLook::Venom || p.look == ProjectileLook::PoisonOrb;
+        if (fireLook || venomLook) {
             // Visual-only comet tail history (60 Hz) and the travel emitter.
             p.trailTimer += dt;
             if (p.trailTimer >= 1.0f / 60.0f) {
@@ -205,7 +214,11 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                 p.trail[0] = p.position;
                 p.trailCount = std::min(p.trailCount + 1, static_cast<int>(p.trail.size()));
             }
-            vfx::FireTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::Fireball, dt, p.fxAccum);
+            if (fireLook) {
+                vfx::FireTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::Fireball, dt, p.fxAccum);
+            } else {
+                vfx::VenomTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::PoisonOrb, dt, p.fxAccum);
+            }
         } else if (static_cast<int>(p.age * 60.0f) % 2 == 0) {
             SpawnTrail(p, effects);
         }
@@ -223,8 +236,9 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                 break;
             }
             ApplyHit(u.id, p.payload, Sub(p.position, p.velocity), units, effects);
-            if (p.look == ProjectileLook::FlameBolt) {
-                vfx::FlameShotHit(effects, p.position);
+            if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Venom) {
+                if (p.look == ProjectileLook::FlameBolt) vfx::FlameShotHit(effects, p.position);
+                else vfx::VenomShotHit(effects, p.position);
                 p.hits.push_back(u.id);
                 if (!p.pierce) {
                     p.alive = false;
@@ -270,6 +284,9 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             vfx::InfernoBurning(effects, z.position, z.radius, std::min(1.0f, z.remaining / 0.6f), dt, z.fxAccum);
         } else if (z.element == Element::Fire && z.small) {
             vfx::FireTrailPatch(effects, z.position, z.radius, dt, z.fxAccum);
+        } else if (z.element == Element::Poison && !z.small) {
+            vfx::ToxicPoolTick(effects, z.position, z.radius, std::min({1.0f, z.age / 0.3f, z.remaining / 0.6f}), dt, z.fxAccum);
+            if (z.remaining <= 0.0f) vfx::ToxicPoolEnd(effects, z.position, z.radius);
         } else if (static_cast<int>(z.age * 30.0f) % (z.small ? 4 : 2) == 0) {
             BurstStyle mote;
             mote.colorA = ElementColor(z.element);

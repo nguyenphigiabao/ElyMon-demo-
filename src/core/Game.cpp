@@ -130,7 +130,7 @@ void Game::UpdateVfxLab() {
     if (IsKeyPressed(KEY_M)) audio_.SetMuted(!audio_.Muted());
     if (IsKeyPressed(KEY_H)) labOverlay_ = !labOverlay_;
     if (IsKeyPressed(KEY_V)) session_.DevVfxDemo(camera_.ScreenToWorld(input_.MouseScreen()));
-    if (frameIndex_ == options_.labCastFrame && options_.labCastKey != 0) {  // --lab-cast K N (screenshots)
+    auto nearestDummy = [&]() -> const Unit* {
         const Unit* target = nullptr;
         float best = 1e9f;
         for (const Unit& u : session_.Units().Units()) {
@@ -140,13 +140,29 @@ void Game::UpdateVfxLab() {
                 target = &u;
             }
         }
-        if (target != nullptr) {
-            switch (options_.labCastKey) {
+        return target;
+    };
+    // X: Petrify preview on the target nearest the cursor (the status look and its sounds, 3 s).
+    if (IsKeyPressed(KEY_X)) {
+        const int id = session_.Units().UnitAt(camera_.ScreenToWorld(input_.MouseScreen()), 400.0f);
+        if (id >= 0) session_.DevPetrify(id, 3.0f);
+    }
+    // --lab-cast KEYS N [--lab-every M] (screenshots, stress tests): each key in turn on the nearest dummy.
+    const bool castNow = !options_.labCastKeys.empty() && options_.labCastFrame >= 0 &&
+                         (frameIndex_ == options_.labCastFrame ||
+                          (options_.labCastEvery > 0 && frameIndex_ > options_.labCastFrame &&
+                           (frameIndex_ - options_.labCastFrame) % options_.labCastEvery == 0));
+    if (castNow) {
+        const Unit* target = nearestDummy();
+        for (char key : options_.labCastKeys) {
+            if (target == nullptr) break;
+            switch (key) {
                 case 'B': session_.DevAttack(target->id); break;
                 case 'Q': session_.DevCast(SkillSlot::Q, target->position); break;
                 case 'E': session_.DevCast(SkillSlot::E, target->position); break;
                 case 'F': session_.DevCast(SkillSlot::F, target->position); break;
                 case 'R': session_.DevCast(SkillSlot::R, target->position); break;
+                case 'X': session_.DevPetrify(target->id, 3.0f); break;
                 default: break;
             }
         }
@@ -557,8 +573,8 @@ void Game::DrawVfxLabOverlay(ui::Context& ctx) {
                   labSpeed_ == 0 ? "1x" : (labSpeed_ == 1 ? "0.5x" : "0.25x"), VfxQualityName(settings_.vfxQuality),
                   fx.AliveParticles(), fx.Capacity(), audio_.ActiveVoices(), GetFPS());
     const char* line2 =
-        "[ ] pet   Q/E/F/R skills (no cooldown)   RMB target = basic attack   V foundation demo   T speed   P pause   "
-        "M mute   H ranges   ESC menu";
+        "[ ] pet   Q/E/F/R skills (no cooldown)   RMB target = basic attack   X petrify target   V foundation demo   "
+        "T speed   P pause   M mute   H ranges   ESC menu";
     const float w = std::max(ui::MeasureText(*ctx.font, line1, ctx.S(18.0f)).x, ui::MeasureText(*ctx.font, line2, ctx.S(15.0f)).x) +
                     ctx.S(36.0f);
     const Rectangle panel{static_cast<float>(ctx.screenWidth) * 0.5f - w * 0.5f, ctx.S(12.0f), w, ctx.S(62.0f)};

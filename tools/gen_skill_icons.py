@@ -588,6 +588,45 @@ ic.part("pupil", '<path d="M 64,42 C 71,52 71,76 64,86 C 57,76 57,52 64,42 Z"/>'
     '<ellipse cx="62" cy="54" rx="1.6" ry="5" fill="' + P["purpleLight"] + '"/>'], 2.6)
 ic.sparks([dot(78, 52, 3.4, "#FFFFFF", 0), star(112, 20, 6, P["purpleLight"]), star(16, 108, 5, P["light"], 2.4)])
 
+ic = icon("petrifying_venom", "Petrifying Venom (Cobra, R / Ultimate). The cobra rears with its hood flared and glowing "
+          "eyespots, spraying a fan of three venom streams; a chunk of stone shows the petrify.")
+ic.part("hood", '<path d="M 52,10 C 76,10 94,34 92,62 C 90,88 74,104 52,108 C 30,104 14,88 12,62 C 10,34 28,10 52,10 Z"/>',
+        P["purple"], [
+            '<path d="M 0,0 L 128,0 L 128,40 C 90,28 30,28 0,46 Z" fill="#8C52CC"/>',
+            shadow("M 0,92 C 40,108 80,100 128,60 L 128,128 L 0,128 Z", P["shadow"], 0.4),
+            '<ellipse cx="34" cy="80" rx="9" ry="7" fill="' + P["base"] + '"/>',
+            '<ellipse cx="70" cy="80" rx="9" ry="7" fill="' + P["base"] + '"/>',
+            '<ellipse cx="32" cy="78" rx="4" ry="2.4" fill="' + P["light"] + '"/>',
+            '<ellipse cx="68" cy="78" rx="4" ry="2.4" fill="' + P["light"] + '"/>',
+            '<circle cx="35" cy="81" r="3.4" fill="' + P["pupil"] + '"/>',
+            '<circle cx="71" cy="81" r="3.4" fill="' + P["pupil"] + '"/>',
+        ], 5)
+ic.part("head", '<path d="M 52,18 C 64,18 70,30 69,42 C 68,54 61,62 52,62 C 43,62 36,54 35,42 C 34,30 40,18 52,18 Z"/>',
+        "#B88AEC", [
+            '<path d="M 30,16 L 74,16 L 74,30 C 60,24 44,24 30,32 Z" fill="#D8BEF6"/>',
+            shadow("M 30,50 C 44,58 60,56 74,44 L 74,70 L 30,70 Z", P["purpleDark"], 0.45),
+            '<ellipse cx="45" cy="37" rx="3.6" ry="5.4" fill="' + P["base"] + '"/>',
+            '<ellipse cx="59" cy="37" rx="3.6" ry="5.4" fill="' + P["base"] + '"/>',
+            '<ellipse cx="45" cy="37" rx="1.1" ry="4.2" fill="' + P["pupil"] + '"/>',
+            '<ellipse cx="59" cy="37" rx="1.1" ry="4.2" fill="' + P["pupil"] + '"/>',
+        ], 4.6)
+ic.compound("spray", [
+    '<path d="M 60,54 C 78,44 98,36 122,30 C 112,42 92,52 64,62 Z"/>',
+    '<path d="M 62,58 C 84,58 104,62 124,68 C 106,72 84,70 62,66 Z"/>',
+    '<path d="M 60,62 C 76,74 94,86 114,100 C 98,98 80,88 58,70 Z"/>',
+], P["base"], [
+    '<path d="M 56,52 C 80,46 100,40 124,34 L 124,40 C 100,48 80,54 56,58 Z" fill="' + P["mid"] + '"/>',
+    '<path d="M 56,60 C 84,60 104,64 126,68 L 126,72 C 104,70 84,68 56,64 Z" fill="' + P["mid"] + '"/>',
+    shadow("M 40,72 C 80,84 100,100 128,110 L 128,128 L 40,128 Z", P["shadow"], 0.3),
+], 4.6)
+ic.part("stone", '<polygon points="86,100 98,92 114,96 120,108 110,120 92,120 84,112"/>', "#A8A29A", [
+    '<polygon points="86,100 98,92 114,96 104,104 88,106" fill="#DCD7CB"/>',
+    '<polygon points="114,96 120,108 110,120 104,104" fill="#76707A"/>',
+    '<path d="M 98,104 L 102,112 L 98,118" fill="none" stroke="#5A5450" stroke-width="2.2"/>',
+    '<ellipse cx="96" cy="118" rx="7" ry="2.6" fill="' + P["base"] + '"/>',
+], 4.4)
+ic.sparks([dot(118, 50, 3, P["base"]), star(112, 16, 5.5, P["light"], 2.4), dot(20, 112, 3, P["purpleLight"])])
+
 
 def main():
     os.makedirs(os.path.join(ROOT, "plates"), exist_ok=True)

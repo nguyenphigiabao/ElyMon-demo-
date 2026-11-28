@@ -5,7 +5,7 @@
 ELYMON là game 2D top-down open-world survival RPG (single-player, offline) viết bằng **C++17 + raylib + CMake** cho Windows.
 Tài liệu thiết kế chính thức: [`GAME_DESIGN.md`](GAME_DESIGN.md). Tiến độ: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
-> Trạng thái hiện tại: **Phase 3 — Starter Pet System** (chọn 1 trong 6 starter pet, điều khiển pet, kỹ năng Q/E/F, Skill Point, status effect, Training Ground) cùng Apple và Apple Crossbow của Design Update 1. Phase 1 và Phase 2 đã hoàn thành.
+> Trạng thái hiện tại: Phase 1–3 đã code xong; đang làm **Phase 3.5 — Visual Overhaul** (Vòng 4: VFX, SFX và Ultimate theo từng pet). Tiến độ chi tiết: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ---
 
@@ -69,7 +69,7 @@ Thư mục `dist\` sẽ có `ELYMON.exe`, `data\` và `assets\`. Nếu dùng ray
 | Chuột phải | Ra lệnh cho pet: click xuống đất để đi tới đó, click lên mục tiêu để tấn công. Khi đang ngắm kỹ năng: hủy |
 | Space | Gọi pet quay về đi theo |
 | Q / E / F | Kỹ năng của pet. Chế độ *Indicator*: giữ phím để ngắm, thả để dùng. Chế độ *Instant*: dùng ngay về phía con trỏ |
-| R | Ultimate (khóa đến khi pet tiến hóa Mythical ở Phase 5) |
+| R | Ultimate: học bằng Skill Point từ Level 10 (rank 2 ở Lv 25, rank 3 ở Lv 40), dạng Base dùng được; tụ lực 0.35 s rồi mới kích hoạt. Hiện có Inferno (Red Fox) và Petrifying Venom (Cobra) |
 | Ctrl + Q/E/F/R | Dùng Skill Point để học hoặc nâng rank kỹ năng (hoặc click nút **+** trên thanh kỹ năng) |
 | C | Mở/đóng Crafting |
 | TAB (giữ) | Bảng chỉ số Player và pet |

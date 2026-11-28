@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- ELYMON VFX - petrify crystal shard (solid group: cel shading + ink). Pale lavender-grey stone
+       crystal pointing up (-Y), lit left facet, shaded right facet, white tip glint, a venom glint
+       at the base. Sprouts on petrified targets and flies off when the stone breaks. -->
+  <defs>
+    <polygon id="c" points="32,4 44,18 42,54 32,60 22,54 20,18"/>
+    <clipPath id="clip"><use href="#c"/></clipPath>
+  </defs>
+  <g data-layer="crystal">
+    <use href="#c" fill="#C9C2D4"/>
+    <g clip-path="url(#clip)">
+      <polygon points="32,4 20,18 22,54 32,60" fill="#ECE8F2"/>
+      <polygon points="32,4 44,18 42,54 32,60" fill="#A69CB8"/>
+      <polygon points="32,4 38,13 32,18 26,13" fill="#FFFFFF"/>
+      <ellipse cx="32" cy="54" rx="9" ry="4" fill="#C8F070"/>
+      <path d="M 32,8 L 32,58" fill="none" stroke="#8C82A0" stroke-width="1.6"/>
+    </g>
+    <use href="#c" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+  </g>
+</svg>

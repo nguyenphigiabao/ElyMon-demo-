@@ -80,6 +80,10 @@ void WorldRenderer::DrawZones(const GameSession& session, float time) {
             DrawFireZone(z, fade, time);  // flames come from particles, this is the hot ground
             continue;
         }
+        if (z.element == Element::Poison && !z.small) {
+            DrawPoisonZone(z, fade, time);  // venom pool surface; bubbles and mist are particles
+            continue;
+        }
         const Color base = CombatSystem::ElementColor(z.element);
         const Color accent = CombatSystem::ElementAccent(z.element);
         DrawSprite(assets_->Get(softGlow_), z.position, z.radius * 1.1f, 0.0f, gfx::WithAlpha(base, 0.45f * fade));
@@ -237,12 +241,15 @@ void WorldRenderer::DrawUnit(const Unit& u, float time) {
     const SpriteHandle h = u.kind == UnitKind::MovingTarget   ? movingTarget_
                            : u.kind == UnitKind::SparringDummy ? sparringDummy_
                                                                : dummy_;
-    const float wobble = std::sin(time * 30.0f) * u.wobble * 9.0f;
+    // Petrified targets are stone: no hit wobble, grey under the stone shell.
+    const bool stone = u.status.Has(StatusType::Petrify);
+    const float wobble = stone ? 0.0f : std::sin(time * 30.0f) * u.wobble * 9.0f;
     const float swing = u.kind == UnitKind::SparringDummy ? std::sin(kPi * u.attackAnim) * 35.0f : 0.0f;
     const float rot = u.facing * kRadToDeg + wobble + swing;
     const bool frozen = u.status.Has(StatusType::Freeze);
-    const Color tint = frozen ? Color{190, 230, 255, 255}
-                              : (u.status.Has(StatusType::Chill) ? Color{205, 232, 255, 255} : WHITE);
+    const Color tint = stone    ? Color{150, 146, 140, 255}
+                       : frozen ? Color{190, 230, 255, 255}
+                                : (u.status.Has(StatusType::Chill) ? Color{205, 232, 255, 255} : WHITE);
     DrawSprite(assets_->Get(h), u.position, u.radius, rot, tint);
     if (u.hitFlash > 0.0f) FillCircleAlpha(u.position, u.radius * 0.95f, WHITE, 0.45f * u.hitFlash);
     DrawStatusVisuals(u.status, u.position, u.radius, time);
@@ -397,6 +404,10 @@ void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
             DrawFireProjectile(p, time);  // VFX v2 (VfxRenderer.cpp)
             continue;
         }
+        if (p.look == ProjectileLook::Venom || p.look == ProjectileLook::PoisonOrb) {
+            DrawVenomProjectile(p, time);  // VFX v2 (VfxRenderer.cpp)
+            continue;
+        }
         const Color base = CombatSystem::ElementColor(p.element);
         const Color accent = CombatSystem::ElementAccent(p.element);
         const float angle = std::atan2(p.velocity.y, p.velocity.x);
@@ -439,13 +450,11 @@ void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
                 DrawSprite(assets_->Get(propSprites_[static_cast<std::size_t>(PropKind::Rock)][1]), p.position, p.radius,
                            p.spin * 60.0f, Color{210, 170, 120, 255});
                 break;
-            case ProjectileLook::Venom:
-                gfx::FillCircleOutlined(p.position, p.radius, 2.5f, base, gfx::Shade(base, 0.55f));
-                DrawCircleV({p.position.x + p.radius * 0.2f, p.position.y - p.radius * 0.1f}, p.radius * 0.5f, accent);
-                break;
             case ProjectileLook::Apple:
                 DrawSprite(assets_->Get(apple_), p.position, p.radius * 1.1f, p.spin * 50.0f, WHITE);
                 break;
+            case ProjectileLook::Venom:
+            case ProjectileLook::PoisonOrb:
             case ProjectileLook::FlameBolt:
             case ProjectileLook::Fireball: break;  // drawn above
         }
@@ -476,11 +485,7 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
                 (void)c;
                 break;
             case StatusType::Poison:
-                for (int i = 0; i < 3; ++i) {
-                    const float t = std::fmod(time * 1.1f + static_cast<float>(i) / 3.0f, 1.0f);
-                    const Vector2 q{p.x + std::sin(static_cast<float>(i) * 2.0f) * radius * 0.6f, p.y - t * radius};
-                    RingAlpha(q, 3.0f + 3.0f * t, 2.0f, c, 0.9f * (1.0f - t));
-                }
+                DrawPoisoned(p, radius, time, e.stacks);  // toxic bubbles + drip (VfxRenderer.cpp)
                 break;
             case StatusType::Chill:
                 RingAlpha(p, radius + 4.0f, 3.0f, c, 0.6f);
@@ -499,21 +504,12 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
                     FillCircleAlpha(q, 4.0f, c, 0.95f);
                 }
                 break;
-            case StatusType::Decay:
-                RingAlpha(p, radius + 8.0f + 2.0f * std::sin(time * 5.0f), 4.0f, c, 0.55f);
+            case StatusType::Decay:  // Venom Curse: violet mist + the cobra's slit eye (VfxRenderer.cpp)
+                DrawCursed(p, radius, time);
                 break;
-            case StatusType::Petrify: {
-                // Placeholder stone shell (grows in, cracks at the end). Final art comes with Cobra (D4).
-                const float in = std::min(1.0f, (e.duration - e.remaining) / 0.15f);
-                const float out = std::min(1.0f, e.remaining / 0.2f);
-                const float r = (radius + 6.0f) * (0.6f + 0.4f * in);
-                FillCircleAlpha(p, r, Color{120, 116, 104, 255}, 0.75f * out);
-                FillCircleAlpha({p.x - r * 0.2f, p.y - r * 0.25f}, r * 0.6f, Color{170, 166, 150, 255}, 0.7f * out);
-                RingAlpha(p, r, 3.0f, Color{60, 56, 50, 255}, 0.9f * out);
-                DrawLineEx({p.x - r * 0.4f, p.y - r * 0.1f}, {p.x + r * 0.1f, p.y + r * 0.3f}, 2.0f,
-                           gfx::WithAlpha(Color{60, 56, 50, 255}, out * (1.0f - out * 0.5f)));
+            case StatusType::Petrify:  // stone shell, crystals, cracks (VfxRenderer.cpp)
+                DrawPetrified(p, radius, time, e.duration, e.remaining);
                 break;
-            }
             case StatusType::Shield:
                 FillCircleAlpha(p, radius + 9.0f, c, 0.16f);
                 RingAlpha(p, radius + 9.0f, 3.0f, c, 0.8f);

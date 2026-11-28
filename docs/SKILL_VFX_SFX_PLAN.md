@@ -3,8 +3,8 @@
 Kế hoạch cải tổ hiệu ứng kỹ năng (VFX), âm thanh (SFX), Ultimate R và phản hồi chiến đấu.
 Nhánh: `phase-3.5h-d-complete-skill-vfx-sfx` (tách từ `8051222`, Vòng 3).
 
-**Trạng thái:** D1 xong. Chủ dự án đã trả lời 8 câu hỏi (§0). **D2 (VFX & Audio Foundation) đang làm.**
-Những mục còn chờ duyệt: §0.2.
+**Trạng thái:** D1, D2, D3 (commit `74e47e7`) và **D4 (Cobra) xong; chủ dự án đã duyệt Cobra (hình, animation, SFX, hóa đá) ngày 2026-11-28.**
+Những mục còn chờ duyệt: §0.2 mục 1 và 2 (mục 3 đã được duyệt ở D3).
 
 ---
 
@@ -25,7 +25,7 @@ Những mục còn chờ duyệt: §0.2.
 ### 0.2 Còn chờ chủ dự án duyệt (trước khi làm phần tương ứng)
 1. **Ultimate của Snowy Owl (Glacial Bloom), Otter (Tidal Surge), Pangolin (Earthen Bastion), Cheetah (Thunderstorm):** bảng §6.3 vẫn là đề xuất. Cần duyệt trước D5.
 2. **Số liệu cụ thể của Inferno và Petrifying Venom** (§6.3: sát thương, phạm vi, cooldown, thời lượng Petrify 1.2 / 1.4 / 1.6 s). Hướng đã được duyệt; số sẽ chỉnh sau khi bạn thử ở D3/D4, cần duyệt trước khi chốt.
-3. **Quy tắc khi R đang tụ lực (đề xuất):**
+3. **Quy tắc khi R đang tụ lực** — **đã duyệt ở D3** ("oke, làm D3"), dùng cho Inferno và Petrifying Venom:
 
 | Tình huống trong 0.35 s tụ lực | Đề xuất |
 |---|---|
@@ -418,7 +418,7 @@ Ghi chú cân bằng:
   - `pets.json`: điền id R: `inferno`, `petrifying_venom`, `glacial_bloom`, `tidal_surge`, `earthen_bastion`, `thunderstorm`.
   - `skills.json`: thêm 6 kỹ năng R.
   - `balance.json`: thay `rankLevels.R`.
-- **Status:** thêm `StatusType::Petrify` (hard CC như Shock, chịu luật boss) hoặc dùng lại Shock với hình riêng (§11 câu 4).
+- **Status:** `StatusType::Petrify` riêng (hard CC, chịu luật boss) — đã chốt ở §0.1, làm ở D2, hình và âm hoàn chỉnh ở D4.
 - **SkillSystem — hành vi:**
   - Phần lớn ghép từ hành vi có sẵn:
     - Inferno = selfPulse + vùng đất tại chỗ;
@@ -477,7 +477,7 @@ Chất lượng nghe phải do chủ dự án đánh giá. Animation cũng chỉ
 | D1 ✅ | Audit + kế hoạch (tài liệu này) | Đã duyệt (§0) |
 | D2 ✅ | Nền tảng VFX & Audio, Settings, VFX Lab, mở khóa R 10/25/40, Petrify (chi tiết §9.1) | Build + ctest + ảnh |
 | D3 ✅ | Red Fox: Basic, Passive, Q, E, F, **R Inferno (Base, tụ lực 0.35 s)** + SFX. Chi tiết §9.2 | **Dừng, chờ duyệt** |
-| D4 | Cobra (kèm Petrify) | **Dừng, chờ duyệt** |
+| D4 ✅ | Cobra (kèm Petrify). Chi tiết §9.3 | Đã duyệt (2026-11-28) |
 | D5 | Owl → Otter → Pangolin → Cheetah, mỗi pet build + test riêng | Báo cáo từng pet |
 | D6 | Đồng bộ animation/VFX/SFX với sự kiện gameplay, phạm vi hiển thị khớp hitbox, rank, tooltip | Build + test |
 | D7 | QA: release + debug, ctest, FPS khi nhiều kỹ năng cùng lúc, âm chồng, regression, tài liệu | Chờ duyệt rồi commit |
@@ -624,6 +624,86 @@ Quy tắc tụ lực R (§0.2-3) được chủ dự án duyệt ("oke, làm D3"
 - Âm thanh chưa ai nghe.
 - Chạy 138–142 FPS khi dùng R trong VFX Lab, nhưng chưa thử nhiều pet cùng lúc (D7).
 - Các pet khác vẫn dùng hiệu ứng cũ.
+
+### 9.3 Kết quả D4 — Cobra (2026-11-28)
+
+**Chủ dự án duyệt (2026-11-28):** "chiêu thức rất đẹp", "sound effect rất hay, hiệu ứng hóa đá cũng rất hay". Âm tổng hợp được giữ, không cần thay bằng CC0. Còn mở: số liệu Petrifying Venom (§0.2-2).
+
+**Audit kỹ năng thật (từ `skills.json`, không đổi ở D4):**
+
+| Ô | Kỹ năng | Hành vi | Sự kiện có hiệu ứng |
+|---|---|---|---|
+| Basic | Venom Shot | Đạn homing 560, r 9 | Phóng, bay, trúng |
+| Passive | Toxic Touch | Đòn thường gây Poison 3 + 12% ATK, 4 s, tối đa 3 stack | Trạng thái trên mục tiêu, mỗi tick |
+| Q | Poison Orb | Đạn 26–58 + 45% ATK, nổ r 70–90, Poison | Phóng, bay, nổ |
+| E | Toxic Pool | Vùng r 100–140, 4 s, tick 8–16 dps + slow | Tạo vùng, mỗi frame trong vùng, kết thúc |
+| F | Venom Curse | Mục tiêu gần con trỏ: 20–60 + 40% ATK, Decay (giảm hồi máu, giảm DEF) 5–7 s | Phóng tới mục tiêu, trạng thái Decay |
+| R | **Petrifying Venom** (mới) | Xem dưới | Tụ lực, phun, Petrify vào/ra |
+
+**Gameplay mới (chỉ R + hiệu ứng Petrify):**
+- `petrifying_venom` trong `skills.json`, Cobra `"R": "petrifying_venom"`:
+  - hành vi `cone` (dùng lại hành vi có sẵn), ngắm `cone`, `chargeTime` 0.35 s;
+  - tầm 320 / 340 / 360, góc 80°;
+  - sát thương 70 / 105 / 140 + 70% ATK;
+  - Petrify 1.2 / 1.4 / 1.6 s; Poison 6 / 8 / 10 dps, 4 s, tối đa 3 stack;
+  - cooldown 60 / 54 / 48 s.
+  - Số liệu lấy từ bảng §6.3 (hướng đã duyệt). **Số cụ thể vẫn chờ chủ dự án chơi thử rồi duyệt** (§0.2-2).
+- Tụ lực dùng đúng cơ chế và quy tắc hủy của Inferno (`SkillSystem::Cast/UpdateCharge`). Mở ở Lv 10 cho dạng Base, không cần Mythical.
+- Không đổi số liệu Basic / Passive / Q / E / F (test kiểm tra Poison Orb giữ nguyên).
+
+**Thay đổi kiến trúc (nhỏ, để D5 dùng lại):**
+- `SkillSystem::HasOwnEffects`: Fire và Poison. `Execute` chọn preset theo nguyên tố (`fire` / `venom`); các pet khác vẫn dùng hiệu ứng cũ.
+- Hiệu ứng tụ lực R chọn theo id kỹ năng: `vfx::UltimateChargeStart / UltimateCharge` + `vfx::ChargeArea` (tâm, hướng, bán kính, tầm, góc). `ChargeFizzle` có bản lửa và bản nọc.
+- `ProjectileLook::PoisonOrb` mới (Q); `Venom` là đòn thường. Đạn nọc có lịch sử vị trí như đạn lửa.
+- `VfxSpec::playOnce`: flipbook chạy một lần từ khung đầu trong suốt đời hạt (bọt: nhỏ → phồng → vỡ).
+- **Âm lặp theo thời gian gameplay:** `EffectsSystem::SoundLoop(name, pos, seconds)` → `GameSession` gọi `AudioSystem::StartLoop` và tắt dần khi hết giờ (theo slow motion của VFX Lab; dừng khi đổi pet/chạy mới). `SfxSynth::MakeLoopable` (crossfade đuôi vào đầu) và `Tremolo` (rung biên độ cho tiếng rít).
+- Petrify: `CombatSystem::ApplyHit` phát `vfx::PetrifyOn`; `UnitSystem` phát `vfx::PetrifyBreak` khi trạng thái hết (cờ `Unit::wasPetrified`, chỉ để kích hoạt hiệu ứng).
+- Animation (chỉ hình): rắn đang tụ R ngóc đầu ra sau, đầu và mang to 12%, lưỡi thè nhanh; khi phun thì lao tới (cast lunge có sẵn). Red Fox không đổi.
+
+**VFX** (`systems/VfxLibrary.cpp`, `render/VfxRenderer.cpp`; sprite `assets/svg/vfx/poison/*`, `assets/svg/vfx/stone/*`):
+- Ngôn ngữ nguyên tố độc:
+  - chất lỏng phẳng 3 tông xanh chanh (`#6FA82A` → `#A6E04A` → `#C8F070`), **viền tím đậm `#4E2488`** thay cho ink (tách khỏi nền cỏ, hợp màu Cobra), bọt tím, điểm sáng trắng;
+  - sương độc dạng làn dẹt, 2 lớp: tím (thấp, Under) và xanh chanh (Over), alpha;
+  - glow xanh chanh additive rất nhẹ. Không có hình tròn đơn giản làm hình chính.
+- Đá Petrify thuộc nhóm vật rắn: cel shading + viền ink, ánh sáng trên-trái như đá môi trường.
+- 14 sprite mới: giọt nọc, dòng nọc ×3 khung, bắn tóe, bọt ×3 khung (nhỏ / phồng / vỡ), sương, vũng nọc, mắt nguyền, vỏ đá, vết nứt, tinh thể.
+
+| Kỹ năng | Cast | Main / Travel | Impact / Aftermath | SFX (tổng hợp) |
+|---|---|---|---|---|
+| Venom Shot (Basic) | 3 giọt phun + bắn tóe nhỏ ở miệng | Giọt nọc rung lắc (squash/stretch) + vệt giọt thu nhỏ, giọt rơi | Bắn tóe + 5 giọt + sương nhỏ + vết nọc 1 s | `poison/venom_shot_cast`, `poison/venom_hit` (nhỏ, cooldown 50–60 ms) |
+| Toxic Touch / Poison | — | Bọt độc nổi lên, phồng, vỡ (2–4 bọt theo stack); giọt nọc dưới mục tiêu; glow ở 3 stack | Mỗi tick: bọt vỡ | `poison/poison_tick` (rất nhỏ, cooldown 0.3 s) |
+| Poison Orb (Q) | Bắn tóe + 6 giọt + sương ở miệng | Cầu nọc sóng sánh, bọt tím nổi bên trong, giọt treo phía sau, vệt giọt, giọt rơi, sương | Glint 120 ms → bắn tóe nở → vòng nhầy xanh + tím → 12 giọt + 6 dòng nọc dừng ở mép vùng → sương tím + xanh → bọt → vũng nọc 2.4 s; rung nhẹ | `poison/poison_orb_cast`, `poison/poison_orb_burst` |
+| Toxic Pool (E) | Bắn tóe + giọt + vòng tím ở điểm đổ | Vũng nọc nở easeOutBack đúng bán kính, mặt "thở", 2 gợn lan, bọt sủi/vỡ 16/s, sương bò sát đất | Sương + bọt cuối khi tan | `poison/toxic_pool_start` + `poison/toxic_pool_loop` (lặp đúng 4 s, tắt dần) |
+| Venom Curse (F) | Dòng nọc chảy từ miệng tới mục tiêu + giọt văng | Mắt rắn khe dọc mở trên thân mục tiêu (pop-in), sương tím quấn | Suốt Decay: 3 làn sương tím xoay quanh + mắt nhỏ chớp định kỳ | `poison/venom_curse` |
+| **Petrifying Venom (R)** | **Tụ lực:** Cobra ngóc đầu bành mang; quạt tác động hiện (tím, mép xanh chanh, cung thu về), giọt nọc bị hút từ cả quạt vào miệng, sương ở đầu | **Phun:** glint, 3 dòng nọc chính + dòng phụ, màn sương xanh, 30 giọt, 14 + 10 làn sương 2 lớp phủ đúng quạt, 9 bắn tóe dọc mép quạt thật, vết nọc; rung mạnh | Sương tan dần ~2 s | `poison/petrify_charge` + `poison/cobra_hiss` → `poison/petrify_spray`; bị ngắt: `poison/fizzle` |
+| **Petrify** | Mảnh tinh thể + bụi đá + vòng sốc xám | Vỏ đá nhiều mặt nở easeOutBack (0.22 s), 4 tinh thể mọc lần lượt, rêu nọc; mục tiêu xám, hết lắc | 0.5 s cuối: vết nứt phát sáng nọc, đá rung mạnh dần → vỡ: 10 mảnh đá + 4 tinh thể + bụi, rung nhẹ | `poison/petrify_on`, `poison/petrify_break` |
+
+**SFX:** 14 công thức trong `SkillAudio.cpp`, mỗi công thức 2–3 biến thể. Lớp riêng của Cobra: tiếng rít (noise dải cao + rung biên độ 22–30 Hz), nhầy (bọt trầm), splat (noise lọc thấp ngắn), sủi (noise lọc cao), đá (hạt khô dày + tiếng "tink" pha lê). Không dùng chung lớp nào với âm lửa. **Chưa tải CC0** (cùng lý do như D3).
+
+**Công cụ:**
+- VFX Lab: phím **X** hóa đá mục tiêu gần con trỏ 3 s (xem riêng Petrify).
+- `--lab-cast` nhận nhiều phím (`QEFR`, `X` = hóa đá), `--lab-every N` lặp lại mỗi N frame (stress test).
+- Chạy có `--shot`: cửa sổ mở **không lấy focus bàn phím**. Trước đó, phím gõ ở cửa sổ khác lọt vào game làm ảnh chụp có thêm chiêu ngẫu nhiên.
+- Icon R `petrifying_venom.svg` (mang rắn bành có 2 đốm mắt, 3 tia nọc, cục đá) trong `tools/gen_skill_icons.py`. 25 icon cũ giữ nguyên từng byte.
+
+**Kiểm tra:**
+- 223 test đạt ở release và debug (thêm 14: dữ liệu R, khóa Lv 10, học ở dạng Base, tụ lực, không sát thương trước 0.35 s, trúng phía trước, Petrify 1.2 s, Poison, không di chuyển/hành động, Petrify hết, mục tiêu phía sau không bị trúng, số liệu Poison Orb giữ nguyên).
+- Build 0 cảnh báo.
+- Stress (Q+E+F+R mỗi 60 frame, không cooldown): Cobra 142 FPS / 551 hạt / 18 voice; Red Fox 140 FPS / 372 hạt.
+- Red Fox: ảnh R và Q giống D3.
+
+**Ảnh** (`Claude outputs/d4/`):
+- `before_*.png` (trước D4);
+- `R_318` (tụ lực), `R_352` (phun), `R_420` (sương + Petrify), `R_560` (vết nứt), `R_585` (đá vỡ);
+- `Q_340/372/430`, `E_330/420/600`, `F_312/340/440`, `B_340/380/430`, `X_312/340/690`;
+- `zoom_F_330` (mắt nguyền), `zoom_X_420` (vỏ đá), `zoom_E_520` (vũng);
+- `icons_cobra.png`, `icon_R_cobra.png`, `stress_cobra_900.png`, `stress_fox_900.png`, `regress_fox_*.png`.
+
+**Giới hạn / chưa xác minh:**
+- Animation chỉ xem qua ảnh tĩnh nhiều thời điểm.
+- Âm thanh chưa ai nghe; vòng lặp `toxic_pool_loop` có thể có khoảng hở rất ngắn (≤ 1 frame) mỗi 2.1 s vì raylib phát lại `Sound` khi hết (có crossfade trong buffer).
+- Vũng Toxic Pool khá sáng và đặc trên nền cỏ; tùy bạn xem có cần trong hơn không.
+- Các pet khác (Owl, Otter, Pangolin, Cheetah) vẫn dùng hiệu ứng cũ.
 
 ---
 

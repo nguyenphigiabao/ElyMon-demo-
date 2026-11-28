@@ -36,6 +36,7 @@ struct Unit {
     StatusEffects status;
     float hitFlash = 0.0f;
     float wobble = 0.0f;       // dummies sway when hit
+    bool wasPetrified = false; // effect trigger only: the stone breaks (VFX + sound) when Petrify ends
     float facing = 0.0f;
     Vector2 patrolA{0.0f, 0.0f};
     Vector2 patrolB{0.0f, 0.0f};

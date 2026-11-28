@@ -33,6 +33,22 @@ enum class VfxSprite : std::uint8_t {
     Flame3,
     FireBurst, // eight-petal explosion peak
     Scorch,    // burnt ground decal
+    // Poison (Cobra, D4) - full-colour liquid sprites (violet rim, lime venom), white tint
+    VenomBlob,   // glob of venom pointing +X (basic attack, flying slime)
+    Stream1,     // curving venom stream pointing +X, flow frames 1..3 (flipbook)
+    Stream2,
+    Stream3,
+    Splash,      // lopsided venom splat (impact peak)
+    Bubble1,     // toxic bubble: small, swollen, pop (played once over a fixed life)
+    Bubble2,
+    BubblePop,
+    Mist,        // flat toxic mist wisp (alpha, tinted)
+    Puddle,      // venom puddle (decal / Toxic Pool surface)
+    CurseEye,    // Venom Curse slit-eye sigil
+    // Stone (Petrify) - solid group, cel shading + ink
+    PetrifyShell,
+    PetrifyCracks,
+    Crystal,     // stone crystal shard pointing up
     Count
 };
 const char* VfxSpriteName(VfxSprite sprite);
@@ -75,6 +91,7 @@ struct VfxSpec {
     // Animated / varied textures: `frames` consecutive sprites starting at `sprite`.
     int frames = 1;
     float frameRate = 0.0f;   // >0: flipbook (frames per second); 0: one random frame per particle
+    bool playOnce = false;    // flipbook starts at the first frame and plays once over the life (bubble pop)
 };
 
 struct Particle {
@@ -114,6 +131,7 @@ struct SoundCue {
     int priority = 4;         // SoundPriority value (Basic 1 .. Ultimate 5)
     float volume = 1.0f;
     float minInterval = 0.0f;
+    float loopSeconds = 0.0f;  // >0: looping bed kept alive for this long, then faded out (zones, auras)
 };
 
 // Long-lived mark on the ground (scorch, frost, puddle, crack, venom).
@@ -214,15 +232,19 @@ public:
     // Screen shake request (0..1); the game reads it and feeds the camera (visual only).
     void Shake(float trauma) { pendingTrauma_ += trauma; }
     void Sound(const char* name, Vector2 position, int priority = 4, float volume = 1.0f, float minInterval = 0.0f) {
-        if (sounds_.size() < 64) sounds_.push_back(SoundCue{name, position, priority, volume, minInterval});
+        if (sounds_.size() < 64) sounds_.push_back(SoundCue{name, position, priority, volume, minInterval, 0.0f});
+    }
+    // Looping sound bed for `seconds` of game time (follows slow motion / pause in the VFX Lab).
+    void SoundLoop(const char* name, Vector2 position, float seconds, int priority = 4, float volume = 1.0f) {
+        if (sounds_.size() < 64) sounds_.push_back(SoundCue{name, position, priority, volume, 0.0f, seconds});
     }
     std::vector<SoundCue> TakeSounds() { std::vector<SoundCue> s; s.swap(sounds_); return s; }
     float TakeShake();
 
-    // VFX Quality: 0 Low, 1 Medium, 2 High, 3 Ultra. Only counts/extra layers change.
     // Visual-only random number in [0, 1) (own RNG, never touches gameplay randomness).
     float RandomUnit() { return Random(0.0f, 1.0f); }
 
+    // VFX Quality: 0 Low, 1 Medium, 2 High, 3 Ultra. Only counts/extra layers change.
     void SetQuality(int level);
     int Quality() const { return quality_; }
     bool Extras() const { return quality_ >= 2; }   // optional decoration layers (High+)

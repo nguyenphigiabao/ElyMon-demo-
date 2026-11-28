@@ -5,7 +5,7 @@ Game UI text is **English**. Docs and all conversation with the owner are in **V
 
 > New session? Read in this order: this file → `docs/PROGRESS.md` (verified state) → `docs/VISUAL_OVERHAUL_PLAN.md` §0.3 and §8 (current round brief) → `docs/ART_DIRECTION.md` (mandatory art rules). `GAME_DESIGN.md` is the full design; `DEVELOPMENT.md` is the historical log.
 
-## Current state (2026-11-27)
+## Current state (2026-11-28)
 - Phases 1–3 done in code (Phase 2.1/3 still await the owner's play-test checklist, `DEVELOPMENT.md` §3D.6).
 - **Phase 3.5 visual overhaul** in progress. Owner's round numbering ("Vòng"):
   - Vòng 1 — Visual audit & plan → done (`docs/VISUAL_OVERHAUL_PLAN.md`).
@@ -13,15 +13,18 @@ Game UI text is **English**. Docs and all conversation with the owner are in **V
   - Vòng 3 — Skill Icon Overhaul → done and approved, commit `8051222`. 30 illustrated SVG icons on element plates + new Skill HUD (PROGRESS §3.4, ART_DIRECTION §9b).
   - **Vòng 4 — Skill VFX/SFX + Ultimate (3.5H-D)** on branch `phase-3.5h-d-complete-skill-vfx-sfx`.
     - D1 (audit + plan, `docs/SKILL_VFX_SFX_PLAN.md`) is done; the owner's 8 decisions are in §0.
-    - D2 (VFX & audio foundation) and D3 (Red Fox: full VFX v2 + synthesized fire SFX + R Inferno with a 0.35 s charge) are done, not committed. Plan §9.1 / §9.2 have the details.
-    - **Waiting for the owner to review Red Fox.** Then D4 = Cobra, then stop.
-    - Per-skill presets live in `systems/VfxLibrary.cpp` and the fire renderers in `render/VfxRenderer.cpp`. `SkillSystem::HasOwnEffects` lists the skills already moved to v2 (Fire for now).
+    - D2 (VFX & audio foundation) and D3 (Red Fox: full VFX v2 + synthesized fire SFX + R Inferno with a 0.35 s charge) are committed (`74e47e7`). Plan §9.1 / §9.2.
+    - D4 (Cobra: full VFX v2 + 14 synthesized venom SFX + R Petrifying Venom + finished Petrify look/sounds) is done and **approved by the owner** (visuals, animation, SFX, petrify; 2026-11-28). Plan §9.3. The owner commits D4 themselves.
+    - Cobra and Red Fox are the quality reference for the remaining pets. D5 only when the owner asks.
+    - Per-skill presets live in `systems/VfxLibrary.cpp` (fire + poison sections); renderers for fire/venom projectiles, pools, status looks and the Petrify shell in `render/VfxRenderer.cpp`. `SkillSystem::HasOwnEffects` = elements already on v2 (Fire, Poison); `Execute` branches `fire` / `venom`. Ultimate charge effects dispatch by skill id (`vfx::UltimateChargeStart/UltimateCharge`).
+    - Looping sounds tied to game time: `EffectsSystem::SoundLoop(name, pos, seconds)` (Toxic Pool); `SfxSynth::MakeLoopable`.
     - Owner decisions:
       - R ranks at Lv 10/25/40 with no Mythical requirement (done).
       - Mythical waits for Phase 5.
-      - Petrify is its own status (done).
-      - R has a real 0.35 s charge (`chargeTime`); the interrupt rules in plan §0.2-3 still await approval.
-      - Audio = CC0 files + synthesis, tracked in `docs/AUDIO_ASSET_MANIFEST.md`.
+      - Petrify is its own status (done, art finished in D4).
+      - R has a real 0.35 s charge (`chargeTime`); interrupt rules (plan §0.2-3) approved in D3.
+      - Audio = CC0 files + synthesis, tracked in `docs/AUDIO_ASSET_MANIFEST.md` (no CC0 downloaded yet: owner listens to the synth first).
+      - Inferno / Petrifying Venom numbers follow plan §6.3 but still await the owner's play-test approval.
       - Owl/Otter/Pangolin/Cheetah Ultimates are still proposals.
   - Not started: Y-sort, rest of the HUD polish (see PROGRESS §5).
 - **Phase 4 (combat/bosses) must not be started** until the owner asks.
@@ -38,7 +41,7 @@ Game UI text is **English**. Docs and all conversation with the owner are in **V
 ```
 cmake --preset mingw-release          # once (build/release); mingw-debug for build/debug
 cmake --build --preset release
-ctest --preset release                # 209 checks in tests/test_main.cpp
+ctest --preset release                # 223 checks in tests/test_main.cpp
 ./build/release/ELYMON.exe
 ```
 Rebuild **both** release and debug after code changes (the owner sometimes runs Debug from VS Code).
@@ -54,7 +57,8 @@ Dev-tools build: `cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON` (F6 resource
 ... --shot "<absolute path>.png" --shot-frame 200      # auto screenshot, then quit
 ```
 Gallery pages (`--gallery-page` is 0-based): 0 Characters & Pets (idle + run rows), 1 Environment, 2 Items & Icons, 3 Pet Close-ups, 4 Red Fox design variants, 5 Skill Icons (all 30 icons + real-size HUD slot states; G grayscale test, Z one pet at 256 px, keys 1-6 pet). Keys: A/D page, Z zoom 1×/2×/3×, wheel zoom, RMB pan, X expression, ESC exit.
-VFX Lab: `--vfx-lab [pet]` (pet Lv 40, all ranks, Training Ground, no cooldowns; `[` `]` pet, V demo, T slow-mo, P pause, M mute, H real ranges), `--lab-demo N` (fire the demo at frame N), `--lab-cast <B|Q|E|F|R> N` (use that skill on the nearest dummy at frame N, for screenshot sequences), `--open-settings`.
+VFX Lab: `--vfx-lab [pet]` (pet Lv 40, all ranks, Training Ground, no cooldowns; `[` `]` pet, X petrify the target near the cursor, V demo, T slow-mo, P pause, M mute, H real ranges), `--lab-demo N` (fire the demo at frame N), `--lab-cast <keys> N` (B/Q/E/F/R in turn on the nearest dummy at frame N, X = petrify it; e.g. `QEFR`), `--lab-every M` (repeat every M frames: stress test), `--open-settings`.
+`--shot` runs open the window without keyboard focus (keys typed elsewhere used to leak into captures).
 More dev flags: `--gallery-pet n`, `--gallery-gray`, `--quickstart <pet> --hud-demo 1|2` (pet Lv 12, Q/E/F learned, Q+F cooling down; 2 = Q under 1 s), `--ui-mouse X Y` (fixed UI cursor for hover/tooltip shots), `--shot-crop X Y W H [scale]` (close-up of a screen region).
 Save evidence screenshots in `Claude outputs/` (git-ignored). Read them back with the Read tool before reporting.
 
@@ -105,14 +109,14 @@ Never load or bake assets inside the game loop.
 - Overhead key light for creatures: spine/crown lit, flanks shaded (rotation-safe). Static props (trees, bushes, rocks) use top-left light and are drawn unrotated.
 - One ink colour `#2B1D1A`/`palette::kInk` for creatures, items and icons; inner detail lines are thin and tinted, not black.
 - Approved pet style = **"Spirit series"** (Red Fox C): pale face mask, element markings without outline, one glowing accent, contrasting eye colour (details in ART_DIRECTION §10c).
-- VFX direction (not built yet) = **outlined cartoon VFX** (shapes with ink outlines, 2–3 flat tones; additive glow only as a thin under-layer).
+- VFX direction (owner-approved in Vòng 4, replaces the old "outlined VFX" rule) = **two groups** (ART_DIRECTION §9c): energy/liquids (fire, venom, water, lightning, mist) = 2–3 flat tones + a thin controlled additive glow, **no ink** (a dark element-tinted rim when it must separate from the grass: dark red for fire, violet `#4E2488` for venom); solids (rock, stone shell, crystals, debris) = cel shading + ink.
 - Skill icons (Vòng 3) = **illustrated cartoon-fantasy icon, one subject per skill**, layered cel shading on an element plate, readable at 48 px. The owner overrode the earlier "minimal glyph" spec; Red Fox's set is the reference (ART_DIRECTION §9b).
-- Screen shake: yes, only for explosive/impact skills, with a Settings on/off toggle (not built yet).
+- Screen shake: yes, only for explosive/impact skills, with a Settings on/off toggle + intensity (built in D2).
 
 ## Git
 - `master`: `ca6c3f6` baseline (Phases 1–3 + Phase 3.5 pass 1).
 - `phase-3.5h-b-pet-soul` (not merged, no remote): `f14ab47` plan docs, `eac2b75` SVG pet rigs, `41f609b` handoff docs, `8051222` Vòng 3 icons + HUD.
-- `phase-3.5h-d-complete-skill-vfx-sfx` (current, from `8051222`): Vòng 4. Don't merge or push without the owner.
+- `phase-3.5h-d-complete-skill-vfx-sfx` (current, from `8051222`): Vòng 4. `74e47e7` D2 + D3; D4 committed by the owner. Don't merge or push without the owner.
 - `.gitattributes` forces LF; `.gitignore` excludes `build/`, `Claude outputs/`, saves, `.claude/settings.local.json`.
 - `41f609b` handoff docs after Vòng 2. Local `user.name` is now `NguyenPhiGiaBao`; `f14ab47`/`eac2b75` still carry the old placeholder "Tên của bạn" (history left as is).
 

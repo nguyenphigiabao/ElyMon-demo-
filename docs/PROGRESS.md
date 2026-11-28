@@ -3,13 +3,14 @@
 Tiến độ **đã kiểm tra trên mã nguồn và bản build thật**, đối chiếu roadmap `GAME_DESIGN.md` §30 và Design Update 1 §9.
 Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa: `docs/VISUAL_OVERHAUL_PLAN.md`. Quy tắc mỹ thuật: `docs/ART_DIRECTION.md`.
 
-**Cập nhật:** 2026-11-27.
+**Cập nhật:** 2026-11-28.
 - Vòng 3 (Skill Icon Overhaul) đã được duyệt và commit (`8051222`).
 - **Vòng 4 (3.5H-D, Skill VFX/SFX + Ultimate):**
   - D1 (audit + kế hoạch) xong; chủ dự án đã chốt 8 quyết định.
-  - D2 (VFX & Audio Foundation) xong.
-  - **D3 (Red Fox) xong, chưa commit. Dừng để chủ dự án duyệt hình và âm thanh.**
-**Việc tiếp theo:** chủ dự án xem và nghe Red Fox trong VFX Lab (`--vfx-lab red_fox`). Sau khi duyệt mới làm D4 (Cobra).
+  - D2 (VFX & Audio Foundation) và D3 (Red Fox) xong, commit `74e47e7`.
+  - **D4 (Cobra) xong và được chủ dự án duyệt (2026-11-28):** "chiêu thức rất đẹp", "sound effect rất hay, hiệu ứng hóa đá cũng rất hay".
+  - Còn mở: số liệu Petrifying Venom (và Inferno) chờ chủ dự án chơi thử rồi chốt.
+**Việc tiếp theo:** do chủ dự án quyết định.
 
 ---
 
@@ -20,9 +21,9 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
 | Compiler / build | GCC 16.2.0 (MSYS2 UCRT64), CMake 4.5.1, Ninja; preset `mingw-release` và `mingw-debug` |
 | raylib | 6.2 (gói MSYS2, **không hỗ trợ SVG** → dự án có `gfx/SvgLite` riêng) |
 | Build | release + debug: 0 lỗi, 0 cảnh báo (`-Wall -Wextra -Wpedantic`) |
-| Test | `ctest --preset release` đạt (209 kiểm tra, `tests/test_main.cpp`) |
+| Test | `ctest --preset release` và `--preset debug` đạt (223 kiểm tra, `tests/test_main.cpp`) |
 | Chạy | Cửa sổ 1766×993 trên màn 1920×1200. ~140 FPS khi cắm sạc; ~70 FPS khi chạy pin (do Windows giới hạn, không phải code) |
-| Git | `master` = baseline `ca6c3f6`. Nhánh `phase-3.5h-b-pet-soul`: `f14ab47`, `eac2b75`, `41f609b`, `8051222` (Vòng 3). **Nhánh hiện tại `phase-3.5h-d-complete-skill-vfx-sfx`** (Vòng 4, tách từ `8051222`). Chưa merge, chưa có remote |
+| Git | `master` = baseline `ca6c3f6`. Nhánh `phase-3.5h-b-pet-soul`: `f14ab47`, `eac2b75`, `41f609b`, `8051222` (Vòng 3). **Nhánh hiện tại `phase-3.5h-d-complete-skill-vfx-sfx`** (Vòng 4, tách từ `8051222`): `74e47e7` (D2 + D3); D4 do chủ dự án commit. Chưa merge, chưa có remote |
 
 ## 2. Đối chiếu roadmap
 
@@ -146,7 +147,25 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
   - Toàn màn hình: `p35hc_ingame_cobra.png`, `p35hc_starter_select.png`.
   - So sánh với trước: `p35hc_before_hud.png`, `p35hc_before_icons.png`.
 
-### 3.5 Vòng 4 — Skill VFX, SFX & Ultimate (3.5H-D) — 🟡 D1–D3 xong
+### 3.5 Vòng 4 — Skill VFX, SFX & Ultimate (3.5H-D) — 🟡 D1–D4 xong
+**D4 — Cobra (chi tiết: kế hoạch §9.3) — 🟢 đã duyệt hình, animation, âm thanh và hiệu ứng hóa đá (2026-11-28):**
+- **R Petrifying Venom** (dạng Base, Lv 10/25/40): tụ lực 0.35 s (cùng quy tắc hủy như Inferno), rồi phun quạt nọc 80°, tầm 320/340/360; sát thương 70/105/140 + 70% ATK, Petrify 1.2/1.4/1.6 s, Poison; cooldown 60/54/48 s. Số liệu theo bảng §6.3, **chờ bạn chơi thử rồi duyệt**.
+- **Petrify hoàn chỉnh:** vỏ đá nhiều mặt có viền ink, tinh thể mọc lên, rêu nọc ở chân; đá rung và nứt phát sáng nọc trong 0.5 s cuối; vỡ thành mảnh đá + bụi + tinh thể; âm hóa đá và âm đá vỡ. Gameplay Petrify giữ nguyên như D2.
+- **VFX v2 cho cả bộ Cobra** (nhóm "chất lỏng": nọc xanh chanh, viền tím đậm để tách khỏi nền cỏ, bọt tím, sương nhiều lớp):
+  - Venom Shot: giọt nọc rung lắc + vệt giọt thu nhỏ, trúng thì bắn tóe + giọt + vết nọc.
+  - Toxic Touch / Poison: bọt độc nổi lên, phồng rồi vỡ (số bọt theo stack), giọt nọc nhỏ dưới mục tiêu.
+  - Poison Orb: cầu nọc sóng sánh có bọt tím bên trong, nhỏ giọt khi bay; nổ = bắn tóe nở easeOutBack, vòng nhầy, giọt và dòng nọc văng tới đúng bán kính, sương, bọt, vũng nọc.
+  - Toxic Pool: vũng nọc nở ra đúng bán kính, mặt "thở" như chất lỏng, gợn lan, bọt sủi/vỡ, sương bò sát đất; âm lặp sủi bọt suốt thời gian vũng tồn tại.
+  - Venom Curse: dòng nọc từ miệng tới mục tiêu, mắt rắn khe dọc mở trên mục tiêu, sương tím quấn quanh trong suốt thời gian nguyền.
+  - Petrifying Venom: Cobra ngóc đầu bành mang khi tụ, nọc bị hút từ cả quạt về miệng; khi phun: 3 dòng nọc chính + dòng phụ lấp quạt, màn sương, giọt, bắn tóe dọc mép quạt thật, vũng nọc, rung mạnh.
+- **SFX:** 14 âm Cobra tổng hợp riêng (rít rắn có rung, giọt nhầy, bọt, sủi, đá kết tinh, đá vỡ). Không dùng lại âm lửa. Chủ dự án đã nghe và duyệt, nên không cần thay bằng CC0.
+- Kiểm tra:
+  - 223 test đạt (thêm 14); build release và debug 0 cảnh báo.
+  - Stress test (Q+E+F+R mỗi giây): Cobra 142 FPS / 551 hạt, Red Fox 140 FPS / 372 hạt.
+  - Red Fox không đổi (ảnh so sánh).
+  - Ảnh: `Claude outputs/d4/`.
+  - Chủ dự án đã xem animation và nghe âm trong VFX Lab.
+
 **D3 — Red Fox (chi tiết: kế hoạch §9.2):**
 - **R Inferno** (dạng Base): tụ lực 0.35 s theo quy tắc đã duyệt (hard CC → hủy, cooldown 2 s; hạ gục → hủy, cooldown 0); phun trào vòng lửa + đất cháy 3 s.
 - **VFX v2 cho cả bộ Red Fox:**
@@ -207,7 +226,7 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
 ## 5. Còn thiếu / chưa làm (đồ họa)
 | Hạng mục | Ghi chú |
 |---|---|
-| VFX + SFX toàn bộ kỹ năng, Ultimate R, rung màn hình, Settings âm thanh/VFX | Vòng 4 — kế hoạch `SKILL_VFX_SFX_PLAN.md` (D2–D7 chưa làm) |
+| VFX + SFX + Ultimate R của Snowy Owl, Otter, Pangolin, Cheetah | Vòng 4 — kế hoạch `SKILL_VFX_SFX_PLAN.md` (D5–D7 chưa làm; R của 4 pet này còn là đề xuất) |
 | Y-sort thực thể | Pet có thể vẽ sai lớp khi chồng lên player (kế hoạch §3.7) |
 | Thanh HP trên đầu làm lại | Hiện vẫn là que màu phẳng |
 | Hiệu ứng pet: hit-flash, nhận EXP, ăn táo, hồi sinh, cộng Skill Point | Hiện chỉ dùng effects chung Phase 3 |
