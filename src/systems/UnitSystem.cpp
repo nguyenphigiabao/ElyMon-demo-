@@ -8,6 +8,7 @@
 #include "core/MathUtils.h"
 #include "entities/Player.h"
 #include "systems/EffectsSystem.h"
+#include "systems/VfxLibrary.h"
 #include "world/CollisionSystem.h"
 #include "world/World.h"
 
@@ -93,6 +94,7 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
         const StatusTick tick = u.status.Update(dt);
         if (tick.ready && tick.damage > 0.0f) {
             Damage(u.id, tick.damage, StatusColor(tick.mainSource), effects, true);
+            if (tick.mainSource == StatusType::Burn || tick.mainSource == StatusType::Inferno) vfx::BurnTick(effects, u.position);
             if (!u.alive) continue;
         }
 

@@ -17,109 +17,153 @@ float StepScale(float value, float dir) {
     const float next = std::round((value + dir * kUiScaleStep) * 10.0f) / 10.0f;
     return std::clamp(next, kMinUiScale, kMaxUiScale);
 }
+
+// Focus order (keyboard): left column 0-3, right column 4-9, Back 10.
+enum Row {
+    kDisplay = 0,
+    kFps,
+    kScale,
+    kCasting,
+    kVfx,
+    kShake,
+    kShakeIntensity,
+    kMaster,
+    kSfx,
+    kMusic,
+    kBack,
+    kRowCount
+};
 }  // namespace
 
 SettingsMenu::Action SettingsMenu::Draw(ui::Context& ctx, const InputManager& input, GameSettings& settings,
                                         bool fullscreen) {
-    constexpr int kRows = 5;  // display, fps, ui scale, skill casting, back
     ui::DimScreen(ctx, 0.5f);
 
     const float W = static_cast<float>(ctx.screenWidth);
     const float H = static_cast<float>(ctx.screenHeight);
-    const float panelW = ctx.S(640.0f);
-    const float rowH = ctx.S(62.0f);
-    const float gap = ctx.S(16.0f);
-    const float panelH = ctx.S(140.0f) + kRows * (rowH + gap) + ctx.S(10.0f);
+    const float rowH = ctx.S(54.0f);
+    const float gap = ctx.S(12.0f);
+    const float sectionH = ctx.S(36.0f);
+    const float panelW = ctx.S(1180.0f);
+    const float panelH = ctx.S(120.0f) + sectionH * 2.0f + 6.0f * (rowH + gap) + rowH + ctx.S(40.0f);
     const Rectangle panel{W * 0.5f - panelW * 0.5f, H * 0.5f - panelH * 0.5f, panelW, panelH};
     ui::DrawPanel(panel, ctx.S(24.0f), ctx.S(2.5f), ui::theme::kPanelSolid);
-    ui::DrawTextCentered(*ctx.titleFont, "Settings", {W * 0.5f, panel.y + ctx.S(58.0f)}, ctx.S(54.0f),
-                         ui::theme::kGold, ui::theme::kOutline, ctx.S(3.0f));
+    ui::DrawTextCentered(*ctx.titleFont, "Settings", {W * 0.5f, panel.y + ctx.S(54.0f)}, ctx.S(52.0f), ui::theme::kGold,
+                         ui::theme::kOutline, ctx.S(3.0f));
 
-    if (input.IsPressed(elymon::Action::MenuDown)) focus_ = (focus_ + 1) % kRows;
-    if (input.IsPressed(elymon::Action::MenuUp)) focus_ = (focus_ + kRows - 1) % kRows;
+    if (input.IsPressed(elymon::Action::MenuDown)) focus_ = (focus_ + 1) % kRowCount;
+    if (input.IsPressed(elymon::Action::MenuUp)) focus_ = (focus_ + kRowCount - 1) % kRowCount;
     const bool confirm = input.IsPressed(elymon::Action::MenuConfirm);
     const bool left = input.IsPressed(elymon::Action::MenuLeft);
     const bool right = input.IsPressed(elymon::Action::MenuRight);
 
     Action result = Action::None;
-    const float labelX = panel.x + ctx.S(40.0f);
+    const float colW = (panel.width - ctx.S(120.0f)) * 0.5f;
+    const float colX[2] = {panel.x + ctx.S(40.0f), panel.x + ctx.S(80.0f) + colW};
     const float controlW = ctx.S(250.0f);
-    const float controlX = panel.x + panel.width - ctx.S(40.0f) - controlW;
-    const float labelSize = ctx.S(26.0f);
+    const float labelSize = ctx.S(24.0f);
+    const float top = panel.y + ctx.S(104.0f);
 
-    auto rowY = [&](int row) { return panel.y + ctx.S(118.0f) + static_cast<float>(row) * (rowH + gap); };
+    // Each row: column, y. The right column has a second section header (Audio) before Master volume.
+    auto rowRect = [&](int row) -> Rectangle {
+        const int col = row >= kVfx ? 1 : 0;
+        const int index = col == 0 ? row : row - kVfx;
+        float y = top + sectionH + static_cast<float>(index) * (rowH + gap);
+        if (row >= kMaster) y += sectionH;
+        return {colX[col] + colW - controlW, y, controlW, rowH};
+    };
     auto label = [&](int row, const char* text) {
+        const Rectangle r = rowRect(row);
+        const int col = row >= kVfx ? 1 : 0;
         const Color c = focus_ == row ? ui::theme::kGold : ui::theme::kText;
-        ui::DrawTextOutlined(*ctx.font, text, {labelX, rowY(row) + (rowH - labelSize) * 0.5f}, labelSize, c,
+        ui::DrawTextOutlined(*ctx.font, text, {colX[col], r.y + (rowH - labelSize) * 0.5f}, labelSize, c,
                              ui::theme::kOutline, ctx.S(2.0f));
+        if (CheckCollisionPointRec(ctx.mouse, {colX[col], r.y, colW, rowH})) focus_ = row;
+    };
+    auto section = [&](float x, float y, const char* text) {
+        ui::DrawTextOutlined(*ctx.font, text, {x, y + ctx.S(4.0f)}, ctx.S(20.0f), ui::theme::kGold, ui::theme::kOutline,
+                             ctx.S(1.5f));
+        DrawRectangleRec({x, y + ctx.S(30.0f), colW, ctx.S(2.0f)}, ui::theme::kBorder);
+    };
+    section(colX[0], top, "General");
+    section(colX[1], top, "Graphics");
+    section(colX[1], rowRect(kMaster).y - sectionH - gap * 0.5f, "Audio");
+
+    auto toggle = [&](int row, int anim, const char* text, const std::string& value, const char* tip) {
+        label(row, text);
+        const bool clicked = ui::Button(ctx, rowRect(row), value, anims_[static_cast<std::size_t>(anim)], focus_ == row,
+                                        true, tip, 22.0f);
+        return clicked || (focus_ == row && (confirm || left || right));
     };
 
-    // Row 0: display mode
-    label(0, "Display Mode");
-    {
-        const Rectangle r{controlX, rowY(0), controlW, rowH};
-        if (CheckCollisionPointRec(ctx.mouse, r)) focus_ = 0;
-        const bool clicked = ui::Button(ctx, r, fullscreen ? "Fullscreen" : "Windowed", anims_[0], focus_ == 0, true,
-                                        "F11 or Alt+Enter also switches the display mode.", 24.0f);
-        if (clicked || (focus_ == 0 && (confirm || left || right))) result = Action::ToggleFullscreen;
+    // General
+    if (toggle(kDisplay, 0, "Display Mode", fullscreen ? "Fullscreen" : "Windowed",
+               "F11 or Alt+Enter also switches the display mode.")) {
+        result = Action::ToggleFullscreen;
     }
-
-    // Row 1: FPS counter
-    label(1, "Show FPS");
+    if (toggle(kFps, 1, "Show FPS", settings.showFps ? "On" : "Off", nullptr)) settings.showFps = !settings.showFps;
     {
-        const Rectangle r{controlX, rowY(1), controlW, rowH};
-        if (CheckCollisionPointRec(ctx.mouse, r)) focus_ = 1;
-        const bool clicked = ui::Button(ctx, r, settings.showFps ? "On" : "Off", anims_[1], focus_ == 1, true,
-                                        nullptr, 24.0f);
-        if (clicked || (focus_ == 1 && (confirm || left || right))) settings.showFps = !settings.showFps;
-    }
-
-    // Row 2: UI scale with - / + buttons
-    label(2, "Interface Scale");
-    {
+        label(kScale, "Interface Scale");
+        const Rectangle r = rowRect(kScale);
         const float small = rowH;
-        const Rectangle minus{controlX, rowY(2), small, rowH};
-        const Rectangle plus{controlX + controlW - small, rowY(2), small, rowH};
-        const Rectangle valueRect{controlX + small, rowY(2), controlW - small * 2.0f, rowH};
-        if (CheckCollisionPointRec(ctx.mouse, {controlX, rowY(2), controlW, rowH})) focus_ = 2;
-        if (ui::Button(ctx, minus, "-", anims_[2], false, settings.uiScale > kMinUiScale + 0.001f, nullptr, 30.0f) ||
-            (focus_ == 2 && left)) {
+        if (ui::Button(ctx, {r.x, r.y, small, rowH}, "-", anims_[2], false, settings.uiScale > kMinUiScale + 0.001f,
+                       nullptr, 28.0f) ||
+            (focus_ == kScale && left)) {
             settings.uiScale = StepScale(settings.uiScale, -1.0f);
         }
-        if (ui::Button(ctx, plus, "+", anims_[3], false, settings.uiScale < kMaxUiScale - 0.001f, nullptr, 30.0f) ||
-            (focus_ == 2 && right)) {
+        if (ui::Button(ctx, {r.x + r.width - small, r.y, small, rowH}, "+", anims_[3], false,
+                       settings.uiScale < kMaxUiScale - 0.001f, nullptr, 28.0f) ||
+            (focus_ == kScale && right)) {
             settings.uiScale = StepScale(settings.uiScale, 1.0f);
         }
         const std::string value = std::to_string(static_cast<int>(std::lround(settings.uiScale * 100.0f))) + "%";
-        ui::DrawTextCentered(*ctx.font, value, {valueRect.x + valueRect.width * 0.5f, valueRect.y + rowH * 0.5f},
-                             ctx.S(26.0f), focus_ == 2 ? ui::theme::kGoldLight : ui::theme::kText,
-                             ui::theme::kOutline, ctx.S(2.0f));
+        ui::DrawTextCentered(*ctx.font, value, {r.x + r.width * 0.5f, r.y + rowH * 0.5f}, ctx.S(24.0f),
+                             focus_ == kScale ? ui::theme::kGoldLight : ui::theme::kText, ui::theme::kOutline,
+                             ctx.S(2.0f));
+    }
+    if (toggle(kCasting, 7, "Skill Casting", settings.castWithIndicator ? "Indicator" : "Instant",
+               settings.castWithIndicator ? "Hold Q/E/F/R to aim with an indicator, release to cast."
+                                          : "Q/E/F/R cast immediately at the mouse cursor.")) {
+        settings.castWithIndicator = !settings.castWithIndicator;
     }
 
-    // Row 3: pet skill casting mode
-    label(3, "Skill Casting");
+    // Graphics
     {
-        const Rectangle r{controlX, rowY(3), controlW, rowH};
-        if (CheckCollisionPointRec(ctx.mouse, r)) focus_ = 3;
-        const bool clicked = ui::Button(ctx, r, settings.castWithIndicator ? "Indicator" : "Instant", anims_[5],
-                                        focus_ == 3, true,
-                                        settings.castWithIndicator
-                                            ? "Hold Q/E/F to aim with an indicator, release to cast."
-                                            : "Q/E/F cast immediately at the mouse cursor.",
-                                        24.0f);
-        if (clicked || (focus_ == 3 && (confirm || left || right))) {
-            settings.castWithIndicator = !settings.castWithIndicator;
-        }
+        label(kVfx, "VFX Quality");
+        const bool clicked = ui::Button(ctx, rowRect(kVfx), VfxQualityName(settings.vfxQuality), anims_[4], focus_ == kVfx,
+                                        true, "Amount of particles, glow and decals. Never changes damage or skill areas.",
+                                        22.0f);
+        int q = static_cast<int>(settings.vfxQuality);
+        if (clicked || (focus_ == kVfx && (confirm || right))) q = (q + 1) % 4;
+        if (focus_ == kVfx && left) q = (q + 3) % 4;
+        settings.vfxQuality = static_cast<VfxQuality>(q);
     }
+    if (toggle(kShake, 8, "Screen Shake", settings.screenShake ? "On" : "Off",
+               "Camera shake on explosions, ground slams and Ultimates (visual only).")) {
+        settings.screenShake = !settings.screenShake;
+    }
+    auto slider = [&](int row, const char* text, float& value, bool& drag) {
+        label(row, text);
+        const Rectangle r = rowRect(row);
+        const float valueW = ctx.S(64.0f);
+        ui::Slider(ctx, {r.x - valueW * 0.2f, r.y, r.width - valueW, rowH}, value, drag, focus_ == row,
+                   focus_ == row && left, focus_ == row && right);
+        const std::string pct = std::to_string(static_cast<int>(std::lround(value * 100.0f))) + "%";
+        ui::DrawTextCentered(*ctx.font, pct, {r.x + r.width - valueW * 0.45f, r.y + rowH * 0.5f}, ctx.S(22.0f),
+                             focus_ == row ? ui::theme::kGoldLight : ui::theme::kText, ui::theme::kOutline, ctx.S(1.5f));
+    };
+    slider(kShakeIntensity, "Shake Intensity", settings.shakeIntensity, dragging_[0]);
+    slider(kMaster, "Master Volume", settings.masterVolume, dragging_[1]);
+    slider(kSfx, "SFX Volume", settings.sfxVolume, dragging_[2]);
+    slider(kMusic, "Music Volume", settings.musicVolume, dragging_[3]);
 
-    // Row 4: back
+    // Back
     {
         const float bw = ctx.S(300.0f);
-        const Rectangle r{W * 0.5f - bw * 0.5f, rowY(4) + ctx.S(10.0f), bw, rowH};
-        if (CheckCollisionPointRec(ctx.mouse, r)) focus_ = 4;
-        if (ui::Button(ctx, r, "Back", anims_[4], focus_ == 4) || (focus_ == 4 && confirm)) result = Action::Back;
+        const Rectangle r{W * 0.5f - bw * 0.5f, panel.y + panel.height - rowH - ctx.S(28.0f), bw, rowH};
+        if (CheckCollisionPointRec(ctx.mouse, r)) focus_ = kBack;
+        if (ui::Button(ctx, r, "Back", anims_[9], focus_ == kBack) || (focus_ == kBack && confirm)) result = Action::Back;
     }
-
     return result;
 }
 

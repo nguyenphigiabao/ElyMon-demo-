@@ -12,6 +12,7 @@
 #include "systems/CombatSystem.h"
 #include "systems/EffectsSystem.h"
 #include "systems/UnitSystem.h"
+#include "systems/VfxLibrary.h"
 
 namespace elymon {
 
@@ -20,7 +21,7 @@ using namespace elymon::math;
 namespace {
 ProjectileLook LookFor(Element e, bool basic) {
     switch (e) {
-        case Element::Fire: return ProjectileLook::Orb;
+        case Element::Fire: return basic ? ProjectileLook::FlameBolt : ProjectileLook::Fireball;
         case Element::Ice: return basic ? ProjectileLook::Feather : ProjectileLook::Shard;
         case Element::Water: return ProjectileLook::Bubble;
         case Element::Earth: return basic ? ProjectileLook::Stone : ProjectileLook::Boulder;
@@ -63,6 +64,10 @@ HitPayload SkillSystem::Payload(const SkillData& s, int r, const Pet& pet) const
         h.burnDuration = s.Get("burnDuration", r, 3.0f);
         h.burnStacks = static_cast<int>(s.Get("maxStacks", r, 1.0f));
     }
+    if (s.Has("infernoDps")) {
+        h.infernoDps = s.Get("infernoDps", r);
+        h.infernoDuration = s.Get("infernoDuration", r, 4.0f);
+    }
     if (s.Has("poisonDps")) {
         h.poisonDps = s.Get("poisonDps", r) + s.Get("poisonAttackScaling", r) * atk;
         h.poisonDuration = s.Get("poisonDuration", r, 4.0f);
@@ -74,6 +79,7 @@ HitPayload SkillSystem::Payload(const SkillData& s, int r, const Pet& pet) const
     }
     h.stunDuration = s.Get("stunDuration", r);
     if (s.behavior != SkillBehavior::GroundZone) h.freezeDuration = s.Get("freezeDuration", r);
+    h.petrifyDuration = s.Get("petrifyDuration", r);
     h.knockback = s.Get("knockback", r);
     if (s.Has("healingReductionPct") || s.Has("defenseReductionPct")) {
         h.decayHealPct = s.Get("healingReductionPct", r) / 100.0f;
@@ -124,6 +130,7 @@ CastResult SkillSystem::CanCast(const Pet& pet, SkillSlot slot) const {
     if (pet.IsKnockedOut()) return CastResult::KnockedOut;
     if (Skill(pet, slot) == nullptr) return CastResult::NoSkill;
     if (pet.SkillRank(slot) <= 0) return CastResult::NotLearned;
+    if (pet.Charging()) return CastResult::Charging;
     if (pet.CooldownRemaining(slot) > 0.0f) return CastResult::OnCooldown;
     if (!pet.status.CanCast() || pet.dashing) return CastResult::CannotAct;
     return CastResult::Cast;
@@ -135,6 +142,76 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
     if (check != CastResult::Cast) return check;
     const SkillData& s = *Skill(pet, slot);
     const int r = pet.SkillRank(slot) - 1;
+    Vector2 dir = Sub(aim, pet.position);
+    if (LengthSq(dir) < 1.0f) dir = FromAngle(pet.facing);
+    const float angle = std::atan2(dir.y, dir.x);
+
+    // Ultimates with a charge: cooldown starts now, the effect fires in UpdateCharge.
+    const float charge = s.Get("chargeTime", r);
+    if (charge > 0.0f) {
+        pet.chargeSlot = static_cast<int>(slot);
+        pet.chargeRemaining = charge;
+        pet.chargeTotal = charge;
+        pet.chargeAim = aim;
+        pet.chargeFx = 0.0f;
+        pet.StartCooldown(slot, s.Get("cooldown", r, 60.0f));
+        pet.facing = angle;
+        pet.castAnim = 1.0f;
+        pet.castTimer = charge + (rules_ != nullptr ? rules_->castTime : 0.0f);  // stands still while charging
+        if (s.id == "inferno") vfx::InfernoChargeStart(effects, pet.position);
+        return CastResult::Cast;
+    }
+
+    const CastResult result = Execute(pet, s, r, aim, player, units, combat, effects);
+    if (result != CastResult::Cast) return result;
+    pet.StartCooldown(slot, s.Get("cooldown", r, 8.0f));
+    pet.facing = angle;
+    pet.castAnim = 1.0f;
+    if (!pet.dashing && rules_ != nullptr) pet.castTimer = rules_->castTime;
+    return CastResult::Cast;
+}
+
+ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSystem& units, CombatSystem& combat,
+                                      EffectsSystem& effects) const {
+    if (!pet.Charging()) return ChargeEvent::None;
+    const SkillSlot slot = static_cast<SkillSlot>(pet.chargeSlot);
+    const SkillData* s = Skill(pet, slot);
+    auto cancel = [&](float cooldown) {
+        pet.chargeSlot = -1;
+        pet.chargeRemaining = 0.0f;
+        pet.castTimer = 0.0f;
+        pet.StartCooldown(slot, cooldown);
+        vfx::ChargeFizzle(effects, pet.position);
+        return ChargeEvent::Cancelled;
+    };
+    if (s == nullptr) {
+        pet.chargeSlot = -1;
+        return ChargeEvent::None;
+    }
+    if (pet.IsKnockedOut()) return cancel(0.0f);
+    if (!pet.status.CanCast()) return cancel(kChargeCancelCooldown);  // Freeze / Shock / Petrify / Silence
+
+    const int r = std::max(0, pet.SkillRank(slot) - 1);
+    pet.chargeRemaining -= dt;
+    const float progress = 1.0f - std::max(0.0f, pet.chargeRemaining) / std::max(0.01f, pet.chargeTotal);
+    if (s->id == "inferno") vfx::InfernoCharge(effects, pet.position, s->Get("radius", r, 200.0f), progress, dt, pet.chargeFx);
+    if (pet.chargeRemaining > 0.0f) return ChargeEvent::None;
+
+    pet.chargeSlot = -1;
+    pet.chargeRemaining = 0.0f;
+    Execute(pet, *s, r, pet.chargeAim, player, units, combat, effects);
+    pet.castAnim = 1.0f;
+    return ChargeEvent::Fired;
+}
+
+bool SkillSystem::HasOwnEffects(const SkillData& s) {
+    // Skills already moved to the VFX v2 presets (and their own sounds). Red Fox first (D3).
+    return s.element == Element::Fire;
+}
+
+CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim, Player& player, UnitSystem& units,
+                                CombatSystem& combat, EffectsSystem& effects) const {
+    const bool fire = HasOwnEffects(s);
     const Color color = CombatSystem::ElementColor(s.element);
     const Color accent = CombatSystem::ElementAccent(s.element);
 
@@ -161,14 +238,22 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
             p.explodeRadius = s.Get("explodeRadius", r);
             p.payload = Payload(s, r, pet);
             combat.Fire(p);
-            burst.speedMax = 120.0f;
-            effects.Burst(p.position, 8, burst);
+            if (fire) {
+                vfx::FireballCast(effects, p.position, angle);
+            } else {
+                burst.speedMax = 120.0f;
+                effects.Burst(p.position, 8, burst);
+            }
             break;
         }
         case SkillBehavior::Cone: {
             const float range = s.Get("range", r, 200.0f);
             const float spread = s.Get("angle", r, 60.0f) * kDegToRad;
             combat.HitCone(pet.position, angle, spread, range, Payload(s, r, pet), units, effects);
+            if (fire) {
+                vfx::FlameWave(effects, Add(pet.position, Scale(dir, pet.Radius() * 0.8f)), angle, spread, range);
+                break;
+            }
             effects.Cone(pet.position, angle, spread, range, color, 0.35f);
             burst.direction = angle;
             burst.spread = spread;
@@ -192,8 +277,32 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
             pet.dashTrailDuration = s.Get("trailDuration", r);
             pet.dashTrailAccum = 0.0f;
             pet.dashHits.clear();
+            pet.dashFx = 0.0f;
             pet.facing = angle;
-            effects.Burst(pet.position, 12, burst);
+            if (fire) {
+                vfx::BlazingDashStart(effects, pet.position, angle);
+            } else {
+                effects.Burst(pet.position, 12, burst);
+            }
+            break;
+        }
+        case SkillBehavior::Nova: {
+            // Ultimate (Red Fox Inferno): burst on everything inside, then the ground keeps burning.
+            const float radius = s.Get("radius", r, 200.0f);
+            combat.HitCircle(pet.position, radius, Payload(s, r, pet), units, effects);
+            GroundZone z;
+            z.element = s.element;
+            z.position = pet.position;
+            z.radius = radius;
+            z.duration = s.Get("duration", r, 3.0f);
+            z.remaining = z.duration;
+            z.tickInterval = s.Get("tickInterval", r, 0.5f);
+            z.tickTimer = z.tickInterval;  // the burst already hit this frame
+            z.tick.element = s.element;
+            z.tick.damage = s.Get("tickDamage", r) * z.tickInterval;
+            z.visual = 2;
+            combat.AddZone(z);
+            vfx::InfernoBurst(effects, pet.position, radius);
             break;
         }
         case SkillBehavior::GroundZone: {
@@ -303,11 +412,7 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
         }
         default: return CastResult::NoSkill;
     }
-
-    pet.StartCooldown(slot, s.Get("cooldown", r, 8.0f));
     pet.facing = angle;
-    pet.castAnim = 1.0f;
-    if (!pet.dashing && rules_ != nullptr) pet.castTimer = rules_->castTime;
     return CastResult::Cast;
 }
 
@@ -339,6 +444,7 @@ void SkillSystem::PerformBasicAttack(Pet& pet, int unitId, UnitSystem& units, Co
     p.range = pet.AttackRange() * 3.0f + 200.0f;
     p.homingUnit = unitId;
     p.payload = payload;
+    if (HasOwnEffects(*basic)) vfx::FlameShotCast(effects, p.position, pet.facing);
     combat.Fire(p);
 }
 

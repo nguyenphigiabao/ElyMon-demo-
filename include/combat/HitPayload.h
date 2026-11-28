@@ -14,6 +14,8 @@ struct HitPayload {
     float burnDps = 0.0f;
     float burnDuration = 0.0f;
     int burnStacks = 1;
+    float infernoDps = 0.0f;       // enhanced burn (Red Fox Ultimate)
+    float infernoDuration = 0.0f;
     float poisonDps = 0.0f;
     float poisonDuration = 0.0f;
     int poisonStacks = 1;
@@ -21,6 +23,7 @@ struct HitPayload {
     float slowDuration = 0.0f;
     float stunDuration = 0.0f; // Shock
     float freezeDuration = 0.0f;
+    float petrifyDuration = 0.0f;  // Petrify (stone): hard CC, skills.json "petrifyDuration"
     float knockback = 0.0f;
     float decayHealPct = 0.0f; // 0..1
     float decayDefPct = 0.0f;  // 0..1
@@ -45,6 +48,7 @@ struct HitPayload {
         }
         stunDuration = std::max(stunDuration, other.stunDuration);
         freezeDuration = std::max(freezeDuration, other.freezeDuration);
+        petrifyDuration = std::max(petrifyDuration, other.petrifyDuration);
         knockback = std::max(knockback, other.knockback);
     }
 };

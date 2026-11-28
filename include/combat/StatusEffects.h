@@ -24,12 +24,13 @@ enum class StatusType : std::uint8_t {
     Knockback,     // brief displacement (the push itself is applied by the caller)
     Haste,         // increased movement speed
     Overcharge,    // increased attack speed
+    Petrify,       // turned to stone: no moving, no acting (hard CC, Cobra Ultimate, Phase 3.5H-D)
     Count
 };
 
 const char* StatusName(StatusType type);
 Color StatusColor(StatusType type);
-bool IsHardCrowdControl(StatusType type);  // Freeze, Shock, Root, Silence
+bool IsHardCrowdControl(StatusType type);  // Freeze, Shock, Root, Silence, Petrify
 bool IsDebuff(StatusType type);
 
 struct StatusEffect {
@@ -44,6 +45,7 @@ struct StatusEffect {
 struct StatusRules {
     float maxDuration = 10.0f;          // nothing lasts forever
     float freezeMaxNormal = 3.0f;
+    float petrifyMaxNormal = 3.0f;      // same cap as Freeze for normal targets
     float bossHardCcReduction = 0.7f;   // bosses take 70% shorter hard CC
     float maxSlow = 0.8f;
     float tickInterval = 0.5f;
@@ -76,8 +78,8 @@ public:
     const StatusEffect* Find(StatusType type) const;
     const std::vector<StatusEffect>& All() const { return effects_; }
 
-    bool CanMove() const;    // false while frozen, shocked or rooted
-    bool CanAct() const;     // false while frozen or shocked
+    bool CanMove() const;    // false while frozen, petrified, shocked or rooted
+    bool CanAct() const;     // false while frozen, petrified or shocked
     bool CanCast() const;    // also false while silenced
     float MoveMultiplier() const;
     float AttackSpeedMultiplier() const;

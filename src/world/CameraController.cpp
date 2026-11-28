@@ -1,6 +1,7 @@
 #include "world/CameraController.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "core/MathUtils.h"
 
@@ -48,6 +49,27 @@ void CameraController::SnapTo(Vector2 focus, Rectangle worldBounds, int screenWi
 }
 
 Vector2 CameraController::ScreenToWorld(Vector2 screen) const { return GetScreenToWorld2D(screen, camera_); }
+
+void CameraController::UpdateShake(float dt) {
+    shakeTime_ += dt;
+    trauma_ = std::max(0.0f, trauma_ - dt * 1.6f);  // a full shake settles in ~0.6 s
+}
+
+Camera2D CameraController::RenderCamera() const {
+    Camera2D c = camera_;
+    if (!shakeEnabled_ || trauma_ <= 0.0f || shakeIntensity_ <= 0.0f) return c;
+    // Smooth pseudo-noise (sum of incommensurate sines), not random per frame.
+    auto noise = [this](float seed) {
+        return 0.5f * std::sin(shakeTime_ * 31.0f + seed) + 0.3f * std::sin(shakeTime_ * 53.0f + seed * 2.3f) +
+               0.2f * std::sin(shakeTime_ * 89.0f + seed * 4.1f);
+    };
+    const float k = trauma_ * trauma_ * shakeIntensity_;
+    const float scale = static_cast<float>(screenHeight_) / 1080.0f;
+    c.offset.x += noise(1.7f) * 12.0f * k * scale;
+    c.offset.y += noise(5.3f) * 12.0f * k * scale;
+    c.rotation += noise(9.1f) * 0.7f * k;
+    return c;
+}
 
 Rectangle CameraController::VisibleWorldRect(float margin) const {
     const float halfW = static_cast<float>(screenWidth_) * 0.5f / camera_.zoom;

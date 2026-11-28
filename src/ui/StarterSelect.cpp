@@ -267,9 +267,9 @@ void StarterSelect::DrawDetails(ui::Context& ctx, Rectangle r) {
         ui::DrawTextOutlined(*ctx.font, title, {tag.x + tag.width + ctx.S(10.0f), yy}, ctx.S(20.0f),
                              skill != nullptr ? theme::kText : theme::kTextMuted, theme::kOutline, ctx.S(1.0f));
         const std::string desc = skill != nullptr ? skill->description
-                                                  : "Unlocks after Mythical Evolution at Level 40 (" + pet.mythicalName + ").";
+                                                  : "Ultimate coming in a later update (learned from Level 10).";
         const char* unlock = i == 2 ? "Unlocks at Lv 1" : i == 3 ? "Unlocks at Lv 5" : i == 4 ? "Unlocks at Lv 10"
-                                                       : i == 5 ? "Locked" : "";
+                                                       : i == 5 ? (skill != nullptr ? "Unlocks at Lv 10" : "Coming soon") : "";
         if (unlock[0] != '\0') {
             const Vector2 um = ui::MeasureText(*ctx.font, unlock, ctx.S(15.0f));
             ui::DrawTextOutlined(*ctx.font, unlock, {r.x + r.width - ctx.S(24.0f) - um.x, yy + ctx.S(3.0f)}, ctx.S(15.0f),

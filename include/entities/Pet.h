@@ -19,7 +19,7 @@ const char* PetStateName(PetState state);
 
 enum class EvolutionStage { Basic, Awakened, Mythical };
 
-enum class UpgradeBlock { None, NoSkill, NoPoints, MaxRank, LevelTooLow, NeedsMythical };
+enum class UpgradeBlock { None, NoSkill, NoPoints, MaxRank, LevelTooLow };  // R no longer needs Mythical (Phase 3.5H-D)
 
 // One pet. Every species uses this class; they differ only through PetData / SkillData.
 class Pet {
@@ -96,6 +96,14 @@ public:
     float dashTrailDuration = 0.0f;
     float dashTrailAccum = 0.0f;
     std::vector<int> dashHits;
+    // Ultimate charge (Phase 3.5H-D): the skill fires when chargeRemaining reaches 0.
+    int chargeSlot = -1;           // SkillSlot being charged, -1 = none
+    float chargeRemaining = 0.0f;
+    float chargeTotal = 0.0f;
+    Vector2 chargeAim{0.0f, 0.0f}; // locked when the charge starts
+    float chargeFx = 0.0f;         // visual emitter accumulators (charge / dash trail)
+    float dashFx = 0.0f;
+    bool Charging() const { return chargeSlot >= 0; }
     // Movement helpers
     float stuckTimer = 0.0f;
     float sidestepTimer = 0.0f;

@@ -9,7 +9,9 @@
 #include "gfx/PetArt.h"
 #include "gfx/PetRig.h"
 #include "gfx/ProceduralArt.h"
+#include "gfx/Shapes.h"
 #include "gfx/SkillIcons.h"
+#include "systems/SkillAudio.h"
 #include "rlgl.h"
 
 namespace elymon {
@@ -44,6 +46,8 @@ Game::Game(GameConfig config, LaunchOptions options)
 
     settings_.showFps = config_.ui.showFps;
     settings_.uiScale = config_.ui.baseScale;
+    LoadSettings(Paths::Saves("settings.json"), settings_);  // saved choices override the defaults
+    if (settings_.fullscreen != window_.IsFullscreen()) window_.ToggleFullscreen();
 
     RegisterProceduralArt(assets_, config_.world.greenForest, equipmentConfig_);
     RegisterSkillIcons(assets_, pets_, Paths::Assets());  // before RegisterPetArt: SVG icons win
@@ -51,7 +55,10 @@ Game::Game(GameConfig config, LaunchOptions options)
     RegisterPetRigs(assets_, Paths::Assets());
     assets_.LoadFonts();
     assets_.LoadAllSprites();
-    audio_.Init(Paths::Assets(), 0.8f);
+    audio_.Init(Paths::Assets(), settings_.masterVolume);
+    RegisterSkillSounds(audio_);
+    audio_.LoadBank();
+    audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
 
     world_.Generate(config_.world);
     session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
@@ -81,6 +88,74 @@ Game::Game(GameConfig config, LaunchOptions options)
         fade_ = 0.0f;
         if (options_.hudDemo > 0) SetUpHudDemo();
     }
+    if (options_.vfxLab && !galleryActive_) SetUpVfxLab(options_.vfxLabPet);
+    if (options_.openSettings && !galleryActive_) {
+        settingsMenu_.Reset();
+        states_.Push(GameState::Settings);
+    }
+}
+
+void Game::SaveSettingsNow() {
+    settings_.fullscreen = window_.IsFullscreen();
+    SaveSettings(Paths::Saves("settings.json"), settings_);
+}
+
+namespace {
+const char* kLabPets[6] = {"red_fox", "snowy_owl", "otter", "pangolin", "cheetah", "cobra"};
+constexpr float kLabSpeeds[3] = {1.0f, 0.5f, 0.25f};
+}  // namespace
+
+void Game::SetUpVfxLab(const std::string& petId) {
+    // Preview only: a fresh throw-away run (nothing is saved), placed at the Training Ground.
+    labActive_ = true;
+    for (int i = 0; i < 6; ++i) {
+        if (petId == kLabPets[i]) labPet_ = i;
+    }
+    StartNewGame(kLabPets[labPet_], "VFX Lab");
+    const Vector2 c = world_.TrainingCenter();
+    session_.DevPrepareLab(40, {c.x - 250.0f, c.y + 60.0f}, world_);
+    camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+    hintTimer_ = 0.0f;
+    fade_ = 0.0f;
+}
+
+void Game::UpdateVfxLab() {
+    if (!labActive_ || states_.Current() != GameState::Playing) return;
+    if (IsKeyPressed(KEY_LEFT_BRACKET) || IsKeyPressed(KEY_RIGHT_BRACKET)) {
+        labPet_ = (labPet_ + (IsKeyPressed(KEY_RIGHT_BRACKET) ? 1 : 5)) % 6;
+        SetUpVfxLab(kLabPets[labPet_]);
+    }
+    if (IsKeyPressed(KEY_T)) labSpeed_ = (labSpeed_ + 1) % 3;
+    if (IsKeyPressed(KEY_P)) labPaused_ = !labPaused_;
+    if (IsKeyPressed(KEY_M)) audio_.SetMuted(!audio_.Muted());
+    if (IsKeyPressed(KEY_H)) labOverlay_ = !labOverlay_;
+    if (IsKeyPressed(KEY_V)) session_.DevVfxDemo(camera_.ScreenToWorld(input_.MouseScreen()));
+    if (frameIndex_ == options_.labCastFrame && options_.labCastKey != 0) {  // --lab-cast K N (screenshots)
+        const Unit* target = nullptr;
+        float best = 1e9f;
+        for (const Unit& u : session_.Units().Units()) {
+            const float d = Distance(u.position, session_.ActivePet().position);
+            if (u.alive && u.kind == UnitKind::TrainingDummy && d < best) {
+                best = d;
+                target = &u;
+            }
+        }
+        if (target != nullptr) {
+            switch (options_.labCastKey) {
+                case 'B': session_.DevAttack(target->id); break;
+                case 'Q': session_.DevCast(SkillSlot::Q, target->position); break;
+                case 'E': session_.DevCast(SkillSlot::E, target->position); break;
+                case 'F': session_.DevCast(SkillSlot::F, target->position); break;
+                case 'R': session_.DevCast(SkillSlot::R, target->position); break;
+                default: break;
+            }
+        }
+    }
+    if (frameIndex_ == options_.labDemoFrame) {  // --lab-demo N (screenshots)
+        const Vector2 p = session_.GetPlayer().Position();
+        session_.DevVfxDemo({p.x + 170.0f, p.y - 30.0f});
+    }
+    session_.DevLabTick();
 }
 
 void Game::SetUpHudDemo() {
@@ -138,9 +213,20 @@ int Game::Run() {
         input_.Update();
         HandleGlobalInput();
         Update(dt);
+
+        // Presentation-only systems: mixer volumes, VFX quality, screen shake (visual only).
+        audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
+        audio_.SetListener(camera_.Camera().target);
+        audio_.Update(dt);
+        session_.SetVfxQuality(static_cast<int>(settings_.vfxQuality));
+        camera_.SetShake(settings_.screenShake, settings_.shakeIntensity);
+        camera_.AddTrauma(session_.TakeShakeTrauma());
+        camera_.UpdateShake(labPaused_ ? 0.0f : dt);
+
         Render(dt);
         ExecuteCommand();
     }
+    SaveSettingsNow();
     return 0;
 }
 
@@ -189,7 +275,9 @@ void Game::Update(float dt) {
                 break;
             }
             HandleDevTools();
-            UpdateGameplay(dt);
+            UpdateVfxLab();
+            // VFX Lab: pause and slow motion apply to the whole simulation (gameplay + effects).
+            UpdateGameplay(labActive_ ? (labPaused_ ? 0.0f : dt * kLabSpeeds[labSpeed_]) : dt);
             break;
         case GameState::Paused:
             if (input_.IsPressed(Action::Pause)) states_.Pop();
@@ -271,6 +359,7 @@ ui::Context Game::MakeUIContext(float dt) const {
     ctx.mouse = input_.MouseScreen();
     if (options_.uiMouseX >= 0.0f) ctx.mouse = {options_.uiMouseX, options_.uiMouseY};  // --ui-mouse (screenshots)
     ctx.mousePressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    ctx.mouseDown = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     return ctx;
 }
 
@@ -321,6 +410,7 @@ void Game::Render(float dt) {
         info.depletedNodes = session_.Resources().DepletedCount();
         info.cameraZoom = camera_.Camera().zoom;
         hud_.Draw(ctx, session_, info);
+        if (labActive_) DrawVfxLabOverlay(ctx);
     }
 
     switch (states_.Current()) {
@@ -399,7 +489,10 @@ void Game::ExecuteCommand() {
             craftingMenu_.Reset();
             states_.Push(GameState::Crafting);
             break;
-        case Command::CloseOverlay: states_.Pop(); break;
+        case Command::CloseOverlay:
+            if (states_.Current() == GameState::Settings) SaveSettingsNow();  // keep choices after quitting
+            states_.Pop();
+            break;
         case Command::Craft: session_.Craft(pendingTool_); break;
         case Command::ToMainMenu:
             states_.Reset(GameState::MainMenu);
@@ -419,6 +512,61 @@ void Game::StartNewGame(const std::string& petId, const std::string& playerName)
     hintTimer_ = config_.ui.controlsHintSeconds;
     fade_ = 1.0f;
     states_.Reset(GameState::Playing);
+}
+
+void Game::DrawVfxLabOverlay(ui::Context& ctx) {
+    const Pet& pet = session_.ActivePet();
+    if (!pet.Valid()) return;
+
+    // H: real gameplay ranges / areas of the pet's skills (same numbers the game uses).
+    if (labOverlay_) {
+        const Camera2D cam = camera_.RenderCamera();
+        const Vector2 at = GetWorldToScreen2D(pet.position, cam);
+        const Color colors[4] = {Color{120, 220, 255, 255}, Color{150, 255, 140, 255}, Color{255, 200, 90, 255},
+                                 Color{255, 110, 200, 255}};
+        float labelY = at.y - ctx.S(150.0f);
+        for (int i = 0; i < kSkillSlotCount; ++i) {
+            const SkillSlot slot = static_cast<SkillSlot>(i);
+            const SkillData* s = session_.Skills().Skill(pet, slot);
+            if (s == nullptr) continue;
+            const int r = std::max(0, pet.SkillRank(slot) - 1);
+            const float range = s->Get("range", r, 0.0f);
+            float area = s->Get("radius", r, 0.0f);
+            if (area <= 0.0f) area = s->Get("explodeRadius", r, 0.0f);
+            if (area <= 0.0f && s->Has("dashDistance")) area = s->Get("dashDistance", r, 0.0f);
+            const Color c = colors[i];
+            if (range > 0.0f) DrawRing(at, range * cam.zoom - 1.5f, range * cam.zoom, 0.0f, 360.0f, 96, gfx::WithAlpha(c, 0.55f));
+            if (area > 0.0f && !s->Has("range")) {
+                DrawRing(at, area * cam.zoom - 2.5f, area * cam.zoom, 0.0f, 360.0f, 96, gfx::WithAlpha(c, 0.8f));
+            }
+            char text[128];
+            std::snprintf(text, sizeof(text), "%s %s  range %d  area %d%s", SkillSlotKey(slot), s->name.c_str(),
+                          static_cast<int>(range), static_cast<int>(area),
+                          s->Has("angle") ? (std::string("  cone ") + std::to_string(static_cast<int>(s->Get("angle", r)))).c_str() : "");
+            ui::DrawTextOutlined(*ctx.font, text, {at.x + ctx.S(80.0f), labelY}, ctx.S(16.0f), c, ui::theme::kOutline,
+                                 ctx.S(1.5f));
+            labelY += ctx.S(22.0f);
+        }
+    }
+
+    // Info panel, top centre.
+    const EffectsSystem& fx = session_.Effects();
+    char line1[192];
+    std::snprintf(line1, sizeof(line1), "VFX LAB  -  %s (Lv %d, Base form)   %s%s   VFX %s   particles %d/%d   voices %d   %d FPS",
+                  pet.Data()->name.c_str(), pet.Level(), labPaused_ ? "PAUSED " : "",
+                  labSpeed_ == 0 ? "1x" : (labSpeed_ == 1 ? "0.5x" : "0.25x"), VfxQualityName(settings_.vfxQuality),
+                  fx.AliveParticles(), fx.Capacity(), audio_.ActiveVoices(), GetFPS());
+    const char* line2 =
+        "[ ] pet   Q/E/F/R skills (no cooldown)   RMB target = basic attack   V foundation demo   T speed   P pause   "
+        "M mute   H ranges   ESC menu";
+    const float w = std::max(ui::MeasureText(*ctx.font, line1, ctx.S(18.0f)).x, ui::MeasureText(*ctx.font, line2, ctx.S(15.0f)).x) +
+                    ctx.S(36.0f);
+    const Rectangle panel{static_cast<float>(ctx.screenWidth) * 0.5f - w * 0.5f, ctx.S(12.0f), w, ctx.S(62.0f)};
+    ui::DrawPanel(panel, ctx.S(12.0f), ctx.S(2.0f), Color{14, 16, 22, 225}, ui::theme::kBorder);
+    ui::DrawTextOutlined(*ctx.font, line1, {panel.x + ctx.S(18.0f), panel.y + ctx.S(8.0f)}, ctx.S(18.0f), ui::theme::kGold,
+                         ui::theme::kOutline, ctx.S(1.5f));
+    ui::DrawTextOutlined(*ctx.font, line2, {panel.x + ctx.S(18.0f), panel.y + ctx.S(35.0f)}, ctx.S(15.0f),
+                         audio_.Muted() ? ui::theme::kBad : ui::theme::kTextMuted, ui::theme::kOutline, ctx.S(1.0f));
 }
 
 }  // namespace elymon

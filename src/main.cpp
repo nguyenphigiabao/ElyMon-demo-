@@ -27,6 +27,7 @@ namespace {
 //   --ui-mouse <x> <y>     fixed UI cursor position (hover / tooltip screenshots)
 //   --shot-crop <x> <y> <w> <h> [scale]  save only that screen region, enlarged (default 2x)
 //   --gallery-pet <n>      Skill Icons page at zoom 2x: which pet (0-5)
+//   --vfx-lab [pet]        skill effects preview: pet Lv 40, all ranks, Training Ground, no cooldowns
 elymon::LaunchOptions ParseArgs(int argc, char** argv) {
     elymon::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -59,6 +60,16 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.shotCropW = static_cast<float>(std::atof(argv[++i]));
             options.shotCropH = static_cast<float>(std::atof(argv[++i]));
             if (i + 1 < argc && argv[i + 1][0] != '-') options.shotCropScale = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--vfx-lab") {
+            options.vfxLab = true;
+            if (hasValue && argv[i + 1][0] != '-') options.vfxLabPet = argv[++i];
+        } else if (arg == "--lab-demo" && hasValue) {
+            options.labDemoFrame = std::atoi(argv[++i]);
+        } else if (arg == "--lab-cast" && i + 2 < argc) {
+            options.labCastKey = argv[++i][0];
+            options.labCastFrame = std::atoi(argv[++i]);
+        } else if (arg == "--open-settings") {
+            options.openSettings = true;
         } else if (arg == "--gallery-gray") {
             options.galleryGray = true;
         } else if (arg == "--gallery-pet" && hasValue) {

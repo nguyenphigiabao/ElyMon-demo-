@@ -17,7 +17,7 @@
       },
       "basicAttack": "flame_shot",
       "passive": "burning_touch",
-      "skills": { "Q": "fireball", "E": "flame_wave", "F": "blazing_dash", "R": "" }
+      "skills": { "Q": "fireball", "E": "flame_wave", "F": "blazing_dash", "R": "inferno" }
     },
     {
       "id": "snowy_owl",

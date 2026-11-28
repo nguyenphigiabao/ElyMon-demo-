@@ -7,6 +7,7 @@
 
 #include "core/MathUtils.h"
 #include "systems/AudioSystem.h"
+#include "systems/VfxLibrary.h"
 #include "world/World.h"
 
 namespace elymon {
@@ -68,6 +69,44 @@ void GameSession::Play(SoundId sound, float volume) {
     if (audio_ != nullptr) audio_->Play(sound, volume);
 }
 
+void GameSession::PlaySfx(const std::string& name, Vector2 where, SoundPriority priority, float volume, float minInterval) {
+    if (audio_ == nullptr) return;
+    SoundParams p;
+    p.volume = volume;
+    p.priority = priority;
+    p.minInterval = minInterval;
+    p.positional = true;
+    p.position = where;
+    audio_->Play(name, p);
+}
+
+void GameSession::DevPrepareLab(int petLevel, Vector2 where, World& world) {
+    if (!pet_.Valid()) return;
+    pet_.SetLevel(petLevel);
+    for (bool any = true; any;) {  // spend every point on whatever can be ranked, Q/E/F/R in turn
+        any = false;
+        for (int i = 0; i < kSkillSlotCount; ++i) any = pet_.Upgrade(static_cast<SkillSlot>(i)) || any;
+    }
+    player_.SetPosition(where);
+    petController_.PlaceNear(pet_, player_, world);
+    pet_.Heal(pet_.MaxHp());
+}
+
+void GameSession::DevLabTick() {
+    if (!pet_.Valid()) return;
+    for (int i = 0; i < kSkillSlotCount; ++i) {
+        const SkillSlot slot = static_cast<SkillSlot>(i);
+        if (pet_.CooldownRemaining(slot) > 0.0f) pet_.StartCooldown(slot, 0.0f);
+    }
+    if (pet_.IsKnockedOut()) pet_.Revive();
+    if (pet_.Hp() < pet_.MaxHp() * 0.5f) pet_.Heal(pet_.MaxHp());
+}
+
+void GameSession::DevVfxDemo(Vector2 where) {
+    vfx::FoundationDemo(effects_, where);
+    PlaySfx("common/impact_heavy", where, SoundPriority::Skill, 0.8f);
+}
+
 void GameSession::Deny(const std::string& message, float cooldown) {
     // The same hint is not repeated every frame while a key is held.
     if (denyCooldown_ > 0.0f && message == lastDeny_) return;
@@ -101,6 +140,11 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
         if (petController_.Update(pet_, dt, world, collision_, player_, units_, combat_, skills_, effects_)) {
             notifications_.Push(pet_.Data()->name + " is ready to fight again!", kGoodText, 3.0f);
         }
+        // Ultimate charge: fires after its wind-up, or is cancelled by hard CC / knock-out.
+        if (skills_.UpdateCharge(pet_, dt, player_, units_, combat_, effects_) == ChargeEvent::Cancelled &&
+            !pet_.IsKnockedOut()) {
+            Deny(pet_.Data()->name + "'s Ultimate was interrupted.", 1.0f);
+        }
     }
     units_.Update(dt, world, collision_, player_, effects_);
     const CombatEvents events = combat_.Update(dt, world, units_, pet_.Valid() ? &pet_ : nullptr, effects_);
@@ -108,6 +152,10 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
 
     resources_.Update(dt, world, player_.Position(), player_.Radius());
     effects_.Update(dt);
+    // Sounds queued next to the visuals this frame go to the mixer (positional).
+    for (const SoundCue& cue : effects_.TakeSounds()) {
+        PlaySfx(cue.name, cue.position, static_cast<SoundPriority>(cue.priority), cue.volume, cue.minInterval);
+    }
     notifications_.Update(dt);
     denyCooldown_ = std::max(0.0f, denyCooldown_ - dt);
     appleCooldown_ = std::max(0.0f, appleCooldown_ - dt);
@@ -212,15 +260,17 @@ void GameSession::HandlePetInput(const FrameInput& input) {
             if (check != CastResult::Cast) {
                 const SkillData* skill = skills_.Skill(pet_, slot);
                 const std::string name = skill != nullptr ? skill->name : std::string(SkillSlotKey(slot));
-                if (slot == SkillSlot::R && skill == nullptr) {
-                    Deny("The Ultimate unlocks with Mythical evolution at Level " +
-                         std::to_string(config_.pets.mythicalLevel) + ".");
+                if (skill == nullptr) {
+                    Deny(pet_.Data()->name + "'s " + (slot == SkillSlot::R ? "Ultimate" : "skill") +
+                         " is not available yet.");
                 } else if (check == CastResult::NotLearned) {
                     Deny(name + " is not learned yet. Spend a Skill Point with Ctrl+" + SkillSlotKey(slot) + ".");
                 } else if (check == CastResult::OnCooldown) {
                     Deny(name + " is on cooldown.", 0.6f);
                 } else if (check == CastResult::KnockedOut) {
                     Deny(pet_.Data()->name + " is knocked out.");
+                } else if (check == CastResult::Charging) {
+                    Deny(pet_.Data()->name + " is charging its Ultimate.", 0.6f);
                 }
                 continue;
             }
@@ -260,7 +310,9 @@ void GameSession::TryCast(SkillSlot slot, Vector2 aim) {
     if (result == CastResult::NoTarget) {
         Deny("No target in range.", 0.8f);
     } else if (result == CastResult::Cast) {
-        Play(SoundId::Swing, 0.6f);
+        // Skills with their own effects play their sounds from the VFX presets.
+        const SkillData* skill = skills_.Skill(pet_, slot);
+        if (skill == nullptr || !SkillSystem::HasOwnEffects(*skill)) Play(SoundId::Swing, 0.6f);
     }
 }
 
@@ -276,9 +328,8 @@ bool GameSession::UpgradeSkill(SkillSlot slot) {
             Deny(name + " Rank " + std::to_string(pet_.SkillRank(slot) + 1) + " needs pet Level " +
                  std::to_string(pet_.NextRankLevel(slot)) + ".");
             return false;
-        case UpgradeBlock::NeedsMythical:
         case UpgradeBlock::NoSkill:
-            Deny("The Ultimate unlocks with Mythical evolution at Level " + std::to_string(config_.pets.mythicalLevel) + ".");
+            Deny(pet_.Data()->name + "'s " + (slot == SkillSlot::R ? "Ultimate" : "skill") + " is not available yet.");
             return false;
     }
     pet_.Upgrade(slot);

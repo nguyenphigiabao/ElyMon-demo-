@@ -21,6 +21,7 @@ const char* StatusName(StatusType type) {
         case StatusType::Knockback: return "Knockback";
         case StatusType::Haste: return "Haste";
         case StatusType::Overcharge: return "Overcharge";
+        case StatusType::Petrify: return "Petrify";
         case StatusType::Count: break;
     }
     return "Unknown";
@@ -43,6 +44,7 @@ Color StatusColor(StatusType type) {
         case StatusType::Knockback: return Color{230, 230, 230, 255};
         case StatusType::Haste: return Color{120, 255, 200, 255};
         case StatusType::Overcharge: return Color{255, 236, 120, 255};
+        case StatusType::Petrify: return Color{176, 170, 150, 255};
         case StatusType::Count: break;
     }
     return Color{255, 255, 255, 255};
@@ -50,7 +52,7 @@ Color StatusColor(StatusType type) {
 
 bool IsHardCrowdControl(StatusType type) {
     return type == StatusType::Freeze || type == StatusType::Shock || type == StatusType::Root ||
-           type == StatusType::Silence;
+           type == StatusType::Silence || type == StatusType::Petrify;
 }
 
 bool IsDebuff(StatusType type) {
@@ -91,6 +93,7 @@ void StatusEffects::Apply(StatusType type, float duration, float strength, float
     if (duration <= 0.0f || type == StatusType::Count) return;
     if (IsHardCrowdControl(type) && isBoss) duration *= (1.0f - rules.bossHardCcReduction);
     if (type == StatusType::Freeze && !isBoss) duration = std::min(duration, rules.freezeMaxNormal);
+    if (type == StatusType::Petrify && !isBoss) duration = std::min(duration, rules.petrifyMaxNormal);
     duration = std::min(duration, rules.maxDuration);
     strength = std::max(0.0f, strength);
     strength2 = std::max(0.0f, strength2);
@@ -182,10 +185,12 @@ float StatusEffects::ShieldAmount() const {
 }
 
 bool StatusEffects::CanMove() const {
-    return !Has(StatusType::Freeze) && !Has(StatusType::Shock) && !Has(StatusType::Root);
+    return !Has(StatusType::Freeze) && !Has(StatusType::Petrify) && !Has(StatusType::Shock) && !Has(StatusType::Root);
 }
 
-bool StatusEffects::CanAct() const { return !Has(StatusType::Freeze) && !Has(StatusType::Shock); }
+bool StatusEffects::CanAct() const {
+    return !Has(StatusType::Freeze) && !Has(StatusType::Petrify) && !Has(StatusType::Shock);
+}
 
 bool StatusEffects::CanCast() const { return CanAct() && !Has(StatusType::Silence); }
 

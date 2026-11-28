@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- ELYMON skill icon - Inferno (Red Fox, R / Ultimate). A ring of flame erupting all around a
+       white-hot heart: eight curling flame tongues, heat bands from core to rim, embers.
+       Hand-made like the other Red Fox icons; the ink layer sits under the fills so the eight
+       tongues read as one burst (no inner outlines). -->
+  <defs>
+    <path id="t0" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z"/>
+    <path id="t1" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(45 64 64)"/>
+    <path id="t2" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(90 64 64)"/>
+    <path id="t3" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(135 64 64)"/>
+    <path id="t4" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(180 64 64)"/>
+    <path id="t5" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(225 64 64)"/>
+    <path id="t6" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(270 64 64)"/>
+    <path id="t7" d="M 64,60 C 54,46 52,30 62,8 C 66,22 78,28 76,44 C 75,52 70,57 64,60 Z" transform="rotate(315 64 64)"/>
+    <circle id="hub" cx="64" cy="64" r="26"/>
+    <clipPath id="burstClip">
+      <use href="#t0"/><use href="#t1"/><use href="#t2"/><use href="#t3"/>
+      <use href="#t4"/><use href="#t5"/><use href="#t6"/><use href="#t7"/><use href="#hub"/>
+    </clipPath>
+  </defs>
+
+  <g data-layer="burstInk">
+    <use href="#t0" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t1" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t2" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t3" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t4" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t5" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t6" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#t7" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+    <use href="#hub" fill="#2B1D1A" stroke="#2B1D1A" stroke-width="10"/>
+  </g>
+
+  <g data-layer="burst">
+    <use href="#t0" fill="#E04A1C"/><use href="#t1" fill="#E04A1C"/><use href="#t2" fill="#E04A1C"/>
+    <use href="#t3" fill="#E04A1C"/><use href="#t4" fill="#E04A1C"/><use href="#t5" fill="#E04A1C"/>
+    <use href="#t6" fill="#E04A1C"/><use href="#t7" fill="#E04A1C"/><use href="#hub" fill="#E04A1C"/>
+    <g clip-path="url(#burstClip)">
+      <circle cx="64" cy="64" r="44" fill="#FF8A2A"/>
+      <circle cx="64" cy="64" r="31" fill="#FFB23A"/>
+      <circle cx="64" cy="64" r="20" fill="#FFDA6A"/>
+      <circle cx="64" cy="64" r="11" fill="#FFF6D0"/>
+      <path d="M -4,90 C 30,110 98,110 132,72 L 132,132 L -4,132 Z" fill="#5A1006" fill-opacity="0.32"/>
+      <ellipse cx="58" cy="58" rx="5" ry="3" fill="#FFFFFF" transform="rotate(-40 58 58)"/>
+    </g>
+  </g>
+
+  <g data-layer="sparks">
+    <path d="M 112,104 Q 113.2,109.8 119,111 Q 113.2,112.2 112,118 Q 110.8,112.2 105,111 Q 110.8,109.8 112,104 Z"
+          fill="#FFF1B0" stroke="#2B1D1A" stroke-width="2.6"/>
+    <path d="M 16,12 Q 17,16.8 22,18 Q 17,19.2 16,24 Q 15,19.2 10,18 Q 15,16.8 16,12 Z"
+          fill="#FFE27A" stroke="#2B1D1A" stroke-width="2.4"/>
+    <circle cx="112" cy="18" r="3" fill="#FFB23A" stroke="#2B1D1A" stroke-width="2.4"/>
+  </g>
+</svg>

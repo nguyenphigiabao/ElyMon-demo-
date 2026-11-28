@@ -695,11 +695,14 @@ void HUD::DrawSkillTooltip(ui::Context& ctx, const GameSession& session, int ind
     const Color green{140, 235, 120, 255};
 
     if (skill == nullptr) {
-        lines.push_back({"Ultimate (R)", "Locked", theme::kGold, theme::kBad, 24.0f});
+        // Ultimate rank levels come from balance.json (no evolution needed).
+        const auto& rl = session.PetRules().rankLevels[static_cast<std::size_t>(SkillSlot::R)];
+        std::string levels;
+        for (std::size_t k = 0; k < rl.size(); ++k) levels += (k == 0 ? "" : (k + 1 == rl.size() ? " and " : ", ")) + std::to_string(rl[k]);
+        lines.push_back({"Ultimate (R)", "Not available yet", theme::kGold, theme::kBad, 24.0f});
         for (const std::string& w : Wrap(*ctx.font,
-                                         "Each pet's Ultimate unlocks after Mythical Evolution at Level " +
-                                             std::to_string(session.PetRules().mythicalLevel) +
-                                             ". It can then be ranked up at Levels 40, 45 and 50.",
+                                         pet.Data()->name + "'s Ultimate is coming in a later update. Ultimates are learned "
+                                             "with Skill Points at Levels " + levels + ".",
                                          ctx.S(18.0f), width - pad * 2.0f)) {
             lines.push_back({w, "", theme::kText, theme::kText, 18.0f});
         }
@@ -921,7 +924,7 @@ void HUD::DrawStats(ui::Context& ctx, const GameSession& session) {
     std::snprintf(v[9], sizeof(v[9]), "%d available  (%d earned)", p.AvailableSkillPoints(), p.SkillPointsEarned());
     std::snprintf(v[10], sizeof(v[10]), "Q %d/%d   E %d/%d   F %d/%d   R %s", p.SkillRank(SkillSlot::Q),
                   p.MaxRank(SkillSlot::Q), p.SkillRank(SkillSlot::E), p.MaxRank(SkillSlot::E), p.SkillRank(SkillSlot::F),
-                  p.MaxRank(SkillSlot::F), p.Data()->skills[3].empty() ? "Locked" : std::to_string(p.SkillRank(SkillSlot::R)).c_str());
+                  p.MaxRank(SkillSlot::F), p.Data()->skills[3].empty() ? "n/a" : (std::to_string(p.SkillRank(SkillSlot::R)) + "/" + std::to_string(p.MaxRank(SkillSlot::R))).c_str());
     const char* petLabels[11] = {"Pet",          "Level",        "Experience",   "Health",       "Attack",     "Defense",
                                  "Movement Speed", "Attack Speed", "Attack Range", "Skill Points", "Skill Ranks"};
     std::string petValues[11];

@@ -66,6 +66,8 @@ public:
     const EquipmentSystem& Equipment() const { return equipment_; }
     const ResourceSystem& Resources() const { return resources_; }
     const EffectsSystem& Effects() const { return effects_; }
+    void SetVfxQuality(int level) { effects_.SetQuality(level); }
+    float TakeShakeTrauma() { return effects_.TakeShake(); }  // camera shake requests (visual only)
     const NotificationFeed& Notifications() const { return notifications_; }
     NotificationFeed& Notifications() { return notifications_; }
     const CollisionResult& LastCollision() const { return lastCollision_; }
@@ -92,6 +94,18 @@ public:
     void DevGrantResources(int amount);
     void DevAddLevels(int levels, World& world);
     void DevAddPetLevels(int levels);
+
+    // VFX Lab (--vfx-lab, Phase 3.5H-D): a throw-away run used to preview skills.
+    // Pet at `petLevel` with every rank it can learn, player + pet moved next to `where`.
+    void DevPrepareLab(int petLevel, Vector2 where, World& world);
+    void DevLabTick();                   // unlimited casting: cooldowns cleared, pet kept healthy
+    void DevVfxDemo(Vector2 where);      // foundation demo burst (shockwave, glow, sparks, smoke, sound)
+    void DevCast(SkillSlot slot, Vector2 aim) { TryCast(slot, aim); }   // VFX Lab screenshots
+    void DevAttack(int unitId) { petController_.CommandAttack(pet_, unitId); }
+
+    // Named sound through the mixer (skills, impacts); positional by default.
+    void PlaySfx(const std::string& name, Vector2 where, SoundPriority priority = SoundPriority::Skill,
+                 float volume = 1.0f, float minInterval = 0.0f);
 
 private:
     void PerformImpact(World& world);

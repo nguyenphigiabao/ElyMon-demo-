@@ -159,7 +159,8 @@ struct PetRulesConfig {
     float postMythicalBonus = 0.25f;  // extra HP/ATK/DEF reached at max level
     std::vector<int> skillPointLevels{1, 3, 5, 7, 10, 12, 15, 17, 20, 22, 25, 27, 30, 33, 36, 40, 45, 50};
     std::array<std::vector<int>, 4> rankLevels{std::vector<int>{1, 10, 20, 30, 40}, std::vector<int>{5, 12, 22, 32, 42},
-                                               std::vector<int>{10, 15, 25, 35, 45}, std::vector<int>{40, 45, 50}};
+                                               std::vector<int>{10, 15, 25, 35, 45}, std::vector<int>{10, 25, 40}};
+    // R (Ultimate) ranks at Lv 10 / 25 / 40 for every form; Mythical evolution is not required (owner, 3.5H-D).
     float respawnSeconds = 75.0f;
     float followDistance = 110.0f;
     float leashDistance = 1100.0f;

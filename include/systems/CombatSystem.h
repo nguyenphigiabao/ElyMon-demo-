@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
 #include <vector>
 
 #include "combat/HitPayload.h"
@@ -14,7 +16,8 @@ class UnitSystem;
 class World;
 
 // How a projectile looks; behaviour comes from its fields.
-enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple };
+// FlameBolt / Fireball: layered fire look (Red Fox, Phase 3.5H-D).
+enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball };
 
 struct Projectile {
     ProjectileLook look = ProjectileLook::Orb;
@@ -33,6 +36,11 @@ struct Projectile {
     std::vector<int> hits;
     float age = 0.0f;
     float spin = 0.0f;
+    // Visual-only: recent positions (comet tail) and emitter accumulator.
+    std::array<Vector2, 10> trail{};
+    int trailCount = 0;
+    float trailTimer = 0.0f;
+    float fxAccum = 0.0f;
     bool alive = true;
 };
 
@@ -48,6 +56,8 @@ struct GroundZone {
     HitPayload tick;          // applied to every enemy inside, each tick
     float endFreeze = 0.0f;   // Frozen Field: freeze whoever is still inside at the end
     bool small = false;       // trail patches
+    std::uint8_t visual = 0;  // 0 default look, 2 = Inferno burning ring
+    float fxAccum = 0.0f;     // visual emitter accumulator
     float age = 0.0f;
 };
 

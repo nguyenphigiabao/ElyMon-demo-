@@ -19,20 +19,133 @@ Color MixColor(Color a, Color b, float t) {
 }
 }  // namespace
 
+const char* VfxSpriteName(VfxSprite sprite) {
+    switch (sprite) {
+        case VfxSprite::None: return "none";
+        case VfxSprite::SoftGlow: return "common/soft_glow";
+        case VfxSprite::Ring: return "common/ring";
+        case VfxSprite::Spark: return "common/spark";
+        case VfxSprite::Star4: return "common/star4";
+        case VfxSprite::Smoke: return "common/smoke";
+        case VfxSprite::Dust: return "common/dust";
+        case VfxSprite::Debris: return "common/debris";
+        case VfxSprite::Droplet: return "common/droplet";
+        case VfxSprite::Flame1: return "fire/flame_1";
+        case VfxSprite::Flame2: return "fire/flame_2";
+        case VfxSprite::Flame3: return "fire/flame_3";
+        case VfxSprite::FireBurst: return "fire/fire_burst";
+        case VfxSprite::Scorch: return "fire/scorch";
+        case VfxSprite::Count: break;
+    }
+    return "none";
+}
+
+namespace {
+constexpr std::size_t kMaxDecals = 64;
+constexpr std::size_t kMaxShockwaves = 32;
+constexpr float kQualityDensity[4] = {0.35f, 0.65f, 1.0f, 1.3f};
+}  // namespace
+
 EffectsSystem::EffectsSystem(std::size_t maxParticles) : particles_(std::max<std::size_t>(16, maxParticles)) {}
 
 float EffectsSystem::Random(float lo, float hi) {
+    if (hi <= lo) return lo;
     std::uniform_real_distribution<float> dist(lo, hi);
     return dist(rng_);
 }
 
+void EffectsSystem::SetQuality(int level) {
+    quality_ = std::clamp(level, 0, 3);
+    density_ = kQualityDensity[quality_];
+}
+
+float EffectsSystem::TakeShake() {
+    const float t = pendingTrauma_;
+    pendingTrauma_ = 0.0f;
+    return t;
+}
+
+Particle& EffectsSystem::NextSlot() {
+    // Pool: reuse the next slot (overwrites the oldest particle when full).
+    Particle& p = particles_[cursor_];
+    cursor_ = (cursor_ + 1) % particles_.size();
+    return p;
+}
+
+void EffectsSystem::Emit(const VfxSpec& spec, Vector2 position, int count) { Emit(spec, position, count, spec.direction); }
+
+void EffectsSystem::Emit(const VfxSpec& spec, Vector2 position, int count, float direction) {
+    // Quality scales the count; essential particles never drop below one per call.
+    int n = static_cast<int>(std::lround(static_cast<float>(count) * density_));
+    if (spec.essential) n = std::max(n, std::min(count, std::max(1, static_cast<int>(std::lround(count * 0.5f)))));
+    for (int i = 0; i < n; ++i) {
+        Particle& p = NextSlot();
+        p = Particle{};
+        const float a = direction + Random(-0.5f, 0.5f) * spec.spread;
+        const float speed = Random(spec.speedMin, spec.speedMax);
+        const float r = spec.spawnRadius > 0.0f ? spec.spawnRadius * std::sqrt(Random(0.0f, 1.0f)) : 0.0f;
+        const float ra = Random(0.0f, kTau);
+        p.position = {position.x + std::cos(ra) * r, position.y + std::sin(ra) * r};
+        p.velocity = Scale(FromAngle(a), speed);
+        p.maxLife = Random(spec.lifeMin, std::max(spec.lifeMin, spec.lifeMax));
+        p.life = p.maxLife;
+        p.size = Random(spec.sizeMin, std::max(spec.sizeMin, spec.sizeMax));
+        p.drag = spec.drag;
+        p.color = spec.color0;
+        p.color1 = spec.color1;
+        p.color2 = spec.color2;
+        p.alpha0 = spec.alpha0;
+        p.alpha1 = spec.alpha1;
+        p.alpha2 = spec.alpha2;
+        p.sizeEnd = spec.sizeEnd;
+        p.popIn = spec.popIn;
+        p.gravity = spec.gravity;
+        p.stretch = spec.stretch;
+        p.alignToVelocity = spec.alignToVelocity;
+        p.spin = Random(spec.spinMin, spec.spinMax) * (Random(0.0f, 1.0f) < 0.5f ? -1.0f : 1.0f);
+        p.angle = spec.randomAngle ? Random(0.0f, kTau) : 0.0f;
+        p.sprite = spec.sprite == VfxSprite::None ? VfxSprite::SoftGlow : spec.sprite;
+        p.blend = spec.blend;
+        p.layer = spec.layer;
+        p.frames = static_cast<std::uint8_t>(std::clamp(spec.frames, 1, 8));
+        p.frameRate = spec.frameRate;
+        p.frame0 = static_cast<std::uint8_t>(p.frames > 1 ? static_cast<int>(Random(0.0f, static_cast<float>(p.frames) - 0.001f)) : 0);
+        p.alive = true;
+    }
+}
+
+void EffectsSystem::EmitRate(const VfxSpec& spec, Vector2 position, float perSecond, float dt, float& accumulator) {
+    accumulator += perSecond * dt * density_;
+    while (accumulator >= 1.0f) {
+        accumulator -= 1.0f;
+        const float saved = density_;
+        density_ = 1.0f;  // already scaled above
+        Emit(spec, position, 1);
+        density_ = saved;
+    }
+}
+
+void EffectsSystem::Decal(const VfxDecal& decal) {
+    if (decals_.size() >= kMaxDecals) decals_.erase(decals_.begin());  // oldest goes first
+    decals_.push_back(decal);
+}
+
+void EffectsSystem::Shockwave(const VfxShockwave& wave) {
+    if (shockwaves_.size() >= kMaxShockwaves) shockwaves_.erase(shockwaves_.begin());
+    shockwaves_.push_back(wave);
+}
+
 void EffectsSystem::Clear() {
     for (Particle& p : particles_) p.alive = false;
+    decals_.clear();
+    shockwaves_.clear();
     texts_.clear();
     rings_.clear();
     cones_.clear();
     bolts_.clear();
     alive_ = 0;
+    pendingTrauma_ = 0.0f;
+    sounds_.clear();
 }
 
 void EffectsSystem::Update(float dt) {
@@ -44,11 +157,18 @@ void EffectsSystem::Update(float dt) {
             p.alive = false;
             continue;
         }
+        p.velocity.y += p.gravity * dt;
         p.position = Add(p.position, Scale(p.velocity, dt));
         p.velocity = Scale(p.velocity, std::exp(-p.drag * dt));
         p.angle += p.spin * dt;
         ++alive_;
     }
+    for (VfxDecal& d : decals_) d.life -= dt;
+    decals_.erase(std::remove_if(decals_.begin(), decals_.end(), [](const VfxDecal& d) { return d.life <= 0.0f; }),
+                  decals_.end());
+    for (VfxShockwave& w : shockwaves_) w.life -= dt;
+    shockwaves_.erase(std::remove_if(shockwaves_.begin(), shockwaves_.end(), [](const VfxShockwave& w) { return w.life <= 0.0f; }),
+                      shockwaves_.end());
     for (FloatingText& t : texts_) {
         t.life -= dt;
         t.position.y -= 46.0f * dt;
@@ -69,9 +189,8 @@ void EffectsSystem::Update(float dt) {
 void EffectsSystem::Burst(Vector2 position, int count, const BurstStyle& style) {
     const int n = static_cast<int>(std::lround(static_cast<float>(count) * density_));
     for (int i = 0; i < n; ++i) {
-        // Pool: reuse the next slot (overwrites the oldest particle when full).
-        Particle& p = particles_[cursor_];
-        cursor_ = (cursor_ + 1) % particles_.size();
+        Particle& p = NextSlot();
+        p = Particle{};  // legacy look: sprite None (flat circle / square)
         const float angle = style.direction + Random(-0.5f, 0.5f) * style.spread;
         const float speed = Random(style.speedMin, style.speedMax);
         p.position = position;

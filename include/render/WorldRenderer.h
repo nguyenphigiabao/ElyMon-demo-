@@ -10,6 +10,8 @@
 #include "core/Config.h"
 #include "core/GameTypes.h"
 #include "gfx/PetRig.h"
+#include "render/VfxAtlas.h"
+#include "systems/EffectsSystem.h"
 #include "world/World.h"
 
 namespace elymon {
@@ -22,6 +24,8 @@ class Player;
 class ResourceSystem;
 class StatusEffects;
 struct Unit;
+struct Projectile;
+struct GroundZone;
 
 struct WorldRenderStats {
     int candidates = 0;  // props returned by the spatial grid
@@ -72,6 +76,17 @@ private:
     void DrawCanopy(const WorldProp& prop, Vector2 position, float grow, float alpha, float time, float shake);
     void DrawPlayer(const Player& player, HeldItem item, int tier, const GameSession* session);
     void DrawEffectsBelowCanopy(const EffectsSystem& effects);
+    // VFX v2 (VfxRenderer.cpp): decals, shockwaves and textured particles of one layer,
+    // alpha-blended first, then additive.
+    void DrawVfx(const EffectsSystem& effects, VfxLayer layer);
+    // Fire (Red Fox, D3): layered fireballs, hot ground under fire zones, burning targets,
+    // Ultimate charge telegraph.
+    void DrawVfxSprite(VfxSprite sprite, Vector2 position, float height, float rotationDeg, Color tint,
+                       Vector2 origin = {0.5f, 0.5f});
+    void DrawFireProjectile(const Projectile& projectile, float time);
+    void DrawFireZone(const GroundZone& zone, float fade, float time);
+    void DrawBurning(Vector2 position, float radius, float time, bool inferno);
+    void DrawChargeTelegraph(const GameSession& session, float time);
     void DrawFloatingTexts(const EffectsSystem& effects, const Font& font);
 
     // Phase 3 (CombatRenderer.cpp)
@@ -120,6 +135,10 @@ private:
     std::vector<int> visible_;
     std::vector<float> canopyAlpha_;
     WorldRenderStats stats_;
+    VfxAtlas vfxAtlas_;
+
+public:
+    const VfxAtlas& Vfx() const { return vfxAtlas_; }
 };
 
 }  // namespace elymon

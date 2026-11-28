@@ -46,6 +46,12 @@ struct LaunchOptions {
     float uiMouseY = -1.0f;
     float shotCropX = 0.0f, shotCropY = 0.0f, shotCropW = 0.0f, shotCropH = 0.0f;  // --shot-crop
     float shotCropScale = 2.0f;
+    bool vfxLab = false;          // --vfx-lab [pet]: skill effects preview (Phase 3.5H-D)
+    std::string vfxLabPet = "red_fox";
+    int labDemoFrame = -1;        // --lab-demo N: fire the foundation demo at frame N (screenshots)
+    char labCastKey = 0;          // --lab-cast <B|Q|E|F|R> N: use that skill on the nearest dummy at frame N
+    int labCastFrame = -1;
+    bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
 };
 
 // Owns every system and runs the main loop: input -> update -> render.
@@ -70,6 +76,11 @@ private:
 
     void DrawLoadingFrame();
     void SetUpHudDemo();
+    // VFX Lab (--vfx-lab): pet Lv 40 with every rank, at the Training Ground, unlimited casting.
+    void SetUpVfxLab(const std::string& petId);
+    void UpdateVfxLab();
+    void DrawVfxLabOverlay(ui::Context& ctx);
+    void SaveSettingsNow();
     void CaptureScreenshotIfRequested();
     void HandleGlobalInput();
     void HandleDevTools();
@@ -119,6 +130,12 @@ private:
     float lastFrameMs_ = 0.0f;
     int lastCursor_ = -1;
     bool quit_ = false;
+    // VFX Lab state (visual tools only).
+    bool labActive_ = false;
+    bool labPaused_ = false;
+    bool labOverlay_ = true;   // H: real skill ranges
+    int labSpeed_ = 0;         // T: 1x / 0.5x / 0.25x
+    int labPet_ = 0;
 };
 
 }  // namespace elymon

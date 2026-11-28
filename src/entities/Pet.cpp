@@ -153,8 +153,8 @@ const std::string& Pet::SkillId(SkillSlot slot) const {
 }
 
 UpgradeBlock Pet::CanUpgrade(SkillSlot slot) const {
-    if (slot == SkillSlot::R && Stage() != EvolutionStage::Mythical) return UpgradeBlock::NeedsMythical;
-    if (SkillId(slot).empty()) return slot == SkillSlot::R ? UpgradeBlock::NeedsMythical : UpgradeBlock::NoSkill;
+    // The Ultimate follows the same rules as Q/E/F (level + Skill Point); no evolution needed.
+    if (SkillId(slot).empty()) return UpgradeBlock::NoSkill;
     if (SkillRank(slot) >= MaxRank(slot)) return UpgradeBlock::MaxRank;
     if (level_ < NextRankLevel(slot)) return UpgradeBlock::LevelTooLow;
     if (AvailableSkillPoints() <= 0) return UpgradeBlock::NoPoints;

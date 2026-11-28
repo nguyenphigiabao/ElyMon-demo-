@@ -14,7 +14,7 @@ Phong cách: **Premium 2D Top-down Cartoon Vector** — lấy cảm hứng từ 
 | Player | "Explorer" đầu tròn, tóc mái lượn sóng, **mầm 2 lá** trên đỉnh, **ba lô + cuộn chăn xanh lá** phía sau, tay màu da có **vòng cổ tay xanh lá**. |
 | Pet | **"Spirit series"** (đã duyệt, xem §10c): mỗi pet là linh thú nguyên tố vẽ bằng SVG nhiều bộ phận, có mặt nạ sáng, vạch dấu nguyên tố, một điểm phát sáng, mắt màu tương phản có 2 điểm sáng. |
 | Icon kỹ năng | **Icon minh họa cartoon fantasy**, mỗi kỹ năng một chủ thể, cel shading nhiều lớp trên plate theo nguyên tố (Vòng 3, xem §9b). |
-| VFX | **Outlined cartoon VFX** (đã chốt, xem §9c). Chưa triển khai. |
+| VFX | **Hai nhóm**: năng lượng/chất lỏng phẳng + glow, vật rắn có viền ink (Vòng 4, xem §9c). Nền tảng VFX v2 đã có; preset theo pet làm từ D3. |
 
 ## 2. Bảng màu chính
 
@@ -119,11 +119,17 @@ Chủ dự án đã đổi hướng "glyph minimal" ban đầu sang **icon minh 
   - Kỹ năng chưa học hiện màu xám.
   - Khi đang ngắm, viền chuyển vàng.
 
-## 9c. VFX (quyết định của chủ dự án, chưa triển khai)
+## 9c. VFX (cập nhật Vòng 4, 2026-11-27: hai nhóm)
 
-- **Lớp chính** là hình vector có viền ink (cánh lửa, tinh thể, giọt, mảnh đá, tia, bọt), 2–3 tông phẳng, cùng độ dày viền với nhân vật.
-- **Glow additive** chỉ là lớp mỏng phía dưới. Khói và sương dùng alpha, không viền.
-- Hạt ≥ 6 px trên màn hình thì có viền.
+Chủ dự án duyệt việc chia VFX làm **hai nhóm**, cả hai đều theo phong cách 2D Cartoon Vector (thay quy tắc cũ "mọi thứ đều có viền ink"):
+- **Năng lượng và chất lỏng** (lửa, sét, nước, sương độc, sương băng, glow):
+  - 2–3 tông phẳng + glow additive có kiểm soát; **không viền ink**.
+  - Nếu cần tách khỏi nền cỏ, dùng một viền tối pha màu nguyên tố (ví dụ đỏ sẫm cho lửa).
+  - Không lạm dụng neon hay bloom.
+- **Vật rắn** (đá, cột đá, tinh thể băng, mảnh vỡ): cel shading + viền ink `#2B1D1A`, giống pet và icon.
+- Khói và sương dùng alpha, không viền.
+- Hiệu ứng phải thể hiện đúng **chất liệu**: lửa ra lửa, băng ra tinh thể, nước ra chất lỏng chuyển động, đất ra đá và bụi, độc ra chất nhầy và khí. Không dùng đốm tròn đơn giản làm hình chính.
+- Công cụ: sprite SVG trong atlas VFX (`assets/svg/vfx/`), animated texture, animation procedural, particle v2, shader khi phù hợp, 4 lớp vẽ (Ground / Under / Over / Top).
 - Hình nở bằng easeOutBack và tan bằng thu nhỏ + mờ.
 - Mỗi kỹ năng có một khoảnh khắc "đỉnh" ngắn, không che gameplay.
 - Ngôn ngữ từng nguyên tố (hình khối, chuyển động, bảng màu): `docs/VISUAL_OVERHAUL_PLAN.md` §3.5.

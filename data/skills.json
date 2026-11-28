@@ -20,6 +20,11 @@
       "description": "Dashes toward the cursor, scorching enemies in the way and leaving a trail of fire.",
       "stats": { "damage": [25, 35, 45, 55, 65], "attackScaling": 0.4, "dashDistance": [220, 240, 260, 280, 300],
                  "trailDps": [8, 11, 14, 17, 20], "trailDuration": 2.5, "pathWidth": 46, "cooldown": [16, 15, 14, 13, 12] } },
+    { "id": "inferno", "name": "Inferno", "slot": "R", "behavior": "nova", "targeting": "selfArea", "element": "Fire",
+      "description": "Gathers fire for a moment, then erupts in a blazing ring around the Red Fox. Every enemy caught is set ablaze, and the ground keeps burning for a few seconds.",
+      "stats": { "chargeTime": 0.35, "radius": [200, 220, 240], "damage": [80, 120, 160], "attackScaling": 0.8,
+                 "infernoDps": [10, 14, 18], "infernoDuration": 4, "duration": 3, "tickDamage": [8, 12, 16], "tickInterval": 0.5,
+                 "cooldown": [60, 52, 45] } },
 
     { "id": "frost_feather", "name": "Frost Feather", "slot": "Basic", "behavior": "basicRanged", "element": "Ice",
       "description": "Throws an icy feather at the target.",

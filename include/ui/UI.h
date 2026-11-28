@@ -39,6 +39,7 @@ struct Context {
     int screenHeight = 0;
     Vector2 mouse{0.0f, 0.0f};
     bool mousePressed = false;
+    bool mouseDown = false;  // held, for sliders
     // Outputs collected while drawing.
     bool wantsHandCursor = false;
     std::string tooltip;
@@ -69,6 +70,11 @@ bool Button(Context& ctx, Rectangle rect, const std::string& label, ButtonAnim& 
 
 void DrawBar(Context& ctx, Rectangle rect, float ratio, Color fill, Color back, const std::string& label,
              float fontSize);
+
+// Horizontal 0..1 slider. `dragging` is owned by the caller (one per slider). Returns true
+// when the value changed this frame (mouse drag/click, or keyboard left/right when focused).
+bool Slider(Context& ctx, Rectangle rect, float& value, bool& dragging, bool focused, bool stepLeft, bool stepRight,
+            float step = 0.05f);
 
 void DrawTooltip(Context& ctx);
 void DimScreen(const Context& ctx, float alpha);

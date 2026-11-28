@@ -7,6 +7,7 @@
 #include "entities/Pet.h"
 #include "systems/EffectsSystem.h"
 #include "systems/UnitSystem.h"
+#include "systems/VfxLibrary.h"
 #include "world/World.h"
 
 namespace elymon {
@@ -84,12 +85,16 @@ void CombatSystem::ApplyHit(int unitId, const HitPayload& h, Vector2 from, UnitS
         if (!units.IsAlive(unitId)) return;
     }
     if (h.burnDps > 0.0f && h.burnDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Burn, h.burnDuration, h.burnDps, 0.0f, h.burnStacks);
+    if (h.infernoDps > 0.0f && h.infernoDuration > 0.0f) {
+        units.ApplyStatus(unitId, StatusType::Inferno, h.infernoDuration, h.infernoDps);
+    }
     if (h.poisonDps > 0.0f && h.poisonDuration > 0.0f) {
         units.ApplyStatus(unitId, StatusType::Poison, h.poisonDuration, h.poisonDps, 0.0f, h.poisonStacks);
     }
     if (h.slowPct > 0.0f && h.slowDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Chill, h.slowDuration, h.slowPct);
     if (h.stunDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Shock, h.stunDuration, 1.0f);
     if (h.freezeDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Freeze, h.freezeDuration, 1.0f);
+    if (h.petrifyDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Petrify, h.petrifyDuration, 1.0f);
     if (h.decayDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Decay, h.decayDuration, h.decayHealPct, h.decayDefPct);
     if (h.knockback > 0.0f) units.Knockback(unitId, Sub(target, from), h.knockback);
 }
@@ -127,6 +132,10 @@ int CombatSystem::HitCone(Vector2 origin, float angle, float spread, float range
 
 void CombatSystem::Explode(const Projectile& p, UnitSystem& units, EffectsSystem& effects) {
     HitCircle(p.position, p.explodeRadius, p.payload, units, effects);
+    if (p.look == ProjectileLook::Fireball) {
+        vfx::FireballExplode(effects, p.position, p.explodeRadius);
+        return;
+    }
     effects.Ring(p.position, p.explodeRadius, ElementColor(p.element), 0.35f);
     BurstStyle burst;
     burst.colorA = ElementColor(p.element);
@@ -186,7 +195,20 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
         const Vector2 step = Scale(p.velocity, dt);
         p.position = Add(p.position, step);
         p.traveled += Length(step);
-        if (static_cast<int>(p.age * 60.0f) % 2 == 0) SpawnTrail(p, effects);
+        const bool fireLook = p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball;
+        if (fireLook) {
+            // Visual-only comet tail history (60 Hz) and the travel emitter.
+            p.trailTimer += dt;
+            if (p.trailTimer >= 1.0f / 60.0f) {
+                p.trailTimer = 0.0f;
+                for (int i = static_cast<int>(p.trail.size()) - 1; i > 0; --i) p.trail[static_cast<std::size_t>(i)] = p.trail[static_cast<std::size_t>(i - 1)];
+                p.trail[0] = p.position;
+                p.trailCount = std::min(p.trailCount + 1, static_cast<int>(p.trail.size()));
+            }
+            vfx::FireTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::Fireball, dt, p.fxAccum);
+        } else if (static_cast<int>(p.age * 60.0f) % 2 == 0) {
+            SpawnTrail(p, effects);
+        }
         if (p.homingPet) continue;
 
         // Units
@@ -201,6 +223,15 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                 break;
             }
             ApplyHit(u.id, p.payload, Sub(p.position, p.velocity), units, effects);
+            if (p.look == ProjectileLook::FlameBolt) {
+                vfx::FlameShotHit(effects, p.position);
+                p.hits.push_back(u.id);
+                if (!p.pierce) {
+                    p.alive = false;
+                    break;
+                }
+                continue;
+            }
             BurstStyle hit;
             hit.colorA = ElementColor(p.element);
             hit.colorB = ElementAccent(p.element);
@@ -235,7 +266,11 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             HitCircle(z.position, z.radius, z.tick, units, effects);
         }
         // Element particles rising from the zone.
-        if (static_cast<int>(z.age * 30.0f) % (z.small ? 4 : 2) == 0) {
+        if (z.visual == 2) {
+            vfx::InfernoBurning(effects, z.position, z.radius, std::min(1.0f, z.remaining / 0.6f), dt, z.fxAccum);
+        } else if (z.element == Element::Fire && z.small) {
+            vfx::FireTrailPatch(effects, z.position, z.radius, dt, z.fxAccum);
+        } else if (static_cast<int>(z.age * 30.0f) % (z.small ? 4 : 2) == 0) {
             BurstStyle mote;
             mote.colorA = ElementColor(z.element);
             mote.colorB = ElementAccent(z.element);

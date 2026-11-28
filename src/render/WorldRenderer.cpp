@@ -5,6 +5,7 @@
 
 #include "core/GameSession.h"
 #include "core/MathUtils.h"
+#include "core/Paths.h"
 #include "entities/Player.h"
 #include "gfx/Palette.h"
 #include "gfx/ProceduralArt.h"
@@ -78,6 +79,7 @@ constexpr float kHandAngle = 0.94f;  // where the right hand sits around the bod
 void WorldRenderer::Init(const AssetManager& assets, const GreenForestConfig& forest) {
     assets_ = &assets;
     forest_ = forest;
+    vfxAtlas_.Build(Paths::Assets());
     shadow_ = assets.Find(sprites::kShadow);
     softGlow_ = assets.Find(sprites::kSoftGlow);
     trunk_ = assets.Find(sprites::kTreeTrunk);
@@ -175,7 +177,7 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
         return node == nullptr ? 1.0f : std::max(0.05f, EaseOutBack(Clamp(node->regrow, 0.0f, 1.0f)));
     };
 
-    BeginMode2D(camera.Camera());
+    BeginMode2D(camera.RenderCamera());  // shaken view for drawing only
 
     // 1. Ground
     const Rectangle bounds = world.Bounds();
@@ -189,6 +191,7 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     }
     DrawRectangleLinesEx(Expand(bounds, 9.0f), 18.0f, forest_.borderColor);
     if (world.HasTrainingGround()) DrawTrainingGround(world, scene.font);
+    if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Ground);  // scorch marks, frost, puddles
     if (scene.session != nullptr) {
         DrawZones(*scene.session, time);
         DrawMarkers(*scene.session, time);
@@ -216,6 +219,7 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     }
 
     // 4. Training targets, pet, player, projectiles, particles and pulses
+    if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Under);
     if (scene.session != nullptr) {
         DrawUnits(*scene.session, time);
         if (scene.session->HasPet() && !scene.session->ActivePet().IsKnockedOut()) {
@@ -230,6 +234,7 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     if (scene.effects != nullptr) {
         DrawEffectsBelowCanopy(*scene.effects);
         DrawCombatEffects(*scene.effects);
+        DrawVfx(*scene.effects, VfxLayer::Over);
     }
 
     // 5. Tree canopies above everything; they fade when the player walks underneath.
@@ -249,7 +254,8 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
         DrawCanopy(p, Add(p.position, Scale(shakeOffset(node), 0.6f)), growScale(node), alpha, time, shake);
     }
 
-    // 6. Health bars, then floating "+3 Wood" texts stay readable above the canopy.
+    // 6. Big flashes above the canopy, then health bars and floating "+3 Wood" texts.
+    if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Top);
     if (scene.session != nullptr) DrawOverheadBars(*scene.session, scene.font, time);
     if (scene.effects != nullptr && scene.font != nullptr) DrawFloatingTexts(*scene.effects, *scene.font);
 
@@ -351,7 +357,7 @@ void WorldRenderer::PreviewUnit(const Unit& unit, float time) {
 
 void WorldRenderer::DrawEffectsBelowCanopy(const EffectsSystem& effects) {
     for (const Particle& p : effects.Particles()) {
-        if (!p.alive) continue;
+        if (!p.alive || p.sprite != VfxSprite::None) continue;  // v2 particles: DrawVfx
         const float t = p.life / p.maxLife;
         const Color c = gfx::WithAlpha(p.color, std::min(1.0f, t * 1.6f));
         const float size = p.size * (0.6f + 0.4f * t);

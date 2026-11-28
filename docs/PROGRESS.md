@@ -3,8 +3,13 @@
 Tiến độ **đã kiểm tra trên mã nguồn và bản build thật**, đối chiếu roadmap `GAME_DESIGN.md` §30 và Design Update 1 §9.
 Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa: `docs/VISUAL_OVERHAUL_PLAN.md`. Quy tắc mỹ thuật: `docs/ART_DIRECTION.md`.
 
-**Cập nhật:** 2026-11-27, Vòng 3 (Skill Icon Overhaul, 3.5H-C) đã làm xong cả 30 icon và Skill HUD. Đang chờ chủ dự án duyệt.
-**Việc tiếp theo:** chủ dự án quyết định.
+**Cập nhật:** 2026-11-27.
+- Vòng 3 (Skill Icon Overhaul) đã được duyệt và commit (`8051222`).
+- **Vòng 4 (3.5H-D, Skill VFX/SFX + Ultimate):**
+  - D1 (audit + kế hoạch) xong; chủ dự án đã chốt 8 quyết định.
+  - D2 (VFX & Audio Foundation) xong.
+  - **D3 (Red Fox) xong, chưa commit. Dừng để chủ dự án duyệt hình và âm thanh.**
+**Việc tiếp theo:** chủ dự án xem và nghe Red Fox trong VFX Lab (`--vfx-lab red_fox`). Sau khi duyệt mới làm D4 (Cobra).
 
 ---
 
@@ -15,9 +20,9 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
 | Compiler / build | GCC 16.2.0 (MSYS2 UCRT64), CMake 4.5.1, Ninja; preset `mingw-release` và `mingw-debug` |
 | raylib | 6.2 (gói MSYS2, **không hỗ trợ SVG** → dự án có `gfx/SvgLite` riêng) |
 | Build | release + debug: 0 lỗi, 0 cảnh báo (`-Wall -Wextra -Wpedantic`) |
-| Test | `ctest --preset release` đạt (187 kiểm tra, `tests/test_main.cpp`) |
+| Test | `ctest --preset release` đạt (209 kiểm tra, `tests/test_main.cpp`) |
 | Chạy | Cửa sổ 1766×993 trên màn 1920×1200. ~140 FPS khi cắm sạc; ~70 FPS khi chạy pin (do Windows giới hạn, không phải code) |
-| Git | `master` = baseline `ca6c3f6`. Nhánh hiện tại `phase-3.5h-b-pet-soul` (`f14ab47`, `eac2b75`, `41f609b`), chưa merge, chưa có remote. Vòng 3 chưa commit |
+| Git | `master` = baseline `ca6c3f6`. Nhánh `phase-3.5h-b-pet-soul`: `f14ab47`, `eac2b75`, `41f609b`, `8051222` (Vòng 3). **Nhánh hiện tại `phase-3.5h-d-complete-skill-vfx-sfx`** (Vòng 4, tách từ `8051222`). Chưa merge, chưa có remote |
 
 ## 2. Đối chiếu roadmap
 
@@ -141,6 +146,57 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
   - Toàn màn hình: `p35hc_ingame_cobra.png`, `p35hc_starter_select.png`.
   - So sánh với trước: `p35hc_before_hud.png`, `p35hc_before_icons.png`.
 
+### 3.5 Vòng 4 — Skill VFX, SFX & Ultimate (3.5H-D) — 🟡 D1–D3 xong
+**D3 — Red Fox (chi tiết: kế hoạch §9.2):**
+- **R Inferno** (dạng Base): tụ lực 0.35 s theo quy tắc đã duyệt (hard CC → hủy, cooldown 2 s; hạ gục → hủy, cooldown 0); phun trào vòng lửa + đất cháy 3 s.
+- **VFX v2 cho cả bộ Red Fox:**
+  - Flame Shot (cầu lửa nhỏ), Burn trên mục tiêu (ngọn lửa sprite), Fireball (sao chổi nhiều lớp + nổ bông lửa + vết cháy).
+  - Flame Wave (nón lưỡi lửa đúng tầm), Blazing Dash (vệt lửa + đất cháy), Inferno (tụ, phun trào, vòng cháy).
+  - Sprite lửa đủ màu, 3 khung chập chờn.
+- **SFX:** 11 âm lửa tổng hợp riêng, không còn tiếng `Swing` chung. **Chưa tải CC0**: chờ bạn nghe bản tổng hợp trước.
+- Kiểm tra:
+  - 209 test đạt; build release và debug 0 cảnh báo; ~140 FPS.
+  - Ảnh: `Claude outputs/d3/`.
+  - Animation chỉ xem qua ảnh tĩnh, âm thanh chưa ai nghe.
+
+**D2:**
+**D2 (chi tiết: kế hoạch §9.1):**
+- **Gameplay đã duyệt:**
+  - R mở khóa ở **Lv 10 / 25 / 40**, không cần Mythical.
+  - Status mới **Petrify** (hard CC, tối đa 3 s, boss ngắn hơn 70%).
+  - Khóa dữ liệu `chargeTime`.
+- **VFX v2:**
+  - Hạt có texture từ atlas, blend alpha/additive, đường cong màu/alpha/size, trọng lực, kéo giãn, pop-in.
+  - Emitter burst và liên tục, decal mặt đất, shockwave, 4 lớp vẽ, pool 3 000 hạt.
+  - VFX Quality Low → Ultra.
+- **Rung màn hình:** chỉ khi vẽ, Settings On/Off + Intensity.
+- **Âm thanh:**
+  - Sound bank theo tên (file CC0 hoặc tổng hợp), biến thể, alias đa âm, 16 voice có ưu tiên.
+  - Cooldown theo tên, âm theo khoảng cách + pan, âm lặp có fade, mute.
+  - Master / SFX / Music; bộ tổng hợp `SfxSynth`.
+  - `docs/AUDIO_ASSET_MANIFEST.md`.
+- **Settings:** 2 cột, thanh trượt, **lưu `saves/settings.json`**.
+- **VFX Lab:** `--vfx-lab [pet]`.
+- Kiểm tra:
+  - 200 test đạt (thêm 13). Build release và debug 0 cảnh báo. 141 FPS trong VFX Lab.
+  - Ảnh: `Claude outputs/p35hd_d2_lab_demo_a.png`, `_b.png`, `p35hd_d2_settings.png`.
+- **Kỹ năng trong game vẫn dùng hiệu ứng và âm cũ** cho đến khi từng pet được làm lại (D3: Red Fox).
+
+**D1:**
+- Kế hoạch đầy đủ: `docs/SKILL_VFX_SFX_PLAN.md`.
+- **Kết quả audit:**
+  - Hạt chỉ có hình tròn hoặc vuông, mọi kỹ năng dùng chung `Burst` và chỉ đổi màu.
+  - Không có blend additive, emitter, trail hay decal.
+  - **Mọi lần dùng Q/E/F phát cùng tiếng `Swing`**. Đòn đánh thường, va chạm và vùng đất không có âm thanh.
+  - R chưa có kỹ năng nào (`"R": ""`) và bị chặn bởi `NeedsMythical`. Mốc R hiện là 40/45/50.
+- **Đề xuất chờ duyệt:**
+  - 6 Ultimate: Inferno, Petrifying Venom, Glacial Bloom, Tidal Surge, Earthen Bastion, Thunderstorm.
+  - Mốc mở khóa R (đề xuất 15/30/45, không cần Mythical).
+  - Phong cách VFX hai nhóm: năng lượng/chất lỏng không viền ink + glow; vật rắn có viền ink.
+  - Nguồn âm thanh, Settings mới.
+- Ảnh tham khảo của chủ dự án được phân tích ở §3 của kế hoạch.
+- **Game không thay đổi ở D1.**
+
 ## 4. Kiến trúc đồ họa hiện tại (tóm tắt)
 - `gfx/SvgLite`: parser + rasterizer SVG con. Lớp trong `<g clip-path>` vẽ source-atop (cel shading gọn trong silhouette). `<g data-layer>` + `RasterizeToImage` ghép từng layer riêng.
 - `gfx/SkillIcons`: icon kỹ năng = plate nguyên tố + hình minh họa SVG; `ui/SkillSlot`: vẽ ô kỹ năng (HUD + gallery).
@@ -151,9 +207,7 @@ Nhật ký chi tiết các phase cũ: `DEVELOPMENT.md`. Kế hoạch đồ họa
 ## 5. Còn thiếu / chưa làm (đồ họa)
 | Hạng mục | Ghi chú |
 |---|---|
-| VFX + Fireball nhiều lớp | Particle v2, emitter, ribbon, decal, VfxDirector, VFX Lab; phong cách "outlined cartoon VFX" (kế hoạch §3.4) |
-| Ngôn ngữ hình ảnh nguyên tố cho 30 kỹ năng | Kế hoạch §3.5 |
-| Rung màn hình + "Screen Shake: On/Off" trong Settings | Đã chốt (kế hoạch §3.6); chưa code |
+| VFX + SFX toàn bộ kỹ năng, Ultimate R, rung màn hình, Settings âm thanh/VFX | Vòng 4 — kế hoạch `SKILL_VFX_SFX_PLAN.md` (D2–D7 chưa làm) |
 | Y-sort thực thể | Pet có thể vẽ sai lớp khi chồng lên player (kế hoạch §3.7) |
 | Thanh HP trên đầu làm lại | Hiện vẫn là que màu phẳng |
 | Hiệu ứng pet: hit-flash, nhận EXP, ăn táo, hồi sinh, cộng Skill Point | Hiện chỉ dùng effects chung Phase 3 |

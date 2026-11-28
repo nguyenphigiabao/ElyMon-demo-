@@ -124,6 +124,35 @@ void DrawBar(Context& ctx, Rectangle rect, float ratio, Color fill, Color back, 
     }
 }
 
+bool Slider(Context& ctx, Rectangle rect, float& value, bool& dragging, bool focused, bool stepLeft, bool stepRight,
+            float step) {
+    const float before = value;
+    const float trackH = ctx.S(10.0f);
+    const float knobR = ctx.S(13.0f);
+    const Rectangle track{rect.x + knobR, rect.y + rect.height * 0.5f - trackH * 0.5f, rect.width - knobR * 2.0f, trackH};
+    const bool hovered = CheckCollisionPointRec(ctx.mouse, rect);
+    if (hovered) ctx.wantsHandCursor = true;
+    if (hovered && ctx.mousePressed) dragging = true;
+    if (!ctx.mouseDown) dragging = false;
+    if (dragging) value = (ctx.mouse.x - track.x) / std::max(1.0f, track.width);
+    if (focused && stepLeft) value -= step;
+    if (focused && stepRight) value += step;
+    value = Clamp(value, 0.0f, 1.0f);
+
+    // Track, fill, knob (gold), percentage.
+    DrawRectangleRounded(Expand(track, ctx.S(2.5f)), 1.0f, 12, theme::kOutline);
+    DrawRectangleRounded(track, 1.0f, 12, Color{44, 46, 54, 255});
+    if (value > 0.0f) {
+        DrawRectangleRounded({track.x, track.y, std::max(trackH, track.width * value), trackH}, 1.0f, 12,
+                             focused || dragging ? theme::kGold : Color{214, 170, 70, 255});
+    }
+    const Vector2 knob{track.x + track.width * value, track.y + trackH * 0.5f};
+    DrawCircleV({knob.x, knob.y + ctx.S(2.0f)}, knobR, Color{0, 0, 0, 90});
+    DrawCircleV(knob, knobR, theme::kOutline);
+    DrawCircleV(knob, knobR - ctx.S(2.5f), focused || dragging ? theme::kGoldLight : theme::kText);
+    return std::fabs(value - before) > 1e-5f;
+}
+
 void DrawTooltip(Context& ctx) {
     if (ctx.tooltip.empty()) return;
     const float size = ctx.S(20.0f);

@@ -445,9 +445,11 @@ void TestDataFiles(PetDatabase& db) {
         const PetData* p = db.Pet(ids[i]);
         Check(p != nullptr && p->element == elements[i], std::string(ids[i]) + " exists with the right element");
         if (p == nullptr) continue;
+        // Ultimates arrive pet by pet in Phase 3.5H-D (Red Fox first); the others stay empty for now.
+        const bool hasUltimate = std::string(ids[i]) == "red_fox";
         Check(db.Skill(p->basicAttack) && db.Skill(p->passive) && db.Skill(p->skills[0]) && db.Skill(p->skills[1]) &&
-                  db.Skill(p->skills[2]) && p->skills[3].empty(),
-              std::string(ids[i]) + ": basic, passive, Q, E, F exist and R is empty before Mythical");
+                  db.Skill(p->skills[2]) && (hasUltimate ? db.Skill(p->skills[3]) != nullptr : p->skills[3].empty()),
+              std::string(ids[i]) + ": basic, passive, Q, E, F exist" + (hasUltimate ? " and R (Inferno)" : ", R not yet"));
     }
     if (const SkillData* fireball = db.Skill("fireball")) {
         Check(fireball->RankCount() == 5 && fireball->Get("damage", 0) == 30.0f && fireball->Get("damage", 4) == 70.0f,
@@ -478,7 +480,7 @@ void TestPetProgression(const PetDatabase& db) {
     Check(pet.SkillPointsEarned() == 1 && pet.AvailableSkillPoints() == 1, "1 Skill Point at Level 1");
     Check(pet.SkillRank(SkillSlot::Q) == 0, "no automatic allocation");
     Check(pet.CanUpgrade(SkillSlot::E) == UpgradeBlock::LevelTooLow, "E needs Level 5");
-    Check(pet.CanUpgrade(SkillSlot::R) != UpgradeBlock::None, "R cannot be ranked before Mythical");
+    Check(pet.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, "Inferno (R) needs Level 10");
     Check(pet.Upgrade(SkillSlot::Q) && pet.SkillRank(SkillSlot::Q) == 1 && pet.AvailableSkillPoints() == 0, "Q learned");
     Check(pet.CanUpgrade(SkillSlot::Q) != UpgradeBlock::None && pet.CanUpgrade(SkillSlot::E) != UpgradeBlock::None,
           "nothing else can be ranked at Level 1");
@@ -499,6 +501,25 @@ void TestPetProgression(const PetDatabase& db) {
           "Level 50 can max Q, E and F");
     Check(pet.SkillPointsEarned() == 18 && pet.AvailableSkillPoints() == 3, "18 points total, 3 kept for R");
     Check(pet.CanUpgrade(SkillSlot::Q) == UpgradeBlock::MaxRank, "rank 5 is the cap");
+
+    // Ultimate (owner decision, Phase 3.5H-D): ranks at Lv 10 / 25 / 40, no Mythical evolution needed.
+    PetData withUlt = *fox;
+    withUlt.skills[3] = "fireball";  // any real skill id stands in for an Ultimate here
+    Check(rules.rankLevels[3] == std::vector<int>({10, 25, 40}), "R ranks unlock at Levels 10, 25 and 40");
+    Pet ult;
+    ult.Init(&withUlt, rules, 9);
+    Check(ult.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, "R needs Level 10");
+    ult.SetLevel(10);
+    Check(ult.Stage() != EvolutionStage::Mythical && ult.CanUpgrade(SkillSlot::R) == UpgradeBlock::None,
+          "Base form learns R at Level 10 (no Mythical needed)");
+    Check(ult.Upgrade(SkillSlot::R) && ult.SkillRank(SkillSlot::R) == 1, "R rank 1 learned");
+    ult.SetLevel(24);
+    Check(ult.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow && ult.NextRankLevel(SkillSlot::R) == 25,
+          "R rank 2 needs Level 25");
+    ult.SetLevel(40);
+    Check(ult.Upgrade(SkillSlot::R) && ult.Upgrade(SkillSlot::R) && ult.SkillRank(SkillSlot::R) == 3,
+          "R rank 3 at Level 40 without evolving");
+    Check(ult.CanUpgrade(SkillSlot::R) == UpgradeBlock::MaxRank, "R caps at rank 3");
 }
 
 void TestStatusEffects() {
@@ -525,6 +546,19 @@ void TestStatusEffects() {
     shield.Apply(StatusType::Shield, 4.0f, 30.0f);
     Check(std::fabs(shield.AbsorbDamage(50.0f) - 20.0f) < 1e-3f && !shield.Has(StatusType::Shield),
           "a shield absorbs damage and breaks");
+
+    // Petrify (Phase 3.5H-D): its own hard CC, not a re-skinned Shock.
+    StatusEffects stone;
+    stone.Apply(StatusType::Petrify, 5.0f, 1.0f);
+    Check(stone.Has(StatusType::Petrify) && !stone.Has(StatusType::Shock), "Petrify is its own status");
+    Check(stone.Find(StatusType::Petrify)->remaining <= 3.0f + 1e-4f, "Petrify lasts at most 3 s on normal targets");
+    Check(!stone.CanMove() && !stone.CanAct() && !stone.CanCast(), "petrified units cannot move, act or cast");
+    Check(IsHardCrowdControl(StatusType::Petrify) && IsDebuff(StatusType::Petrify), "Petrify counts as hard CC");
+    StatusEffects stoneBoss;
+    stoneBoss.Apply(StatusType::Petrify, 2.0f, 1.0f, 0.0f, 1, true);
+    Check(std::fabs(stoneBoss.Find(StatusType::Petrify)->remaining - 0.6f) < 1e-3f, "bosses are petrified 70% shorter");
+    stone.Update(3.1f);
+    Check(!stone.Has(StatusType::Petrify) && stone.CanMove(), "Petrify wears off");
 }
 
 void TestItemsAndPet(const PetDatabase& db) {
@@ -708,6 +742,89 @@ void TestEverySkillCasts(const PetDatabase& db) {
         Check(damage > 0.0f || anyDefeated, data->name + "'s kit damages the training targets");
     }
 }
+
+void TestUltimateCharge(const PetDatabase& db) {
+    std::printf("[Ultimate charge (Red Fox Inferno)]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.StartNewRun(world, "red_fox");
+    session.DevAddPetLevels(9);  // Level 10
+    Pet& pet = session.ActivePet();
+    Check(pet.Upgrade(SkillSlot::R) && pet.SkillRank(SkillSlot::R) == 1, "Base-form Red Fox learns Inferno at Level 10");
+    pet.Upgrade(SkillSlot::Q);
+    const Unit* dummy = FindUnit(session, UnitKind::TrainingDummy);
+    const int dummyId = dummy->id;
+    auto hpOf = [&]() {
+        for (const Unit& u : session.Units().Units()) {
+            if (u.id == dummyId) return u.hp;
+        }
+        return 0.0f;
+    };
+    auto place = [&]() {
+        session.GetPlayer().SetPosition(Add(dummy->position, {-170.0f, 40.0f}));
+        pet.position = Add(dummy->position, {-120.0f, 0.0f});
+    };
+    GameSession::FrameInput in;
+    in.castMode = CastMode::Instant;
+    in.aimWorld = dummy->position;
+    place();
+    Run(session, world, in, 0.05f);
+    place();
+    const float hp0 = hpOf();
+
+    // Charge, then fire.
+    in.skillPressed[3] = true;
+    Tap(session, world, in);
+    in.skillPressed[3] = false;
+    Check(pet.Charging() && pet.CooldownRemaining(SkillSlot::R) > 40.0f, "R starts a charge and its cooldown at once");
+    in.skillPressed[0] = true;
+    Tap(session, world, in);
+    in.skillPressed[0] = false;
+    Check(pet.CooldownRemaining(SkillSlot::Q) <= 0.0f, "other skills are refused while charging");
+    Run(session, world, in, 0.2f);
+    Check(pet.Charging() && std::fabs(hpOf() - hp0) < 0.01f, "no damage before the charge completes (0.35 s)");
+    Run(session, world, in, 0.25f);
+    Check(!pet.Charging() && hpOf() < hp0, "Inferno erupts after the charge and damages the target");
+    bool burning = false;
+    for (const Unit& u : session.Units().Units()) {
+        if (u.id == dummyId) burning = u.status.Has(StatusType::Inferno);
+    }
+    bool ring = false;
+    for (const GroundZone& z : session.Combat().Zones()) ring = ring || z.visual == 2;
+    Check(burning && ring, "targets get Inferno and the ground keeps burning");
+
+    // Hard CC cancels: no effect, 2 s cooldown.
+    Run(session, world, in, 3.5f);
+    pet.StartCooldown(SkillSlot::R, 0.0f);
+    place();
+    const float hp1 = hpOf();
+    in.skillPressed[3] = true;
+    Tap(session, world, in);
+    in.skillPressed[3] = false;
+    pet.status.Apply(StatusType::Freeze, 1.0f, 1.0f);
+    Run(session, world, in, 0.05f);
+    Check(!pet.Charging() && pet.CooldownRemaining(SkillSlot::R) <= kChargeCancelCooldown + 1e-3f &&
+              pet.CooldownRemaining(SkillSlot::R) > 1.5f,
+          "Freeze cancels the charge with a 2 s cooldown");
+    Run(session, world, in, 0.5f);
+    Check(hpOf() >= hp1 - 40.0f, "a cancelled Inferno does not erupt");  // only the old burning ground may tick
+
+    // Knock-out cancels with no cooldown.
+    pet.status.Clear();
+    Run(session, world, in, 1.0f);
+    pet.StartCooldown(SkillSlot::R, 0.0f);
+    place();
+    in.skillPressed[3] = true;
+    Tap(session, world, in);
+    in.skillPressed[3] = false;
+    pet.KnockOut(5.0f);
+    Run(session, world, in, 0.05f);
+    Check(!pet.Charging() && pet.CooldownRemaining(SkillSlot::R) <= 0.0f, "a knock-out cancels the charge, cooldown reset");
+}
 }  // namespace
 
 int main() {
@@ -729,6 +846,7 @@ int main() {
     TestStatusEffects();
     TestItemsAndPet(db);
     TestEverySkillCasts(db);
+    TestUltimateCharge(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

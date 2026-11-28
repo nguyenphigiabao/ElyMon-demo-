@@ -9,8 +9,11 @@ namespace elymon {
 
 class InputManager;
 
-// Phase 1 settings: display mode, FPS counter and UI scale. Audio, cast mode and
-// effect options are added in Phase 8 together with saving settings to disk.
+// Settings screen, two columns:
+//   General  - display mode, FPS counter, interface scale, skill casting mode
+//   Graphics - VFX quality, screen shake on/off and intensity
+//   Audio    - master / SFX / music volume sliders (applied immediately)
+// The caller saves the settings when the screen closes and on exit.
 class SettingsMenu {
 public:
     enum class Action { None, Back, ToggleFullscreen };
@@ -20,7 +23,8 @@ public:
 
 private:
     int focus_ = 0;
-    std::array<ui::ButtonAnim, 6> anims_{};
+    std::array<ui::ButtonAnim, 10> anims_{};
+    std::array<bool, 4> dragging_{};  // shake intensity, master, sfx, music
 };
 
 }  // namespace elymon

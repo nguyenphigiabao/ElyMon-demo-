@@ -480,9 +480,17 @@ void GalleryScene::DrawSkillIcons(ui::Context& ctx) {
         ui::SkillSlotView r;
         r.rect = {x, cy - ctx.S(42.0f), ctx.S(72.0f), ctx.S(72.0f)};
         r.key = "R";
-        r.locked = true;
-        r.learned = false;
         r.maxRank = 3;
+        const SkillData* ult = pet->skills[3].empty() ? nullptr : db_->Skill(pet->skills[3]);
+        if (ult != nullptr) {  // Ultimate available (Phase 3.5H-D): shown ready at rank 1
+            r.icon = &assets_->Get(assets_->Find(sprites::SkillIcon(ult->id)));
+            r.iconFillsTexture = IsAuthoredSkillIcon(ult->id);
+            r.accent = CombatSystem::ElementAccent(ult->element);
+            r.rank = 1;
+        } else {
+            r.locked = true;
+            r.learned = false;
+        }
         ui::DrawSkillSlot(ctx, r);
     }
 }

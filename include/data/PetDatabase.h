@@ -55,6 +55,7 @@ enum class SkillBehavior {
     SelfBuff,
     ChainLightning,  // targeted, bounces between enemies
     TargetDebuff,    // targeted status
+    Nova,            // Ultimate: burst around the pet + burning ground (Red Fox Inferno, 3.5H-D)
     Unknown
 };
 

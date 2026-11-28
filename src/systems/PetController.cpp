@@ -10,6 +10,7 @@
 #include "systems/EffectsSystem.h"
 #include "systems/SkillSystem.h"
 #include "systems/UnitSystem.h"
+#include "systems/VfxLibrary.h"
 #include "world/CollisionSystem.h"
 #include "world/World.h"
 
@@ -167,13 +168,19 @@ void PetController::UpdateDash(Pet& pet, float dt, World& world, CollisionSystem
         }
     }
 
-    BurstStyle streak;
-    streak.colorA = CombatSystem::ElementColor(pet.dashPayload.element);
-    streak.colorB = CombatSystem::ElementAccent(pet.dashPayload.element);
-    streak.speedMin = 10.0f;
-    streak.speedMax = 60.0f;
-    streak.life = 0.35f;
-    effects.Burst(start, 3, streak);
+    const bool fire = pet.dashPayload.element == Element::Fire;  // Blazing Dash: VFX v2 (D3)
+    const float dirAngle = std::atan2(pet.dashDirection.y, pet.dashDirection.x);
+    if (fire) {
+        vfx::BlazingDashStep(effects, start, dirAngle, dt, pet.dashFx);
+    } else {
+        BurstStyle streak;
+        streak.colorA = CombatSystem::ElementColor(pet.dashPayload.element);
+        streak.colorB = CombatSystem::ElementAccent(pet.dashPayload.element);
+        streak.speedMin = 10.0f;
+        streak.speedMax = 60.0f;
+        streak.life = 0.35f;
+        effects.Burst(start, 3, streak);
+    }
 
     pet.position = next;
     pet.velocity = Scale(pet.dashDirection, rules_.dashSpeed * 0.3f);
@@ -182,6 +189,7 @@ void PetController::UpdateDash(Pet& pet, float dt, World& world, CollisionSystem
         pet.dashing = false;
         pet.dashRemaining = 0.0f;
         pet.velocity = {0.0f, 0.0f};
+        if (fire) vfx::BlazingDashEnd(effects, pet.position);
     }
 }
 

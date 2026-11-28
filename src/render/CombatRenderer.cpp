@@ -73,8 +73,13 @@ void WorldRenderer::DrawTrainingGround(const World& world, const Font* font) {
 }
 
 void WorldRenderer::DrawZones(const GameSession& session, float time) {
+    DrawChargeTelegraph(session, time);  // Ultimate wind-up area (VfxRenderer.cpp)
     for (const GroundZone& z : session.Combat().Zones()) {
         const float fade = std::min({1.0f, z.age / 0.2f, z.remaining / 0.4f});
+        if (z.visual == 2 || (z.element == Element::Fire && z.small)) {
+            DrawFireZone(z, fade, time);  // flames come from particles, this is the hot ground
+            continue;
+        }
         const Color base = CombatSystem::ElementColor(z.element);
         const Color accent = CombatSystem::ElementAccent(z.element);
         DrawSprite(assets_->Get(softGlow_), z.position, z.radius * 1.1f, 0.0f, gfx::WithAlpha(base, 0.45f * fade));
@@ -388,6 +393,10 @@ void WorldRenderer::DrawPet(const Pet& pet, float time, PetAnimState* anim, floa
 void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
     (void)time;
     for (const Projectile& p : session.Combat().Projectiles()) {
+        if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball) {
+            DrawFireProjectile(p, time);  // VFX v2 (VfxRenderer.cpp)
+            continue;
+        }
         const Color base = CombatSystem::ElementColor(p.element);
         const Color accent = CombatSystem::ElementAccent(p.element);
         const float angle = std::atan2(p.velocity.y, p.velocity.x);
@@ -437,6 +446,8 @@ void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
             case ProjectileLook::Apple:
                 DrawSprite(assets_->Get(apple_), p.position, p.radius * 1.1f, p.spin * 50.0f, WHITE);
                 break;
+            case ProjectileLook::FlameBolt:
+            case ProjectileLook::Fireball: break;  // drawn above
         }
     }
 }
@@ -461,11 +472,8 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
         switch (e.type) {
             case StatusType::Burn:
             case StatusType::Inferno:
-                for (int i = 0; i < 3; ++i) {
-                    const float t = std::fmod(time * 1.6f + static_cast<float>(i) / 3.0f, 1.0f);
-                    const Vector2 q{p.x + (static_cast<float>(i) - 1.0f) * radius * 0.5f, p.y - t * radius * 1.3f};
-                    FillCircleAlpha(q, 5.0f * (1.0f - t) + 2.0f, c, 0.85f * (1.0f - t));
-                }
+                DrawBurning(p, radius, time, e.type == StatusType::Inferno);  // flame sprites (VfxRenderer.cpp)
+                (void)c;
                 break;
             case StatusType::Poison:
                 for (int i = 0; i < 3; ++i) {
@@ -494,6 +502,18 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
             case StatusType::Decay:
                 RingAlpha(p, radius + 8.0f + 2.0f * std::sin(time * 5.0f), 4.0f, c, 0.55f);
                 break;
+            case StatusType::Petrify: {
+                // Placeholder stone shell (grows in, cracks at the end). Final art comes with Cobra (D4).
+                const float in = std::min(1.0f, (e.duration - e.remaining) / 0.15f);
+                const float out = std::min(1.0f, e.remaining / 0.2f);
+                const float r = (radius + 6.0f) * (0.6f + 0.4f * in);
+                FillCircleAlpha(p, r, Color{120, 116, 104, 255}, 0.75f * out);
+                FillCircleAlpha({p.x - r * 0.2f, p.y - r * 0.25f}, r * 0.6f, Color{170, 166, 150, 255}, 0.7f * out);
+                RingAlpha(p, r, 3.0f, Color{60, 56, 50, 255}, 0.9f * out);
+                DrawLineEx({p.x - r * 0.4f, p.y - r * 0.1f}, {p.x + r * 0.1f, p.y + r * 0.3f}, 2.0f,
+                           gfx::WithAlpha(Color{60, 56, 50, 255}, out * (1.0f - out * 0.5f)));
+                break;
+            }
             case StatusType::Shield:
                 FillCircleAlpha(p, radius + 9.0f, c, 0.16f);
                 RingAlpha(p, radius + 9.0f, 3.0f, c, 0.8f);

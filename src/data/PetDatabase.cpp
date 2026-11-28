@@ -56,10 +56,12 @@ const std::vector<SkillStatInfo>& SkillStatRegistry() {
         {"shield", "Shield", "", true, false},
         {"burnDps", "Burn Damage", " per second", true, false},
         {"poisonDps", "Poison Damage", " per second", true, false},
+        {"infernoDps", "Inferno Damage", " per second", true, false},
         {"tickDamage", "Area Damage", " per second", true, false},
         {"slowPct", "Slow", "%", true, false},
         {"stunDuration", "Stun", "s", true, false},
         {"freezeDuration", "Freeze", "s", true, false},
+        {"petrifyDuration", "Petrify", "s", true, false},
         {"knockback", "Knockback", "", true, false},
         {"bounces", "Bounces", "", true, false},
         {"attackSpeedPct", "Attack Speed", "%", true, false},
@@ -77,6 +79,7 @@ const std::vector<SkillStatInfo>& SkillStatRegistry() {
         {"cooldown", "Cooldown", "s", true, true},
         // Values that shape the behaviour but are not listed in tooltips.
         {"speed", "Speed", "", false, false},
+        {"chargeTime", "Charge Time", "s", false, false},  // Ultimates: real wind-up before the effect (3.5H-D)
         {"projectileRadius", "Projectile Size", "", false, false},
         {"angle", "Angle", "", false, false},
         {"explodeRadius", "Explosion Radius", "", false, false},
@@ -84,6 +87,7 @@ const std::vector<SkillStatInfo>& SkillStatRegistry() {
         {"burnDuration", "Burn Duration", "s", false, false},
         {"burnAttackScaling", "Burn Scaling", "", false, false},
         {"poisonDuration", "Poison Duration", "s", false, false},
+        {"infernoDuration", "Inferno Duration", "s", false, false},
         {"poisonAttackScaling", "Poison Scaling", "", false, false},
         {"maxStacks", "Max Stacks", "", false, false},
         {"slowDuration", "Slow Duration", "s", false, false},
@@ -115,6 +119,7 @@ SkillBehavior SkillBehaviorFromName(const std::string& n) {
     if (n == "selfBuff") return SkillBehavior::SelfBuff;
     if (n == "chainLightning") return SkillBehavior::ChainLightning;
     if (n == "targetDebuff") return SkillBehavior::TargetDebuff;
+    if (n == "nova") return SkillBehavior::Nova;
     return SkillBehavior::Unknown;
 }
 
