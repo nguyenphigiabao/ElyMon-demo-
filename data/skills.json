@@ -65,9 +65,7 @@
     { "id": "healing_wave", "name": "Healing Wave", "slot": "E", "behavior": "healAllies", "targeting": "selfArea", "element": "Water",
       "description": "Sends out a soothing wave that heals you and the Otter instantly.",
       "stats": { "heal": [30, 42, 54, 66, 78], "attackScaling": 0.3, "radius": 400, "cooldown": [10, 9.5, 9, 8.5, 8] } },
-    { "id": "bubble_shield", "name": "Bubble Shield", "slot": "F", "behavior": "shieldAllies", "targeting": "self", "element": "Water",
-      "description": "Wraps you in a bubble that absorbs damage. The Otter gets a smaller bubble too.",
-      "stats": { "shield": [40, 55, 70, 85, 100], "duration": 4, "petShieldRatio": 0.5, "radius": 450, "cooldown": [16, 15, 14, 13, 12] } },
+    {"id": "bubble_shield", "name": "Bubble Shield", "slot": "F", "behavior": "shieldAllies", "targeting": "self", "element": "Water", "description": "Heals you and the Otter and wraps both in protective bubbles.", "stats": {"shield": [40, 55, 70, 85, 100], "duration": 4, "petShieldRatio": 0.5, "radius": 450, "cooldown": [16, 15, 14, 13, 12], "heal": [35, 50, 65, 80, 95], "healScaling": 0.4}},
 
     { "id": "stone_toss", "name": "Stone Toss", "slot": "Basic", "behavior": "basicRanged", "element": "Earth",
       "description": "Tosses a stone at the target.",
@@ -79,10 +77,7 @@
       "description": "Rolls a heavy boulder that deals big damage and knocks the target far back.",
       "stats": { "damage": [40, 52, 64, 76, 88], "attackScaling": 0.6, "knockback": [140, 160, 180, 200, 220],
                  "cooldown": [6, 5.5, 5, 4.5, 4], "range": 420, "speed": 480, "projectileRadius": 24 } },
-    { "id": "earth_armor", "name": "Earth Armor", "slot": "E", "behavior": "selfBuff", "targeting": "self", "element": "Earth",
-      "description": "Covers the Pangolin in rock: a damage shield and extra Defense for a few seconds.",
-      "stats": { "shield": [50, 70, 90, 110, 130], "defenseBonus": [10, 14, 18, 22, 26], "duration": 5,
-                 "cooldown": [12, 11.5, 11, 10.5, 10] } },
+    {"id": "earth_armor", "name": "Earth Armor", "slot": "E", "behavior": "selfBuff", "targeting": "self", "element": "Earth", "description": "Shields the Pangolin and nearby player and grants both extra Defense.", "stats": {"shield": [50, 70, 90, 110, 130], "defenseBonus": [10, 14, 18, 22, 26], "duration": 5, "cooldown": [12, 11.5, 11, 10.5, 10], "radius": 450}},
     { "id": "seismic_pulse", "name": "Seismic Pulse", "slot": "F", "behavior": "selfPulse", "targeting": "selfArea", "element": "Earth",
       "description": "Slams the ground, damaging and briefly stunning nearby enemies.",
       "stats": { "damage": [35, 45, 55, 65, 75], "attackScaling": 0.5, "stunDuration": [0.5, 0.6, 0.7, 0.8, 0.9],
@@ -129,6 +124,9 @@
       "description": "Rears up for a moment, then sprays a fan of petrifying venom ahead. Every enemy caught is poisoned and turned to stone for a short time.",
       "stats": { "chargeTime": 0.35, "range": [320, 340, 360], "angle": 80, "damage": [70, 105, 140], "attackScaling": 0.7,
                  "petrifyDuration": [1.2, 1.4, 1.6], "poisonDps": [6, 8, 10], "poisonDuration": 4, "maxStacks": 3,
-                 "cooldown": [60, 54, 48] } }
+                 "cooldown": [60, 54, 48] } },
+    {"id": "tidal_surge", "name": "Tidal Surge", "slot": "R", "behavior": "projectile", "targeting": "direction", "element": "Water", "description": "After a brief charge, sends a piercing tidal wave forward and heals you and the Otter.", "stats": {"chargeTime": 0.35, "damage": [50, 75, 100], "attackScaling": 0.5, "knockback": [160, 190, 220], "heal": [40, 60, 80], "healScaling": 0.4, "healRadius": 450, "range": 560, "speed": 600, "projectileRadius": 120, "pierce": 1, "cooldown": [55, 50, 45]}},
+    {"id": "earthen_rupture", "name": "Earthen Rupture", "slot": "R", "behavior": "cone", "targeting": "cone", "element": "Earth", "description": "Slams the ground ahead, cracking the earth and raising jagged rocks that stun enemies in the cone.", "stats": {"chargeTime": 0.35, "range": [340, 370, 400], "angle": 110, "damage": [60, 90, 120], "attackScaling": 0.6, "stunDuration": [1.0, 1.2, 1.4], "cooldown": [55, 50, 45]}},
+    {"id": "thunderstorm", "name": "Thunderstorm", "slot": "R", "behavior": "groundZone", "targeting": "groundPoint", "element": "Lightning", "description": "Calls a five-second storm that repeatedly strikes and stuns all enemies in its area.", "stats": {"chargeTime": 0.35, "range": 380, "radius": 200, "damage": [40, 50, 60], "attackScaling": 0.3, "stunDuration": 0.55, "strikes": [11, 13, 15], "duration": 5, "cooldown": [55, 50, 45]}}
   ]
 }

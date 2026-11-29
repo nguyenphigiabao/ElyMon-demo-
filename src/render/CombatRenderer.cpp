@@ -38,11 +38,16 @@ void FillSector(Vector2 o, float angle, float spread, float range, Color color, 
     }
 }
 
-void Bar(Vector2 center, float width, float height, float ratio, Color fill) {
+void Bar(Vector2 center, float width, float height, float ratio, Color fill, float shieldRatio = 0.0f) {
+    const float capacity = std::max(1.0f, ratio + shieldRatio);
+    ratio /= capacity; shieldRatio /= capacity;
     const Rectangle back{center.x - width * 0.5f - 2.0f, center.y - height * 0.5f - 2.0f, width + 4.0f, height + 4.0f};
     DrawRectangleRounded(back, 1.0f, 8, Color{24, 18, 12, 220});
     const Rectangle in{center.x - width * 0.5f, center.y - height * 0.5f, width * Clamp(ratio, 0.0f, 1.0f), height};
-    if (in.width > 0.5f) DrawRectangleRounded(in, 1.0f, 8, fill);
+    if (shieldRatio > 0) {
+        gfx::FillSplitCapsule({in.x, in.y, in.width + width * shieldRatio, height}, in.x + in.width,
+                             fill, Color{171,181,195,255});
+    } else if (in.width > 0.5f) DrawRectangleRounded(in, 1.0f, 8, fill);
 }
 }  // namespace
 
@@ -88,6 +93,7 @@ void WorldRenderer::DrawZones(const GameSession& session, float time) {
             DrawIceZone(z, fade, time);
             continue;
         }
+        if (z.visual == 5) { DrawStormZone(z, fade, time); continue; }
         const Color base = CombatSystem::ElementColor(z.element);
         const Color accent = CombatSystem::ElementAccent(z.element);
         DrawSprite(assets_->Get(softGlow_), z.position, z.radius * 1.1f, 0.0f, gfx::WithAlpha(base, 0.45f * fade));
@@ -398,7 +404,7 @@ void WorldRenderer::DrawPet(const Pet& pet, float time, PetAnimState* anim, floa
             FillCircleAlpha(back, R * (0.7f - 0.15f * static_cast<float>(i)), CombatSystem::ElementColor(pet.Data()->element), 0.25f);
         }
     }
-    DrawStatusVisuals(pet.status, pet.position, R, time);
+    DrawStatusVisuals(pet.status, pet.position, R, time, false, pet.Data()->element);
 }
 
 void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
@@ -414,6 +420,10 @@ void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
         }
         if (p.look == ProjectileLook::Feather || p.look == ProjectileLook::Shard) {
             DrawIceProjectile(p, time);
+            continue;
+        }
+        if (p.element == Element::Water || p.element == Element::Earth) {
+            DrawElementProjectile(p, time);
             continue;
         }
         const Color base = CombatSystem::ElementColor(p.element);
@@ -465,6 +475,8 @@ void WorldRenderer::DrawProjectiles(const GameSession& session, float time) {
             case ProjectileLook::PoisonOrb:
             case ProjectileLook::FlameBolt:
             case ProjectileLook::Fireball:
+            case ProjectileLook::WaterJet:
+            case ProjectileLook::TidalWave:
             case ProjectileLook::InfernoOrb: break;  // drawn above
         }
     }
@@ -480,11 +492,14 @@ void WorldRenderer::DrawCombatEffects(const EffectsSystem& effects) {
         for (std::size_t i = 1; i < b.points.size(); ++i) {
             DrawLineEx(b.points[i - 1], b.points[i], b.width * 2.6f, gfx::WithAlpha(b.color, 0.25f * t));
             DrawLineEx(b.points[i - 1], b.points[i], b.width, gfx::WithAlpha(b.color, t));
+            if (b.color.r == 90 && b.color.g == 170 && b.color.b == 255)
+                DrawLineEx(b.points[i - 1], b.points[i], b.width * 0.43f, gfx::WithAlpha(Color{239,252,255,255}, t));
         }
     }
 }
 
-void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, float radius, float time, bool iceChill) {
+void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, float radius, float time, bool iceChill, Element element) {
+    DrawElementStatus(status, p, radius, time, element);
     for (const StatusEffect& e : status.All()) {
         const Color c = StatusColor(e.type);
         switch (e.type) {
@@ -521,13 +536,16 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
                 DrawPetrified(p, radius, time, e.duration, e.remaining);
                 break;
             case StatusType::Shield:
+                if (element == Element::Water || element == Element::Earth) break;
                 FillCircleAlpha(p, radius + 9.0f, c, 0.16f);
                 RingAlpha(p, radius + 9.0f, 3.0f, c, 0.8f);
                 break;
             case StatusType::Fortify:
+                if (element == Element::Earth) break;
                 RingAlpha(p, radius + 5.0f, 3.0f, c, 0.55f);
                 break;
             case StatusType::Regeneration: {
+                if (element == Element::Water) break;
                 const float t = std::fmod(time * 1.4f, 1.0f);
                 const Vector2 q{p.x + radius * 0.5f, p.y - radius * 0.5f - t * 18.0f};
                 DrawLineEx({q.x - 4.0f, q.y}, {q.x + 4.0f, q.y}, 2.5f, gfx::WithAlpha(c, 1.0f - t));
@@ -536,6 +554,7 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
             }
             case StatusType::Haste:
             case StatusType::Overcharge:
+                if (element == Element::Lightning) break;
                 for (int i = 0; i < 2; ++i) {
                     const float a = time * 9.0f + static_cast<float>(i) * kPi;
                     FillCircleAlpha({p.x + std::cos(a) * radius * 1.05f, p.y + std::sin(a) * radius * 1.05f}, 3.0f, c, 0.9f);
@@ -567,12 +586,12 @@ void WorldRenderer::DrawOverheadBars(const GameSession& session, const Font* fon
     }
     const Player& player = session.GetPlayer();
     Bar({player.Position().x, player.Position().y + player.Radius() + 16.0f}, 64.0f, 7.0f, player.Hp() / player.MaxHp(),
-        Color{255, 168, 60, 255});
+        Color{255, 168, 60, 255}, player.Status().ShieldAmount() / player.MaxHp());
     if (session.HasPet() && !session.ActivePet().IsKnockedOut()) {
         const Pet& pet = session.ActivePet();
         Bar({pet.position.x, pet.position.y + pet.Radius() * palette::kPetVisualScale + 12.0f}, 52.0f, 6.0f,
             pet.Hp() / pet.MaxHp(),
-            Color{110, 220, 100, 255});
+            Color{110, 220, 100, 255}, pet.status.ShieldAmount() / pet.MaxHp());
     }
 }
 

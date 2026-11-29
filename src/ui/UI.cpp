@@ -104,13 +104,22 @@ bool Button(Context& ctx, Rectangle rect, const std::string& label, ButtonAnim& 
 }
 
 void DrawBar(Context& ctx, Rectangle rect, float ratio, Color fill, Color back, const std::string& label,
-             float fontSize) {
+             float fontSize, float shieldRatio) {
+    shieldRatio = std::max(0.0f, shieldRatio);
+    const float capacity = std::max(1.0f, ratio + shieldRatio);
+    ratio /= capacity; shieldRatio /= capacity;
     ratio = Clamp(ratio, 0.0f, 1.0f);
     const float radius = rect.height * 0.5f;
     const float pad = ctx.S(3.0f);
     DrawRectangleRounded(Expand(rect, pad), Roundness(Expand(rect, pad), radius + pad), 16, theme::kOutline);
     DrawRectangleRounded(rect, Roundness(rect, radius), 16, back);
-    if (ratio > 0.0f) {
+    if (shieldRatio > 0.0f) {
+        const Rectangle combined{rect.x, rect.y, rect.width * (ratio + shieldRatio), rect.height};
+        gfx::FillSplitCapsule(combined, rect.x + rect.width * ratio, fill, Color{171,181,195,255});
+        const Rectangle gloss{combined.x + radius * 0.5f, combined.y + combined.height * 0.14f,
+                              std::max(0.0f, combined.width - radius), combined.height * 0.26f};
+        DrawRectangleRounded(gloss, 1.0f, 8, Color{255,255,255,60});
+    } else if (ratio > 0.0f) {
         const Rectangle f{rect.x, rect.y, std::max(rect.height, rect.width * ratio), rect.height};
         DrawRectangleRounded(f, Roundness(f, radius), 16, fill);
         // Glossy top highlight.

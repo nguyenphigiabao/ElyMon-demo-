@@ -641,6 +641,24 @@ for i in range(8):
 ic.sparks([star(64, 64, 20, "#F2FFFF", 2), star(18, 22, 5, ICE["light"], 1.5), star(111, 99, 6, ICE["light"], 1.5)])
 
 
+# Approved remaining Base ultimates (D5-B/C/D).
+ic = icon("tidal_surge", "Tidal Surge: a curling wave with a broad white foam crest.")
+ic.body.append('<path d="M 8,112 C 38,106 36,66 58,40 C 82,10 124,22 120,54 C 118,78 88,88 76,70 C 67,56 84,44 94,54 C 81,46 76,69 96,65 C 107,61 104,43 91,41 C 65,38 63,85 117,111 Z" fill="#21BCCF"/>')
+ic.body.append('<path d="M 8,112 C 46,108 46,87 54,67 C 61,47 73,34 91,36 C 114,37 120,61 105,73 C 121,65 129,42 110,26 C 83,8 58,29 48,52 C 32,88 31,99 8,112 Z" fill="#DFFFFF"/>')
+ic.body.append('<path d="M 24,113 C 58,109 53,83 66,65 C 62,88 79,104 117,111 Z" fill="#1575AA"/>')
+ic.sparks([dot(31,47,4,"#CFFFFF"),dot(111,87,5,"#CFFFFF")])
+ic = icon("earthen_rupture", "Earthen Rupture: cracked ground and forward erupting stone pillars.")
+ic.body.append('<path d="M 8,109 L 44,92 L 61,100 L 83,87 L 123,110 L 103,120 L 64,114 L 31,121 Z" fill="#6D5043"/>')
+for x,y,h in [(23,107,42),(52,104,74),(82,105,87),(105,112,49)]:
+    ic.body.append(f'<path d="M {x-13},{y} L {x-9},{y-h+16} L {x},{y-h} L {x+13},{y-13} L {x+6},{y+4} Z" fill="#AA8A64" stroke="#342E30" stroke-width="3"/>')
+    ic.body.append(f'<path d="M {x-9},{y-h+16} L {x},{y-h} L {x-1},{y-6} L {x-13},{y} Z" fill="#E0C5A0"/>')
+ic.body.append('<path d="M 13,113 L 43,109 L 53,118 M 70,113 L 88,117 L 117,111" fill="none" stroke="#FFE1A3" stroke-width="3"/>')
+ic = icon("thunderstorm", "Thunderstorm: white-blue branching lightning beneath a storm cloud.")
+ic.body.append('<path d="M 21,53 C 4,40 16,24 32,27 C 34,7 61,5 71,24 C 87,11 106,25 103,40 C 125,39 130,60 111,65 L 26,65 Z" fill="#516C9C"/>')
+ic.body.append('<path d="M 20,39 C 24,28 36,34 42,30 C 43,16 64,16 68,32 C 80,24 97,30 96,40 L 111,46 L 28,48 Z" fill="#8CAEDB"/>')
+ic.body.append('<path d="M 57,48 L 38,81 L 57,78 L 43,119 L 84,67 L 64,70 L 78,48 Z M 94,60 L 87,86 L 103,84 L 96,111 L 119,76 L 104,77 L 110,60 Z" fill="#F1FFFF" stroke="#70B5FF" stroke-width="3"/>')
+
+
 def main():
     os.makedirs(os.path.join(ROOT, "plates"), exist_ok=True)
     os.makedirs(os.path.join(ROOT, "skills"), exist_ok=True)

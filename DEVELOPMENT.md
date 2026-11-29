@@ -409,3 +409,17 @@ Repository khởi tạo ngày 2026-11-27 (trong Claude Code).
 | 2026-11-27 | 3.5 Vòng 4 — D1 | Commit Vòng 3 (`8051222`), tạo nhánh `phase-3.5h-d-complete-skill-vfx-sfx`. Audit VFX/SFX/R: hạt chỉ tròn/vuông; mọi Q/E/F phát `Swing`; đòn đánh thường và va chạm không có âm; R rỗng + chặn Mythical. Đề xuất 6 Ultimate, mốc R, kiến trúc VFX/audio, VFX Lab. Không sửa code. | `docs/SKILL_VFX_SFX_PLAN.md`, `docs/PROGRESS.md`, `DEVELOPMENT.md`, `CLAUDE.md` | Chủ dự án duyệt §6 và §11 |
 | 2026-11-27 | 3.5 Vòng 3 | Skill Icon Overhaul. Chủ dự án yêu cầu icon minh họa cartoon fantasy thay cho glyph minimal. Red Fox làm trước và được khen, sau đó làm 5 pet còn lại. Thêm layer cho SvgLite, plate theo nguyên tố, Skill HUD mới (khung bezel, cooldown quét tròn, trạng thái chưa học màu xám, Lv chip, ổ khóa, nút +, hover, tooltip có icon), Graphics Preview trang 6, các cờ dev `--hud-demo`, `--ui-mouse`, `--shot-crop`, `--gallery-pet`, `--gallery-gray`. Không đổi gameplay. | `assets/svg/icons/**`, `tools/gen_skill_icons.py`, `src/gfx/{SkillIcons,SvgLite}.cpp`, `src/ui/{SkillSlot,HUD}.cpp`, `src/render/GalleryScene.cpp`, `src/core/Game.cpp`, `src/main.cpp` | Chủ dự án duyệt 5 bộ icon mới |
 | 2026-11-27 | 3 | Starter Pet System: màn chọn pet + nhập tên, 6 pet vẽ mới, pets.json/skills.json (30 kỹ năng), FSM, lệnh click phải/Space, Q/E/F với Indicator/Instant, Skill Point + tooltip, 15 status effect, Training Ground, HUD pet và thanh kỹ năng, 187 unit test. | Xem 3D.4 | Xem 3D.3 |
+
+## D5-B/C/D — 2026-11-29
+
+Đã triển khai Basic/Passive/Q/E/F/R Otter/Pangolin/Cheetah theo yêu cầu làm cả ba; Pangolin R là Earthen Rupture phía trước. Release/Debug520 checks/bản,0 failures. Báo cáo D5 §8 ghi thông số/files/ảnh/âm/giới hạn. Chưa commit, chờ review; chưa mở D6/D7.
+
+## 2026-11-29 — Revision review ba pet / khiên xám
+
+**Revision chủ dự án 2026-11-29 (§9 báo cáo D5):** tăng bong bóng/sỏi Q/E/F/R theo yêu cầu; F Otter hồi máu kèm khiên, R rộng240/tầm560; E Pangolin chia khiên/DEF cho player trong450, R quạt110° tầm340/370/400; R Cheetah5s,11/13/15 đợt đánh mọi địch trong vùng, damage40/50/60 +30%ATK/đợt, Shock0,55s. HUD/thanh trên đầu hiển thị khiên xám từ lượng hấp thụ thật. Các thông số tăng là bản cân bằng thử theo yêu cầu, chờ review. Release/Debug581 checks/bản,0 failures. Chưa commit.
+
+## 2026-11-29 — Khiên bo tròn / Pangolin R
+
+**Review tiếp 2026-11-29:** chủ dự án duyệt các thay đổi ba pet ở §9, yêu cầu khiên liền mạch/bo tròn và R Pangolin choáng lâu hơn một chút. Đã ghép HP/khiên vào cùng silhouette capsule (HUD và thanh trên đầu); tăng Shock R Pangolin lên1/1,2/1,4s (+0,2s/rank). Build Release/Debug và CTest581 checks/bản,0 failures; đã xem ảnh Otter/Pangolin. Chưa commit.
+
+**Chốt review 2026-11-29:** chủ dự án đã duyệt bản cuối và yêu cầu commit. D5-B/C/D (Otter/Pangolin/Cheetah, VFX/SFX/Ultimate), hỗ trợ hồi máu/khiên/DEF, HUD khiên bo tròn liền HP và R Pangolin choáng1/1,2/1,4s được duyệt để ghi Git. Release/Debug581 checks/bản,0 failures. Các dòng chờ review/chưa commit phía dưới là lịch sử; không tự mở D6/D7.

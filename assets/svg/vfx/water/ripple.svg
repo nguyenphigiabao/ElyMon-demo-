@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<path d="M 6,64 C 6,25 122,25 122,64 C 122,103 6,103 6,64 Z" fill="#2dc3d9" fill-opacity="0.22"/>
+<path d="M 9,64 C 12,31 115,31 119,64 M 15,75 C 40,99 97,93 115,74 M 29,60 C 45,45 93,46 101,60" fill="none" stroke="#dfffff" stroke-width="5"/>
+<path d="M 23,66 C 30,82 89,85 105,67" fill="none" stroke="#51dfe7" stroke-width="4"/>
+</svg>

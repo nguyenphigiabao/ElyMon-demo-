@@ -51,6 +51,9 @@ const std::vector<SkillStatInfo>& SkillStatRegistry() {
     // Order = tooltip order.
     static const std::vector<SkillStatInfo> registry = {
         {"damage", "Damage", "", true, false},
+        {"strikes", "Lightning strikes", "", true, false},
+        {"healRadius", "Heal radius", "", true, false},
+        {"healScaling", "Heal ATK Scaling", "% ATK", true, false},
         {"attackScaling", "Attack Scaling", "% ATK", true, false},
         {"heal", "Healing", "", true, false},
         {"shield", "Shield", "", true, false},

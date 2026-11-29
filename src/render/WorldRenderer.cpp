@@ -228,7 +228,8 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     }
     if (player != nullptr) {
         DrawPlayer(*player, scene.item, scene.toolTier, scene.session);
-        DrawStatusVisuals(player->Status(), player->Position(), player->Radius(), time);
+        DrawStatusVisuals(player->Status(), player->Position(), player->Radius(), time, false,
+                          scene.session && scene.session->HasPet() ? scene.session->ActivePet().Data()->element : Element::Neutral);
     }
     if (scene.session != nullptr) DrawProjectiles(*scene.session, time);
     if (scene.effects != nullptr) {

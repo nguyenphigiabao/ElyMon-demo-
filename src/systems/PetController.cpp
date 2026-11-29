@@ -11,6 +11,7 @@
 #include "systems/SkillSystem.h"
 #include "systems/UnitSystem.h"
 #include "systems/VfxLibrary.h"
+#include "systems/ElementVfx.h"
 #include "world/CollisionSystem.h"
 #include "world/World.h"
 
@@ -144,7 +145,7 @@ void PetController::UpdateDash(Pet& pet, float dt, World& world, CollisionSystem
             combat.ApplyHit(u.id, pet.dashPayload, start, units, effects);
             pet.dashHits.push_back(u.id);
             if (pet.dashPayload.element == Element::Lightning) {
-                effects.Bolt(start, u.position, CombatSystem::ElementAccent(Element::Lightning), 3.0f, 0.2f);
+                vfx::ElectricStrike(effects,start,u.position);
             }
         }
     }
@@ -172,6 +173,8 @@ void PetController::UpdateDash(Pet& pet, float dt, World& world, CollisionSystem
     const float dirAngle = std::atan2(pet.dashDirection.y, pet.dashDirection.x);
     if (fire) {
         vfx::BlazingDashStep(effects, start, dirAngle, dt, pet.dashFx);
+    } else if(pet.dashPayload.element==Element::Lightning) {
+        vfx::ElementTravel(effects,Element::Lightning,start,pet.dashDirection,false,dt,pet.dashFx);
     } else {
         BurstStyle streak;
         streak.colorA = CombatSystem::ElementColor(pet.dashPayload.element);

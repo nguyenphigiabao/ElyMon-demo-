@@ -8,6 +8,7 @@
 #include "systems/EffectsSystem.h"
 #include "systems/UnitSystem.h"
 #include "systems/VfxLibrary.h"
+#include "systems/ElementVfx.h"
 #include "world/World.h"
 
 namespace elymon {
@@ -255,14 +256,17 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
 
         const Vector2 previous = p.position;
         const bool inferno = p.look == ProjectileLook::InfernoOrb;
+        const bool tidal=p.look==ProjectileLook::TidalWave;
         Vector2 step = Scale(p.velocity, dt);
+        if(tidal && Length(step)>p.range-p.traveled)step=Scale(Normalize(step),std::max(0.0f,p.range-p.traveled));
         if (inferno && Length(step) > p.range - p.traveled) step = Scale(Normalize(step), std::max(0.0f, p.range - p.traveled));
         p.position = Add(p.position, step);
         p.traveled += Length(step);
         const bool fireLook = p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Fireball || inferno;
         const bool venomLook = p.look == ProjectileLook::Venom || p.look == ProjectileLook::PoisonOrb;
         const bool iceLook = p.look == ProjectileLook::Feather || p.look == ProjectileLook::Shard;
-        if (fireLook || venomLook || iceLook) {
+        const bool newLook=p.element==Element::Water || p.element==Element::Earth;
+        if (fireLook || venomLook || iceLook || newLook) {
             // Visual-only comet tail history (60 Hz) and the travel emitter.
             p.trailTimer += dt;
             if (p.trailTimer >= 1.0f / 60.0f) {
@@ -271,7 +275,9 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                 p.trail[0] = p.position;
                 p.trailCount = std::min(p.trailCount + 1, static_cast<int>(p.trail.size()));
             }
-            if (fireLook) {
+            if(newLook) {
+                vfx::ElementTravel(effects,p.element,p.position,p.velocity,p.homingUnit>=0,dt,p.fxAccum);
+            } else if (fireLook) {
                 vfx::FireTravel(effects, p.position, p.velocity, p.radius, p.look == ProjectileLook::Fireball || inferno, dt, p.fxAccum);
             } else if (iceLook) {
                 vfx::IceTravel(effects, p.position, p.velocity, p.look == ProjectileLook::Shard, dt, p.fxAccum);
@@ -282,6 +288,21 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
             SpawnTrail(p, effects);
         }
         if (p.homingPet) continue;
+        if(tidal){
+            // Sweep a flat wave front: rectangular strip of width150, no spherical end-cap.
+            const Vector2 axis=Normalize(p.velocity),side{-axis.y,axis.x};
+            for(const auto& u:units.Units()){
+                if(!u.alive || std::find(p.hits.begin(),p.hits.end(),u.id)!=p.hits.end())continue;
+                const Vector2 rel=Sub(u.position,previous);
+                const float along=rel.x*axis.x+rel.y*axis.y,across=std::fabs(rel.x*side.x+rel.y*side.y);
+                if(along>=-u.radius && along<=Length(step)+u.radius && across<=p.radius+u.radius){
+                    ApplyHit(u.id,p.payload,Sub(u.position,axis),units,effects);p.hits.push_back(u.id);
+                    vfx::ElementHit(effects,Element::Water,u.position,false);
+                }
+            }
+            if(p.traveled>=p.range-.001f){p.alive=false;effects.Sound("water/tidal_end",p.position,4,.7f);}
+            continue;
+        }
 
         if (inferno) {
             float contact = 2.0f;
@@ -313,6 +334,7 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                 break;
             }
             ApplyHit(u.id, p.payload, Sub(p.position, p.velocity), units, effects);
+            if(newLook){vfx::ElementHit(effects,p.element,p.position,p.homingUnit>=0);p.hits.push_back(u.id);if(!p.pierce){p.alive=false;break;}continue;}
             if (p.look == ProjectileLook::FlameBolt || p.look == ProjectileLook::Venom || iceLook) {
                 if (p.look == ProjectileLook::FlameBolt) vfx::FlameShotHit(effects, p.position);
                 else if (iceLook) vfx::IceHit(effects, p.position, p.look == ProjectileLook::Shard);
@@ -342,6 +364,7 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
         // Trees and rocks stop skill shots (homing basic attacks fly over them).
         const bool blocked = p.homingUnit < 0 && HitsWorld(world, p.position, p.radius * 0.6f, scratch);
         if (blocked || p.traveled >= p.range) {
+            if(newLook)vfx::ElementHit(effects,p.element,p.position,p.homingUnit>=0);
             if (iceLook) vfx::IceHit(effects, p.position, p.look == ProjectileLook::Shard);
             if (p.explodeRadius > 0.0f) Explode(p, world, units, effects);
             p.alive = false;
@@ -351,6 +374,20 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
                        projectiles_.end());
 
     for (GroundZone& z : zones_) {
+        if(z.strikes>0){
+            z.age+=dt;z.remaining-=dt;
+            while(z.strikesDone<z.strikes && z.age+0.0001f>=z.strikesDone*z.tickInterval){
+                // Each storm pulse strikes all currently living targets in the area.
+                for (const auto& u : units.Units()) {
+                    if (!u.alive || DistanceSq(u.position,z.position) > (z.radius+u.radius)*(z.radius+u.radius)) continue;
+                    const Vector2 at = u.position;
+                    ApplyHit(u.id,z.tick,z.position,units,effects);
+                    vfx::ElectricStrike(effects,{at.x-30,at.y-210},at,true);
+                }
+                ++z.strikesDone;
+            }
+            continue;
+        }
         z.remaining -= dt;
         z.age += dt;
         z.tickTimer -= dt;

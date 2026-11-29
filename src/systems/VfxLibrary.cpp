@@ -1,4 +1,5 @@
 #include "systems/VfxLibrary.h"
+#include "systems/ElementVfx.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1091,6 +1092,9 @@ void ChargeFizzle(EffectsSystem& fx, Vector2 at, bool venom) {
 }
 
 void UltimateChargeStart(EffectsSystem& fx, const std::string& skillId, const ChargeArea& area) {
+    if(skillId=="tidal_surge" || skillId=="earthen_rupture" || skillId=="thunderstorm") {
+        ElementChargeStart(fx,skillId=="tidal_surge"?Element::Water:skillId=="earthen_rupture"?Element::Earth:Element::Lightning,area.at);return;
+    }
     if (skillId == "glacial_bloom") GlacialChargeStart(fx, area.at);
     else if (skillId == "inferno") InfernoChargeStart(fx, area.at);
     else if (skillId == "petrifying_venom") PetrifyChargeStart(fx, area.at, area.angle);
@@ -1098,6 +1102,9 @@ void UltimateChargeStart(EffectsSystem& fx, const std::string& skillId, const Ch
 
 void UltimateCharge(EffectsSystem& fx, const std::string& skillId, const ChargeArea& area, float progress, float dt,
                     float& accumulator) {
+    if(skillId=="tidal_surge" || skillId=="earthen_rupture" || skillId=="thunderstorm") {
+        ElementCharge(fx,skillId=="tidal_surge"?Element::Water:skillId=="earthen_rupture"?Element::Earth:Element::Lightning,area.at,60,dt,accumulator);return;
+    }
     if (skillId == "glacial_bloom") GlacialCharge(fx, area.at, area.radius, progress, dt, accumulator);
     else if (skillId == "inferno") InfernoCharge(fx, area.at, area.radius, progress, dt, accumulator);
     else if (skillId == "petrifying_venom") PetrifyCharge(fx, area.at, area.angle, area.spread, area.range, progress, dt, accumulator);

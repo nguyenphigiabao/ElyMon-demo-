@@ -69,7 +69,7 @@ bool Button(Context& ctx, Rectangle rect, const std::string& label, ButtonAnim& 
             bool enabled = true, const char* tooltip = nullptr, float fontSize = 30.0f);
 
 void DrawBar(Context& ctx, Rectangle rect, float ratio, Color fill, Color back, const std::string& label,
-             float fontSize);
+             float fontSize, float shieldRatio = 0.0f);
 
 // Horizontal 0..1 slider. `dragging` is owned by the caller (one per slider). Returns true
 // when the value changed this frame (mouse drag/click, or keyboard left/right when focused).

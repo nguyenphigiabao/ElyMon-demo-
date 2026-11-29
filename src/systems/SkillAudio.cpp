@@ -9,6 +9,7 @@ using namespace elymon::sfx;
 
 void RegisterSkillSounds(AudioSystem& audio) {
     RegisterIceSounds(audio);
+    RegisterRemainingSounds(audio);
     audio.RegisterRecipe("fire/inferno_launch", [](Rng& rng, int v) {
         Buffer b = Make(0.65f);
         Noise(b, rng, 0.0f, 0.55f, 0.9f, {0.02f, 0.08f, 0.13f}, Filter::BandPass, 400.0f + 40.0f * v, 2300.0f, 1.2f);

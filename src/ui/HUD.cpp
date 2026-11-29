@@ -43,7 +43,7 @@ constexpr Color kGoldBorder{255, 200, 70, 255};
 
 std::string FormatValue(const std::string& key, float v, const char* suffix) {
     float shown = v;
-    if (key == "attackScaling") shown = v * 100.0f;
+    if (key == "attackScaling" || key == "healScaling") shown = v * 100.0f;
     char buf[48];
     if (std::fabs(shown - std::round(shown)) < 0.01f) {
         std::snprintf(buf, sizeof(buf), "%d%s", static_cast<int>(std::lround(shown)), suffix);
@@ -261,7 +261,7 @@ void HUD::DrawPlayerPanel(ui::Context& ctx, const GameSession& session) {
     std::snprintf(hpText, sizeof(hpText), "%d / %d", static_cast<int>(player.Hp() + 0.5f),
                   static_cast<int>(player.MaxHp() + 0.5f));
     const float ratio = player.MaxHp() > 0.0f ? player.Hp() / player.MaxHp() : 0.0f;
-    ui::DrawBar(ctx, hp, ratio, theme::kHpFill, theme::kHpBack, hpText, 19.0f);
+    ui::DrawBar(ctx, hp, ratio, theme::kHpFill, theme::kHpBack, hpText + (player.Status().ShieldAmount() > 0 ? " +" + std::to_string(static_cast<int>(std::ceil(player.Status().ShieldAmount()))) + " Shield" : std::string{}), 16.0f, player.Status().ShieldAmount() / std::max(1.0f, player.MaxHp()));
 }
 
 void HUD::DrawResources(ui::Context& ctx, const GameSession& session, const HudInfo& info) {
@@ -530,7 +530,7 @@ void HUD::DrawPetPanel(ui::Context& ctx, const GameSession& session) {
     } else {
         char text[48];
         std::snprintf(text, sizeof(text), "%d / %d", static_cast<int>(pet.Hp() + 0.5f), static_cast<int>(pet.MaxHp() + 0.5f));
-        ui::DrawBar(ctx, hp, pet.Hp() / std::max(1.0f, pet.MaxHp()), Color{110, 220, 100, 255}, theme::kHpBack, text, 16.0f);
+        ui::DrawBar(ctx, hp, pet.Hp() / std::max(1.0f, pet.MaxHp()), Color{110, 220, 100, 255}, theme::kHpBack, text + (pet.status.ShieldAmount() > 0 ? " +" + std::to_string(static_cast<int>(std::ceil(pet.status.ShieldAmount()))) + " Shield" : std::string{}), 14.0f, pet.status.ShieldAmount() / std::max(1.0f, pet.MaxHp()));
     }
     // EXP
     const Rectangle xp{textX, panel.y + ctx.S(102.0f), barW, ctx.S(18.0f)};

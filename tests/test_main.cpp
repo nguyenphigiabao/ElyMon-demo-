@@ -446,8 +446,7 @@ void TestDataFiles(PetDatabase& db) {
         const PetData* p = db.Pet(ids[i]);
         Check(p != nullptr && p->element == elements[i], std::string(ids[i]) + " exists with the right element");
         if (p == nullptr) continue;
-        // Ultimates arrive pet by pet in Phase 3.5H-D (Red Fox D3, Cobra D4); the others stay empty for now.
-        const bool hasUltimate = std::string(ids[i]) == "red_fox" || std::string(ids[i]) == "cobra" || std::string(ids[i]) == "snowy_owl";
+        const bool hasUltimate = true; // All six starters now have approved Base ultimates.
         Check(db.Skill(p->basicAttack) && db.Skill(p->passive) && db.Skill(p->skills[0]) && db.Skill(p->skills[1]) &&
                   db.Skill(p->skills[2]) && (hasUltimate ? db.Skill(p->skills[3]) != nullptr : p->skills[3].empty()),
               std::string(ids[i]) + ": basic, passive, Q, E, F exist" + (hasUltimate ? " and R" : ", R not yet"));
@@ -1033,6 +1032,191 @@ void TestIceAudio() {
     }
 }
 
+
+void TestRemainingUltimates(const PetDatabase& db) {
+    std::printf("[Otter, Pangolin, Cheetah approved ultimates]\n");
+    GameConfig cfg; LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world; world.Generate(cfg.world);
+    SkillSystem skills; skills.Init(&db, &cfg.pets);
+    Player player; player.Reset(cfg.player, cfg.progression, world.TrainingCenter());
+    for (const char* id : {"otter", "pangolin", "cheetah"}) {
+        Pet pet; pet.Init(db.Pet(id), cfg.pets);
+        for (int rank = 0; rank < 3; ++rank) {
+            UnitSystem units; units.SpawnTrainingGround(world, cfg.world.training);
+            CombatSystem combat; EffectsSystem fx;
+            const int level = rank == 0 ? 10 : rank == 1 ? 25 : 40;
+            pet.SetLevel(level - 1);
+            Check(pet.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, std::string(id) + " rank level gate");
+            pet.SetLevel(level); pet.StartCooldown(SkillSlot::R, 12);
+            const int points = pet.AvailableSkillPoints();
+            Check(pet.Upgrade(SkillSlot::R) && pet.AvailableSkillPoints() == points - 1 && pet.CooldownRemaining(SkillSlot::R) == 12,
+                  "new R consumes one point and preserves cooldown");
+            pet.StartCooldown(SkillSlot::R, 0); pet.position = world.TrainingCenter();
+            const Vector2 origin = pet.position;
+            for (const auto& view : units.Units()) {
+                auto* u = units.Get(view.id); u->position = Add(origin, {2000,2000});
+                u->hp = u->maxHp = 10000; u->status.Clear();
+            }
+            auto* target = units.Get(0); auto* outside = units.Get(1);
+            target->position = Add(origin, {150,0}); outside->position = Add(origin, {-150,0});
+            const SkillData* data = skills.Skill(pet, SkillSlot::R);
+            const float expected = (data->Get("damage",rank) + data->Get("attackScaling",rank)*pet.Attack())*100/(100+target->defense);
+            Check(skills.Cast(pet, SkillSlot::R, Add(origin,{300,0}), player,units,combat,fx) == CastResult::Cast,"new R starts charge");
+            skills.UpdateCharge(pet,.34f,player,units,combat,fx);
+            Check(pet.Charging() && target->hp == 10000 && combat.Projectiles().empty() && combat.Zones().empty(),"no damage or projectile before .35 second");
+            skills.UpdateCharge(pet,.02f,player,units,combat,fx);
+            Check(!pet.Charging() && pet.CooldownRemaining(SkillSlot::R) == 55-rank*5,"new R fires and retains approved cooldown");
+            if (std::string(id) == "otter") {
+                Check(combat.Projectiles().size()==1 && combat.Projectiles()[0].radius==120,"Tidal wave width 240");
+                combat.Update(.3f,world,units,&pet,fx);
+                Check(std::fabs(10000-target->hp-expected)<.02f && outside->hp==10000,"wave sweeps forward and excludes targets behind");
+                const float hp=target->hp;
+                combat.Update(.1f,world,units,&pet,fx);
+                Check(target->hp==hp,"piercing wave cannot hit the same enemy twice");
+                combat.Update(1,world,units,&pet,fx);
+                Check(combat.Projectiles().empty(),"wave ends at 560 range");
+            } else if (std::string(id) == "pangolin") {
+                Check(std::fabs(10000-target->hp-expected)<.02f && outside->hp==10000,"rupture damages the front cone only");
+                const auto* stun=target->status.Find(StatusType::Shock);
+                Check(stun && std::fabs(stun->duration-(1.0f+.2f*rank))<.001f,"rupture approved stun duration");
+                Check(!pet.status.Has(StatusType::Fortify) && Distance(target->position,Add(origin,{150,0}))<.01f,"rupture adds neither DEF nor knockback");
+            } else {
+                Check(combat.Zones().size()==1 && combat.Zones()[0].radius==200,"storm retains chosen 200-radius area");
+                combat.Update(5.01f,world,units,&pet,fx);
+                Check(std::fabs(10000-target->hp-expected*(11+2*rank))<.03f,"isolated enemy receives exactly 11/13/15 pulses over five seconds");
+                Check(outside->hp==10000 && combat.Zones().empty(),"storm excludes out-of-area enemy and expires");
+            }
+            combat.Clear(); pet.StartCooldown(SkillSlot::R,0);
+            skills.Cast(pet,SkillSlot::R,Add(origin,{300,0}),player,units,combat,fx);
+            pet.status.Apply(StatusType::Freeze,1,1);
+            skills.UpdateCharge(pet,.1f,player,units,combat,fx);
+            Check(!pet.Charging() && pet.CooldownRemaining(SkillSlot::R)==2 && combat.Zones().empty() && combat.Projectiles().empty(),"new R hard-CC cancellation");
+            pet.status.Clear(); pet.StartCooldown(SkillSlot::R,0);
+        }
+    }
+}
+
+
+void TestRemainingEdges(const PetDatabase& db) {
+    GameConfig cfg; LoadGameConfig(Paths::Data("balance.json"),cfg);
+    World world; world.Generate(cfg.world);
+    UnitSystem units; units.SpawnTrainingGround(world,cfg.world.training);
+    SkillSystem skills; skills.Init(&db,&cfg.pets);
+    CombatSystem combat; EffectsSystem fx; Pet pet;
+    Player player; player.Reset(cfg.player,cfg.progression,world.TrainingCenter());
+    const Vector2 origin=world.TrainingCenter();
+    auto resetTargets=[&]() {
+        for(const auto& v:units.Units()) {auto* u=units.Get(v.id);u->position=Add(origin,{2000,2000});u->hp=u->maxHp=10000;u->alive=true;u->status.Clear();}
+        combat.Clear();fx.Clear();
+    };
+    pet.Init(db.Pet("otter"),cfg.pets,40);pet.Upgrade(SkillSlot::R);pet.position=origin;
+    player.TakeDamage(80);pet.TakeDamage((pet.MaxHp()-100)*(100+pet.Defense())/100);
+    const float before=player.Hp();
+    skills.Cast(pet,SkillSlot::R,Add(origin,{1000,0}),player,units,combat,fx);
+    Check(player.Hp()==before && std::fabs(pet.Hp()-100)<.01f,"Tidal healing waits for charge release");
+    pet.position=Add(origin,{0,50});
+    skills.UpdateCharge(pet,.36f,player,units,combat,fx);
+    const float heal=40+.4f*pet.Attack();
+    Check(std::fabs(pet.Hp()-100-heal)<.01f && std::fabs(player.Hp()-std::min(player.MaxHp(),before+heal))<.01f,"Tidal heals pet and nearby player with ATK scaling");
+    Check(combat.Projectiles()[0].velocity.x==600 && combat.Projectiles()[0].velocity.y==0,"Tidal direction stays locked under displacement");
+    resetTargets();pet.StartCooldown(SkillSlot::R,0);pet.position=origin;
+    player.SetPosition(Add(origin,{451,0}));player.TakeDamage(70);const float farHp=player.Hp();
+    skills.Cast(pet,SkillSlot::R,Add(origin,{1000,0}),player,units,combat,fx);
+    skills.UpdateCharge(pet,.36f,player,units,combat,fx);
+    Check(player.Hp()==farHp,"Tidal heal excludes player beyond 450");
+    auto* a=units.Get(0);auto* b=units.Get(1);auto* c=units.Get(2);
+    a->position=Add(origin,{100,0});b->position=Add(origin,{300,0});c->position=Add(origin,{200,121+c->radius});
+    combat.Update(1.0f,world,units,&pet,fx);
+    Check(a->hp<10000 && b->hp<10000 && c->hp==10000,"Tidal swept strip pierces multiple targets while respecting width");
+    resetTargets();
+    for(const auto& prop:world.Props()) if(prop.active && prop.colliderRadius>0) {
+        Projectile wave;wave.look=ProjectileLook::TidalWave;wave.element=Element::Water;wave.position=Add(prop.position,{-200,0});
+        wave.velocity={600,0};wave.speed=600;wave.range=480;wave.radius=75;wave.payload.damage=50;
+        a->position=Add(prop.position,{120,0});combat.Fire(wave);combat.Update(.65f,world,units,&pet,fx);
+        Check(a->hp<10000 && combat.Projectiles().size()==1,"Tidal passes through solid obstacles");break;
+    }
+    resetTargets();pet.Init(db.Pet("cheetah"),cfg.pets,40);pet.Upgrade(SkillSlot::R);pet.position=origin;
+    skills.Cast(pet,SkillSlot::R,Add(origin,{1000,0}),player,units,combat,fx);
+    pet.position=Add(origin,{0,100});skills.UpdateCharge(pet,.36f,player,units,combat,fx);
+    const Vector2 center=Add(origin,{380,0});
+    Check(combat.Zones().size()==1 && Distance(combat.Zones()[0].position,center)<.01f,"storm point clamps at 380 and stays fixed under displacement");
+    a->position=center;b->position=Add(center,{40,0});c->position=Add(center,{0,40});
+    const float hit=(40+.3f*pet.Attack())*100/(100+a->defense);
+    combat.Update(.01f,world,units,&pet,fx);
+    Check(a->hp<10000 && b->hp<10000 && c->hp<10000,"storm pulse strikes all enemies");
+    combat.Update(.5f,world,units,&pet,fx);
+    Check(b->hp<10000 && c->hp<10000 && a->status.Has(StatusType::Shock),"storm pulses maintain stun");
+    const float deadHp=c->hp; c->alive=false;
+    combat.Update(.5f,world,units,&pet,fx);
+    Check(std::fabs(10000-a->hp-3*hit)<.02f && c->hp==deadHp,"storm skips defeated targets");
+    b->position=Add(center,{1000,0});const float bHp=b->hp;
+    combat.Update(4,world,units,&pet,fx);
+    Check(std::fabs(10000-a->hp-11*hit)<.03f && b->hp==bHp && combat.Zones().empty(),"storm rechecks moving targets and includes final pulse at five seconds");
+}
+
+
+void TestSharedShields(const PetDatabase& db) {
+    GameConfig cfg; LoadGameConfig(Paths::Data("balance.json"),cfg);
+    SkillSystem skills; skills.Init(&db,&cfg.pets);
+    UnitSystem units; CombatSystem combat; EffectsSystem fx;
+    for (const char* id : {"otter","pangolin"}) {
+        Pet pet; pet.Init(db.Pet(id),cfg.pets,50); pet.position={1000,1000};
+        Player player; player.Reset(cfg.player,cfg.progression,pet.position);
+        const bool water=std::string(id)=="otter";
+        const SkillSlot slot=water?SkillSlot::F:SkillSlot::E;
+        for(int rank=0;rank<5;++rank) {
+            pet.Upgrade(slot);pet.StartCooldown(slot,0);pet.status.Clear();player.Status().Clear();
+            pet.Heal(pet.MaxHp());pet.TakeDamage(300);player.Heal(1000);player.TakeDamage(60);
+            const float oldPet=pet.Hp(),oldPlayer=player.Hp();
+            Check(skills.Cast(pet,slot,pet.position,player,units,combat,fx)==CastResult::Cast,"shared shield casts at every rank");
+            const float shield=water?40+15*rank:50+20*rank;
+            Check(std::fabs(player.Status().ShieldAmount()-shield)<.01f && std::fabs(pet.status.ShieldAmount()-shield*(water?.5f:1))<.01f,"both allies receive rank-correct shields");
+            if(water) {
+                const float heal=35+15*rank+.4f*pet.Attack();
+                Check(std::fabs(pet.Hp()-std::min(pet.MaxHp(),oldPet+heal))<.01f && std::fabs(player.Hp()-std::min(player.MaxHp(),oldPlayer+heal))<.01f,"Bubble Shield heals both allies once, capped at max HP");
+            } else Check(player.Status().Has(StatusType::Fortify) && pet.status.Has(StatusType::Fortify),"Earth Armor grants both allies Defense");
+            const float hp=player.Hp();const float def=player.Defense();
+            player.TakeDamage(20*(100+def)/100);
+            Check(std::fabs(player.Hp()-hp)<.01f && std::fabs(player.Status().ShieldAmount()-(shield-20))<.01f,"post-armor damage consumes gray shield before health");
+            player.TakeDamage((shield-20+10)*(100+def)/100);
+            Check(player.Status().ShieldAmount()==0 && std::fabs(player.Hp()-(hp-10))<.01f,"burst damage breaks shield and spills remainder into health");
+            pet.StartCooldown(slot,0);pet.status.Clear();player.Status().Clear();player.SetPosition({1451,1000});
+            const float farHp=player.Hp();skills.Cast(pet,slot,pet.position,player,units,combat,fx);
+            Check(player.Status().ShieldAmount()==0 && player.Hp()==farHp && !player.Status().Has(StatusType::Fortify),"shared skills exclude player outside 450");
+            player.SetPosition(pet.position);
+        }
+    }
+    Pet pet;pet.Init(db.Pet("pangolin"),cfg.pets,10);pet.Upgrade(SkillSlot::E);pet.position={1000,1000};
+    Player player;player.Reset(cfg.player,cfg.progression,pet.position);
+    skills.Cast(pet,SkillSlot::E,pet.position,player,units,combat,fx);
+    for(int i=0;i<60;++i) {player.Status().Update(.1f);skills.UpdatePassiveAura(pet,player);}
+    const auto* fortify=player.Status().Find(StatusType::Fortify);
+    const auto* passive=skills.Passive(pet);
+    Check(player.Status().ShieldAmount()==0 && fortify && std::fabs(fortify->strength-(passive->Get("defenseBonus",0)+9*passive->Get("defensePerLevel",0)))<.01f,"Earth shield expires and passive cannot keep stronger temporary DEF alive");
+}
+
+void TestRemainingAudio() {
+    std::printf("[Remaining element audio sample validity and audible energy]\n");
+    const auto recipes = RemainingSoundRecipes();
+    Check(recipes.size() == 27, "Three elements have 27 original sound recipes");
+    for (const auto& recipe : recipes) {
+        for (int v = 0; v < recipe.variations; ++v) {
+            sfx::Rng rng(static_cast<std::uint32_t>(std::hash<std::string>{}(recipe.name)) + 7919u * static_cast<unsigned>(v + 1));
+            const auto samples = recipe.render(rng, v);
+            bool finite = !samples.empty();
+            double energy = 0.0;
+            float peak = 0.0f;
+            for (float sample : samples) {
+                finite = finite && std::isfinite(sample);
+                energy += static_cast<double>(sample) * sample;
+                peak = std::max(peak, std::fabs(sample));
+            }
+            const double rms = std::sqrt(energy / std::max<std::size_t>(1, samples.size()));
+            Check(finite && peak <= 0.96f && rms >= 0.015, std::string(recipe.name) + " variant " + std::to_string(v) + " finite, unclipped, non-silent");
+        }
+    }
+}
+
 void TestIceStatusAudio(const PetDatabase& db) {
     std::printf("[Owl Q/E/R fracture sounds and approved F status sounds]\n");
     GameConfig cfg;
@@ -1182,6 +1366,10 @@ int main() {
     TestCobraUltimate(db);
     TestOwlKit(db);
     TestIceAudio();
+    TestRemainingAudio();
+    TestRemainingUltimates(db);
+    TestRemainingEdges(db);
+    TestSharedShields(db);
     TestIceStatusAudio(db);
     TestInfernoProjectile(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);

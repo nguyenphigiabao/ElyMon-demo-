@@ -8,6 +8,7 @@
 #include "core/MathUtils.h"
 #include "systems/AudioSystem.h"
 #include "systems/VfxLibrary.h"
+#include "systems/ElementVfx.h"
 #include "world/World.h"
 
 namespace elymon {
@@ -58,6 +59,8 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     appleCooldown_ = 0.0f;
     feederCooldown_ = 0.0f;
 
+    elementPetBuff_ = elementPlayerBuff_ = false;
+    waterRegenFx_ = 0.0f;
     pet_ = Pet{};
     const PetData* data = (petDb_ != nullptr && !starterPetId.empty()) ? petDb_->Pet(starterPetId) : nullptr;
     if (data != nullptr) {
@@ -182,6 +185,23 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
     for (int i = 0; i < events.applesDelivered; ++i) FeedPet();
 
     resources_.Update(dt, world, player_.Position(), player_.Radius());
+    if (pet_.Valid()) {
+        const Element e = pet_.Data()->element;
+        if (e == Element::Water || e == Element::Earth || e == Element::Lightning) {
+            const bool buff = pet_.status.Has(StatusType::Shield) || pet_.status.Has(StatusType::Overcharge) || pet_.status.Has(StatusType::Fortify);
+            const bool ally = player_.Status().Has(StatusType::Shield) || player_.Status().Has(StatusType::Fortify) || player_.Status().Has(StatusType::Haste);
+            if (elementPetBuff_ && !buff) vfx::ElementBuff(effects_, e, pet_.position, pet_.Radius(), true);
+            if (elementPlayerBuff_ && !ally) vfx::ElementBuff(effects_, e, player_.Position(), player_.Radius(), true);
+            if (ally && !elementPlayerBuff_ && e != Element::Water)
+                vfx::ElementBuff(effects_, e, player_.Position(), player_.Radius());
+            elementPetBuff_ = buff; elementPlayerBuff_ = ally;
+            waterRegenFx_ -= dt;
+            if (e == Element::Water && player_.Status().Has(StatusType::Regeneration) && waterRegenFx_ <= 0.0f) {
+                vfx::WaterHeal(effects_, player_.Position(), player_.Radius(), true);
+                waterRegenFx_ = 1.4f;
+            }
+        }
+    }
     effects_.Update(dt);
     // Sounds queued next to the visuals this frame go to the mixer (positional).
     for (const SoundCue& cue : effects_.TakeSounds()) {

@@ -155,6 +155,8 @@ private:
     float feederCooldown_ = 0.0f;
     float eatAnim_ = 0.0f;
     float feederAnim_ = 0.0f;
+    bool elementPetBuff_ = false, elementPlayerBuff_ = false;
+    float waterRegenFx_ = 0.0f;
 };
 
 }  // namespace elymon

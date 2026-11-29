@@ -9,6 +9,35 @@ namespace elymon::gfx {
 
 using namespace elymon::math;
 
+void FillSplitCapsule(Rectangle b, float splitX, Color left, Color right) {
+    if (b.width <= 0.0f || b.height <= 0.0f) return;
+    const float rx = std::min(b.height * 0.5f, b.width * 0.5f);
+    const float ry = b.height * 0.5f;
+    std::vector<Vector2> outline;
+    outline.reserve(34);
+    for (int side = 0; side < 2; ++side) {
+        for (int i = 0; i <= 16; ++i) {
+            const float a = -kPi * 0.5f + side * kPi + i * kPi / 16.0f;
+            outline.push_back({b.x + (side == 0 ? b.width - rx : rx) + std::cos(a) * rx,
+                               b.y + ry + std::sin(a) * ry});
+        }
+    }
+    FillFan(Centroid(outline), outline, right);
+    // Clip only the green portion of that same silhouette: no internal rounded cap or gap.
+    std::vector<Vector2> clipped;
+    clipped.reserve(36);
+    Vector2 previous = outline.back();
+    for (const Vector2 current : outline) {
+        if ((previous.x <= splitX) != (current.x <= splitX)) {
+            const float t = (splitX - previous.x) / (current.x - previous.x);
+            clipped.push_back({splitX, previous.y + (current.y - previous.y) * t});
+        }
+        if (current.x <= splitX) clipped.push_back(current);
+        previous = current;
+    }
+    if (clipped.size() >= 3) FillFan(Centroid(clipped), clipped, left);
+}
+
 std::vector<Vector2> MakeStar(Vector2 center, int points, float outerRadius, float innerRadius, float rotation,
                               float sharpness, int samples) {
     std::vector<Vector2> ring;

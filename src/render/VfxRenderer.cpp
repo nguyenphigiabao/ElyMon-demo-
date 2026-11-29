@@ -87,7 +87,12 @@ void WorldRenderer::DrawVfx(const EffectsSystem& effects, VfxLayer layer) {
             c.a = static_cast<unsigned char>(static_cast<float>(c.a) * alpha);
             if (c.a == 0) continue;
             float size = p.size * (1.0f + (p.sizeEnd - 1.0f) * t);
-            if (p.popIn > 0.0f && t < p.popIn) size *= std::max(0.0f, PopIn(t / p.popIn));
+            if (p.sprite == VfxSprite::EarthPillar) {
+                // Cracks appear first, followed by each row of anchored rising rocks.
+                const float age = p.maxLife - p.life;
+                const float delay = (p.popIn - 0.15f) * 1.5f;
+                size *= std::max(0.0f, PopIn(std::clamp((age - delay) / 0.18f, 0.0f, 1.0f)));
+            } else if (p.popIn > 0.0f && t < p.popIn) size *= std::max(0.0f, PopIn(t / p.popIn));
             if (size <= 0.05f) continue;
             // Flipbook / variant: consecutive sprites starting at p.sprite.
             int frame = p.frame0;
@@ -104,7 +109,8 @@ void WorldRenderer::DrawVfx(const EffectsSystem& effects, VfxLayer layer) {
                 if (speed > 1.0f) rotation = std::atan2(p.velocity.y, p.velocity.x);
                 w *= 1.0f + p.stretch * speed;
             }
-            DrawTexturePro(tex, src, {p.position.x, p.position.y, w, h}, {w * 0.5f, h * 0.5f}, rotation * kRadToDeg, c);
+            if (sprite == VfxSprite::WaterWave) rotation += kPi * 0.5f;
+            DrawTexturePro(tex, src, {p.position.x, p.position.y, w, h}, {w * 0.5f, h * (p.sprite == VfxSprite::EarthPillar ? 0.88f : 0.5f)}, rotation * kRadToDeg, c);
         }
 
         EndBlend(blend);
@@ -373,6 +379,30 @@ void WorldRenderer::DrawChargeTelegraph(const GameSession& session, float time) 
     const int r = std::max(0, pet.SkillRank(static_cast<SkillSlot>(pet.chargeSlot)) - 1);
     const float radius = s->Get("radius", r, 150.0f);
     const float progress = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
+    if (s->id == "tidal_surge") {
+        const Vector2 side{-pet.chargeDirection.y, pet.chargeDirection.x};
+        const Vector2 end = Add(pet.position, Scale(pet.chargeDirection, s->Get("range", r)));
+        for (float sign : {-1.0f, 1.0f})
+            DrawLineEx(Add(pet.position, Scale(side, s->Get("projectileRadius", r, 120) * sign)), Add(end, Scale(side, s->Get("projectileRadius", r, 120) * sign)), 2, Color{153,245,255,120});
+        DrawVfxSprite(VfxSprite::WaterSplash, pet.position, 40 + 65 * progress, 0, WHITE);
+        return;
+    }
+    if (s->id == "earthen_rupture") {
+        const float range = s->Get("range", r);
+        const float angle = std::atan2(pet.chargeDirection.y, pet.chargeDirection.x) * kRadToDeg;
+        DrawCircleSector(pet.position, range, angle - s->Get("angle", r) * .5f, angle + s->Get("angle", r) * .5f, 32, Color{174,118,65,35});
+        DrawRing(pet.position, range - 2, range, angle - s->Get("angle", r) * .5f, angle + s->Get("angle", r) * .5f, 32, Color{239,196,129,160});
+        for (int i = -2; i <= 2; ++i) {
+            const Vector2 at = Add(pet.position, Scale(FromAngle((angle + i * 14) * kDegToRad), range * 0.55f));
+            DrawVfxSprite(VfxSprite::EarthCracks, at, range * 0.45f * progress, angle, WHITE);
+        }
+        return;
+    }
+    if (s->id == "thunderstorm") {
+        GroundZone zone; zone.position = pet.chargeAim; zone.radius = radius;
+        DrawStormZone(zone, 0.4f + 0.6f * progress, time);
+        return;
+    }
     if (s->id == "glacial_bloom") {
         const Vector2 at = pet.position;
         DrawVfxSprite(VfxSprite::IceFrost, at, radius * 2.0f, 0.0f, gfx::WithAlpha(WHITE, 0.4f + 0.6f * progress));

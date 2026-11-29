@@ -21,5 +21,7 @@ struct SkillSoundRecipe {
     int variations;
 };
 std::vector<SkillSoundRecipe> IceSoundRecipes();
+std::vector<SkillSoundRecipe> RemainingSoundRecipes();
+void RegisterRemainingSounds(AudioSystem& audio);
 
 }  // namespace elymon

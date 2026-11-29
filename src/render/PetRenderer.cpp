@@ -272,11 +272,14 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     // --- attack / cast / hop / breath
     const float strike = std::sin(kPi * pet.attackAnim);
     const float cast = std::sin(kPi * pet.castAnim);
-    const float lunge = strike * R * 0.18f + cast * R * 0.10f;
+    const bool earthSlam = rig.petId == "pangolin";
+    const float windup = earthSlam && pet.Charging() ? 1.0f - pet.chargeRemaining / std::max(.01f, pet.chargeTotal) : 0.0f;
+    const float slam = earthSlam && !pet.Charging() ? cast : 0.0f;
+    const float lunge = strike * R * 0.18f + cast * R * 0.10f + slam * R * .15f - windup * R * .1f;
     const float hop = std::fabs(std::sin(gait)) * mo.hop * R * moving;
     const float breath = std::sin(pet.animTime * 2.4f) * (1.0f - moving);
     const float sx = 1.0f + 0.05f * moving * std::cos(2.0f * gait) + 0.06f * strike - breath * mo.breathe * 0.4f;
-    const float sy = 1.0f - 0.035f * moving * std::cos(2.0f * gait) - 0.03f * strike + breath * mo.breathe;
+    const float sy = 1.0f - 0.035f * moving * std::cos(2.0f * gait) - 0.03f * strike + breath * mo.breathe - slam * .14f + windup * .08f;
 
     // Snakes: the whole body sways; the head counter-rotates so it stays on target.
     float wiggle = 0.0f;
@@ -289,7 +292,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     const float body = st.bodyAngle + wiggle;
     const Vector2 fwd = FromAngle(body);
     const Vector2 ground = Add(Add(pet.position, Scale(fwd, lunge)), Scale({-fwd.y, fwd.x}, lateral));
-    const Vector2 bodyPos{ground.x, ground.y - hop};
+    const Vector2 bodyPos{ground.x, ground.y - hop - windup * R * .2f + slam * R * .08f};
     auto B = [&](Vector2 art) { return Add(bodyPos, Rot({art.x * k * sx, art.y * k * sy}, body)); };
 
     DrawPetAura(pet, pet.position, R, time);
@@ -431,7 +434,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
             FillCircleAlpha(back, R * (0.7f - 0.15f * static_cast<float>(i)), CombatSystem::ElementColor(pet.Data()->element), 0.25f);
         }
     }
-    DrawStatusVisuals(pet.status, pet.position, R, time);
+    DrawStatusVisuals(pet.status, pet.position, R, time, false, pet.Data()->element);
 }
 
 }  // namespace elymon

@@ -238,3 +238,73 @@ và âm/preset Fire/Poison không đổi trong lượt này. **Lượt này ch�
 không thay hình/gameplay**; mẫu WAV và ảnh chạy Lab ở `Claude outputs/d5a-basic-f/`.
 Tài liệu cập nhật: báo cáo này, PROGRESS, AUDIO_ASSET_MANIFEST, SKILL_VFX_SFX_PLAN,
 AGENTS, CLAUDE, DEVELOPMENT. Chưa commit/merge/push; dừng để review F/Basic.
+
+## 8. D5-B/C/D — Otter, Pangolin, Cheetah (2026-11-29)
+
+### Phạm vi và quyết định
+
+Chủ dự án yêu cầu làm Basic/Passive/Q/E/F/R cả ba pet cùng lượt, thay giới hạn dừng từng pet của text D5 ban đầu. Cheetah R được duyệt như D1; Pangolin được yêu cầu đập đất phía trước, rồi duyệt thông số mới. Tên Earthen Rupture thay Earthen Bastion; không có tăng DEF hoặc đẩy lùi của đề xuất cũ.
+
+| R | Thông số thực thi |
+|---|---|
+| Tidal Surge | Tụ0,35s; sóng rộng150, đi480 tốc600, xuyên địch/vật cản, mỗi địch một lần. Damage50/75/100 +50%ATK, đẩy160/190/220. Khi phát hồi pet/player trong450:40/60/80 +40%ATK. |
+| Earthen Rupture | Tụ0,35s; quạt80°, tầm260/280/300; damage60/90/120 +60%ATK, Shock0,8/1/1,2s. Đất nứt rồi đá trồi, rung camera nhẹ. Đá chỉ là VFX. |
+| Thunderstorm | Tụ0,35s; chọn điểm tầm380/r200;5/6/7 tia trong2s. Mỗi tia28/34/40 +20%ATK, Shock0,3s. Luân phiên địch sống trong vùng; một địch nhận mọi tia. |
+
+Ba R CD55/50/45s, Base học Lv10/25/40 bằng Skill Point; chung quy tắc hủy hard CC/KO. JSON hiện36 skills/16 statuses,33 records kỹ năng cũ giữ nguyên.
+
+### VFX/SFX
+
+- Otter: basic bong bóng/Q tia nước; E sóng hồi máu; F màng nước/tan; passive giọt và vòng nước theo Regeneration; R sóng cuộn bọt trắng.
+- Pangolin: basic đá nhỏ/Q tảng đá nhiều mặt và bụi; E giáp đá; passive đá nhỏ quanh player có Fortify; F nứt đất/đá văng; R nứt đất trước rồi ba hàng đá trồi theo quạt phía trước, animation nén người/đập xuống.
+- Cheetah: basic điện cào/Q vệt điện lao; E tia nối; F hồ quang quanh thân; passive điện nhẹ theo Haste; R vùng mây thấp và tia sét nhánh với lõi trắng xanh.
+- 11 SVG VFX nguyên bản và3 icon R, bake qua atlas khi khởi động.
+- 27 recipe âm nguyên bản, mỗi recipe3 biến thể: nước/bọt/sóng, đá/va đập/vụn, điện/static/sấm. Không có tài nguyên tải ngoài mới.
+
+### File và kiểm chứng
+
+Code mới: `ElementVfx.h/.cpp`, `ElementAudio.cpp`, `ElementRenderer.cpp`.
+Điểm nối thay đổi: SkillSystem/CombatSystem/PetController/GameSession, VfxLibrary,
+VfxRenderer/CombatRenderer/PetRenderer/WorldRenderer, SkillAudio/EffectsSystem.
+PetDatabase đăng ký strikes/healRadius/healScaling; test bắt và sửa trường strikes từng bị bỏ qua.
+Assets: `assets/svg/vfx/{water,earth,lightning}` và ba icon trong `assets/svg/icons/skills`.
+Generator: `tools/gen_remaining_vfx.py`, `tools/gen_skill_icons.py`; dữ liệu pets/skills và tests/test_main.cpp.
+
+Release/Debug build và CTest đạt **520 checks/bản,0 failures**. Bao gồm học/điểm/CD,
+tụ lực/hủy, phạm vi quạt/choáng, sóng sweep/xuyên vật cản/không trúng lặp/tầm ngang,
+hồi máu/phạm vi/khóa hướng, bão sét đủ tia/luân phiên/địch chết hoặc rời vùng/tia cuối.
+81 biến thể âm đều hữu hạn, peak<=0,96 và RMS>=0,015. Chưa thay thế việc nghe review.
+Đối chiếu JSON giữ nguyên33 skill cũ; hash IceAudio/IceVfx/IceRenderer/InfernoRenderer/icon Inferno giữ nguyên.
+
+Đã mở ảnh Q/E/F/R và ảnh Basic bổ sung tại `Claude outputs/d5bcd/`; một số ảnh Basic chụp trước khi pet vào tầm nên không xác nhận được khoảnh khắc trúng. Đã sửa sau xem hình: crack nằm dưới nhân vật/nét mảnh, sóng E nhỏ hơn và quay đúng hướng. WAV mẫu27 recipe ở `Claude outputs/d5bcd/audio/`.
+
+Lab High, lặp BQEFR mỗi110 frame, mỗi pet780 frame đo: Otter142,5FPS/p95 7,36ms/peak180 particles/12 voices; Pangolin142,8FPS/p95 7,31ms/198/8; Cheetah142,8FPS/p95 7,28ms/61/4. Đây là số đo cục bộ, không phải D7 hoặc kiểm chứng cap voice toàn cục. Log chỉ có cảnh báo font atlas tự tăng kích thước.
+
+Chưa nghe trực tiếp âm, chưa có duyệt chất lượng ba pet từ chủ dự án; ảnh tĩnh không thay thế chơi thử animation/cân bằng. Chưa commit/merge/push; dừng review, không mở D6/D7.
+
+Kiểm tra Low: đã mở ba ảnh `otter-low.png`, `pangolin-low.png`, `cheetah-low.png`; sóng/cột đá/tia sét chính vẫn có đầy đủ, giảm hạt phụ. Không đổi gameplay theo quality.
+
+## 9. Revision theo review ba pet và khiên xám — 2026-11-29
+
+Chủ dự án yêu cầu tăng particle/balance và khả năng hỗ trợ. Những thay đổi gameplay dưới đây được thực hiện theo yêu cầu này; thông số cụ thể do Codex chọn làm bản thử, chưa có xác nhận cân bằng của chủ dự án. Mục8 là bản trước revision.
+
+- Otter Q/E/F/R tăng bong bóng thật dùng sprite WaterOrb, thời gian sống dài hơn, nhiều hạt khi tung/travel/impact. F Bubble Shield giữ lượng khiên cũ và thêm hồi tức thì35/50/65/80/95 +40%ATK cho pet và player trong450. R tăng rộng150→240, tầm480→560; VFX và telegraph theo đúng kích thước mới. Giữ damage/CD R.
+- Cheetah R tồn tại5s,11/13/15 đợt (đầu/cuối tại0/5s), mỗi đợt đánh mọi địch sống đang trong vùng200, thay luân phiên từng mục tiêu. Damage mỗi đợt40/50/60 +30%ATK; Shock0,55s để nối choáng trên địch thường còn trong vùng. Giữ tầm380/CD. Tia dài/dày hơn, flash lớn hơn và nhiều hạt điện. Quy tắc hard CC/boss cũ giữ nguyên.
+- Pangolin Q/F/R tăng sỏi khi tung/trúng/travel; E thêm khiên50/70/90/110/130 và DEF10/14/18/22/26 trong5s cho player trong450, pet giữ phần cũ. Không cộng dồn vô hạn; tuân theo status stacking hiện có. Passive không còn làm buff DEF mạnh của E sống mãi. R quạt80→110°, tầm260/280/300→340/370/400; damage/stun/CD giữ.
+- Khiên xám ở HUD player/pet và thanh máu trên đầu, kèm số Shield. Dùng ShieldAmount thực; tỷ lệ thanh chia theo max(MaxHP,HP+Shield) để khi đầy máu vẫn nhìn thấy khiên. DEF giảm damage trước, khiên hấp thụ tiếp, phần dư vào HP. Khi vỡ/hết hạn phần xám biến mất. Không thêm cơ chế chí mạng mới.
+
+File revision: data/skills.json; SkillSystem/CombatSystem/ElementVfx; VfxRenderer/ElementRenderer/CombatRenderer; UI.h/UI.cpp/HUD.cpp; tests/test_main.cpp và các tài liệu trạng thái. Không sửa Owl/Fox/Cobra hay recipe âm trong lượt này.
+
+Build Release/Debug thành công, CTest **581 checks/bản,0 failures**. Thêm61 checks hỗ trợ/khiên đủ5 rank, hồi có giới hạn HP, tầm450, damage sau DEF tiêu khiên trước, sát thương dư tràn vào HP, hết hạn/không giữ DEF mãi; cập nhật test bão sét nhiều mục tiêu và đủ đợt trong5s.
+Đã mở ảnh Debug Otter F/R, Pangolin E/R, Cheetah R tại `Claude outputs/d5-review2/` để kiểm tra hình và khiên. Ban đầu Release EXE bị Windows khóa; sau đó build lại thành công, không còn blocker.
+Chưa commit; cần chủ dự án chơi thử mức mạnh và mật độ VFX mới. Không coi kiểm tra này là QA D7.
+
+## 10. Khiên bo tròn liền HP / tăng nhẹ choáng R Pangolin — 2026-11-29
+
+**Review tiếp 2026-11-29:** chủ dự án duyệt các thay đổi ba pet ở §9, yêu cầu khiên liền mạch/bo tròn và R Pangolin choáng lâu hơn một chút. Đã ghép HP/khiên vào cùng silhouette capsule (HUD và thanh trên đầu); tăng Shock R Pangolin lên1/1,2/1,4s (+0,2s/rank). Build Release/Debug và CTest581 checks/bản,0 failures; đã xem ảnh Otter/Pangolin. Chưa commit.
+
+`gfx::FillSplitCapsule` dựng một silhouette bo tròn, chia màu bằng clipping hình học: mép nối phẳng không có khe/cap trong, mép ngoài bo thống nhất. HUD có lớp sáng chạy qua cả HP/khiên; thanh trên đầu dùng cùng helper. Không đổi lượng khiên, công thức sát thương hoặc tỷ lệ hiển thị.
+
+Files: include/gfx/Shapes.h, src/gfx/Shapes.cpp, src/ui/UI.cpp, src/render/CombatRenderer.cpp; data/skills.json chỉ đổi stunDuration của earthen_rupture, tests/test_main.cpp kiểm tra thời lượng mới ở ba rank. Ảnh Release đã mở: Claude outputs/d5-rounded-shield/otter.png và pangolin.png. Các số liệu stun cũ ở §8/§9 là lịch sử.
+
+**Chốt review 2026-11-29:** chủ dự án đã duyệt bản cuối và yêu cầu commit. D5-B/C/D (Otter/Pangolin/Cheetah, VFX/SFX/Ultimate), hỗ trợ hồi máu/khiên/DEF, HUD khiên bo tròn liền HP và R Pangolin choáng1/1,2/1,4s được duyệt để ghi Git. Release/Debug581 checks/bản,0 failures. Các dòng chờ review/chưa commit phía dưới là lịch sử; không tự mở D6/D7.

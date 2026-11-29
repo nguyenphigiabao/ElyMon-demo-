@@ -121,3 +121,9 @@ Chưa có (D3, D4: chờ chủ dự án nghe bản tổng hợp trước). Khi t
   - độ dài và đỉnh sóng (không clipping, đã normalize về 0.7–0.85);
   - số âm phát đồng thời.
 - Chất lượng nghe do chủ dự án đánh giá. Trong VFX Lab, phím **M** bật/tắt âm.
+
+## D5-B/C/D — 2026-11-29
+
+27 recipe/81 biến thể nguyên bản trong ElementAudio.cpp: water11,earth9,lightning7. Noise/bọt/vụn đá/static/sấm tổng hợp riêng cho ELYMON; không tải/trích âm ngoài, URL/license tải không áp dụng. WAV mẫu trong Claude outputs/d5bcd/audio. Kiểm tra finite/peak/RMS đạt; chờ chủ dự án nghe duyệt.
+
+**Chốt review 2026-11-29:** chủ dự án đã duyệt bản cuối và yêu cầu commit. D5-B/C/D (Otter/Pangolin/Cheetah, VFX/SFX/Ultimate), hỗ trợ hồi máu/khiên/DEF, HUD khiên bo tròn liền HP và R Pangolin choáng1/1,2/1,4s được duyệt để ghi Git. Release/Debug581 checks/bản,0 failures. Các dòng chờ review/chưa commit phía dưới là lịch sử; không tự mở D6/D7.

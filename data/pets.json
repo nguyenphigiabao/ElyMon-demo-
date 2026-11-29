@@ -53,7 +53,7 @@
       },
       "basicAttack": "water_bubble",
       "passive": "healing_spring",
-      "skills": { "Q": "aqua_shot", "E": "healing_wave", "F": "bubble_shield", "R": "" }
+      "skills": { "Q": "aqua_shot", "E": "healing_wave", "F": "bubble_shield", "R": "tidal_surge" }
     },
     {
       "id": "pangolin",
@@ -71,7 +71,7 @@
       },
       "basicAttack": "stone_toss",
       "passive": "stone_scales",
-      "skills": { "Q": "boulder_shot", "E": "earth_armor", "F": "seismic_pulse", "R": "" }
+      "skills": { "Q": "boulder_shot", "E": "earth_armor", "F": "seismic_pulse", "R": "earthen_rupture" }
     },
     {
       "id": "cheetah",
@@ -89,7 +89,7 @@
       },
       "basicAttack": "electric_claw",
       "passive": "lightning_speed",
-      "skills": { "Q": "thunder_dash", "E": "chain_lightning", "F": "overcharge", "R": "" }
+      "skills": { "Q": "thunder_dash", "E": "chain_lightning", "F": "overcharge", "R": "thunderstorm" }
     },
     {
       "id": "cobra",

@@ -13,6 +13,7 @@
 #include "systems/EffectsSystem.h"
 #include "systems/UnitSystem.h"
 #include "systems/VfxLibrary.h"
+#include "systems/ElementVfx.h"
 
 namespace elymon {
 
@@ -23,7 +24,7 @@ ProjectileLook LookFor(Element e, bool basic) {
     switch (e) {
         case Element::Fire: return basic ? ProjectileLook::FlameBolt : ProjectileLook::Fireball;
         case Element::Ice: return basic ? ProjectileLook::Feather : ProjectileLook::Shard;
-        case Element::Water: return ProjectileLook::Bubble;
+        case Element::Water: return basic ? ProjectileLook::Bubble : ProjectileLook::WaterJet;
         case Element::Earth: return basic ? ProjectileLook::Stone : ProjectileLook::Boulder;
         case Element::Poison: return basic ? ProjectileLook::Venom : ProjectileLook::PoisonOrb;
         default: return ProjectileLook::Orb;
@@ -43,6 +44,8 @@ vfx::ChargeArea ChargeAreaOf(const Pet& pet, const SkillData& s, int r) {
     area.radius = s.Get("radius", r, 0.0f);
     area.range = s.Get("range", r, 0.0f);
     area.spread = s.Get("angle", r, 0.0f) * kDegToRad;
+    if(s.id=="tidal_surge" || s.id=="earthen_rupture") area.angle=std::atan2(pet.chargeDirection.y,pet.chargeDirection.x);
+    if(s.id=="thunderstorm") area.at=pet.chargeAim;
     if (s.id == "inferno") {
         area.angle = std::atan2(pet.chargeDirection.y, pet.chargeDirection.x);
         area.radius = s.Get("projectileRadius", r, 28.0f) * 1.5f;
@@ -170,6 +173,7 @@ CastResult SkillSystem::Cast(Pet& pet, SkillSlot slot, Vector2 aim, Player& play
         pet.chargeRemaining = charge;
         pet.chargeTotal = charge;
         pet.chargeAim = aim;
+        if(s.id=="thunderstorm") pet.chargeAim=GroundPoint(pet,s,r,aim);
         pet.chargeDirection = FromAngle(angle);
         pet.chargeFx = 0.0f;
         pet.StartCooldown(slot, s.Get("cooldown", r, 60.0f));
@@ -201,6 +205,8 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
         pet.StartCooldown(slot, cooldown);
         if (s != nullptr && s->id == "glacial_bloom") {
             effects.Sound("ice/fracture_thaw", pet.position, 2, 0.4f);
+        } else if(s != nullptr && (s->element==Element::Water || s->element==Element::Earth || s->element==Element::Lightning)) {
+            vfx::ElementBuff(effects,s->element,pet.position,pet.Radius(),true);
         } else {
             vfx::ChargeFizzle(effects, pet.position, s != nullptr && s->element == Element::Poison);
         }
@@ -228,7 +234,8 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
 
 bool SkillSystem::HasOwnEffects(const SkillData& s) {
     // Skills moved to VFX v2 and their own sounds: Red Fox, Cobra, Snowy Owl.
-    return s.element == Element::Fire || s.element == Element::Poison || s.element == Element::Ice;
+    return s.element == Element::Fire || s.element == Element::Poison || s.element == Element::Ice ||
+           s.element == Element::Water || s.element == Element::Earth || s.element == Element::Lightning;
 }
 
 CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim, Player& player, UnitSystem& units,
@@ -236,13 +243,14 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
     const bool fire = HasOwnEffects(s) && s.element == Element::Fire;
     const bool venom = HasOwnEffects(s) && s.element == Element::Poison;
     const bool ice = s.element == Element::Ice;
+    const bool water=s.element==Element::Water, earth=s.element==Element::Earth, electric=s.element==Element::Lightning;
     const Color color = CombatSystem::ElementColor(s.element);
     const Color accent = CombatSystem::ElementAccent(s.element);
 
     Vector2 dir = Sub(aim, pet.position);
     if (LengthSq(dir) < 1.0f) dir = FromAngle(pet.facing);
     dir = Normalize(dir);
-    if (s.id == "inferno") dir = pet.chargeDirection;
+    if (s.id == "inferno" || s.id=="tidal_surge" || s.id=="earthen_rupture") dir = pet.chargeDirection;
     const float angle = std::atan2(dir.y, dir.x);
 
     BurstStyle burst;
@@ -268,9 +276,21 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
                 p.groundDps = s.Get("tickDamage", r);
                 p.groundTickInterval = s.Get("tickInterval", r, 0.5f);
             }
+            if(s.id=="tidal_surge") {
+                p.look=ProjectileLook::TidalWave; p.position=pet.position;
+                const float heal=s.Get("heal",r)+s.Get("healScaling",r)*pet.Attack();
+                if(Distance(player.Position(),pet.position)<=s.Get("healRadius",r,450)) {
+                    player.Heal(heal);vfx::WaterHeal(effects,player.Position(),player.Radius());
+                }
+                pet.Heal(heal);vfx::WaterHeal(effects,pet.position,pet.Radius());
+            }
             combat.Fire(p);
             if (s.id == "inferno") {
                 vfx::InfernoLaunch(effects, p.position, angle);
+            } else if(s.id=="tidal_surge") {
+                vfx::TidalLaunch(effects,p.position,angle);
+            } else if(water || earth) {
+                vfx::ElementCast(effects,s.element,p.position,angle,false);
             } else if (fire) {
                 vfx::FireballCast(effects, p.position, angle);
             } else if (venom) {
@@ -287,6 +307,7 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             const float range = s.Get("range", r, 200.0f);
             const float spread = s.Get("angle", r, 60.0f) * kDegToRad;
             combat.HitCone(pet.position, angle, spread, range, Payload(s, r, pet), units, effects);
+            if(earth){vfx::EarthSlam(effects,pet.position,range,angle,spread);break;}
             if (fire) {
                 vfx::FlameWave(effects, Add(pet.position, Scale(dir, pet.Radius() * 0.8f)), angle, spread, range);
                 break;
@@ -326,6 +347,8 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             pet.facing = angle;
             if (fire) {
                 vfx::BlazingDashStart(effects, pet.position, angle);
+            } else if (electric) {
+                vfx::ElementCast(effects, Element::Lightning, pet.position, angle, false);
             } else {
                 effects.Burst(pet.position, 12, burst);
             }
@@ -374,6 +397,13 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             break;
         }
         case SkillBehavior::GroundZone: {
+            if(s.id=="thunderstorm") {
+                GroundZone storm;storm.element=Element::Lightning;storm.position=pet.chargeAim;
+                storm.radius=s.Get("radius",r);storm.duration=storm.remaining=s.Get("duration",r);
+                storm.strikes=static_cast<int>(s.Get("strikes",r));storm.tick=Payload(s,r,pet);
+                storm.tickInterval=storm.duration/std::max(1,storm.strikes-1);storm.visual=5;
+                combat.AddZone(storm);break;
+            }
             GroundZone z;
             z.element = s.element;
             z.position = GroundPoint(pet, s, r, aim);
@@ -398,6 +428,7 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
         case SkillBehavior::SelfPulse: {
             const float radius = s.Get("radius", r, 150.0f);
             combat.HitCircle(pet.position, radius, Payload(s, r, pet), units, effects);
+            if(earth){vfx::EarthSlam(effects,pet.position,radius);break;}
             effects.Ring(pet.position, radius, color, 0.5f);
             effects.Ring(pet.position, radius * 0.7f, accent, 0.4f);
             burst.squares = true;
@@ -416,11 +447,13 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
                 const float healed = player.Heal(amount);
                 effects.Text({player.Position().x, player.Position().y - 46.0f},
                              "+" + std::to_string(static_cast<int>(healed + 0.5f)) + " HP", kHealText, 24.0f, 1.1f);
-                effects.Ring(player.Position(), 70.0f, kHealText, 0.5f);
+                if(water)vfx::WaterHeal(effects,player.Position(),player.Radius());
+                else effects.Ring(player.Position(), 70.0f, kHealText, 0.5f);
             }
             const float petHealed = pet.Heal(amount);
             effects.Text({pet.position.x, pet.position.y - 40.0f},
                          "+" + std::to_string(static_cast<int>(petHealed + 0.5f)) + " HP", kHealText, 20.0f, 1.0f);
+            if(water){vfx::WaterHeal(effects,pet.position,pet.Radius());vfx::WaterHealWave(effects,pet.position,radius);break;}
             effects.Ring(pet.position, radius, color, 0.6f);
             burst.colorB = kHealText;
             effects.Burst(pet.position, 20, burst);
@@ -429,23 +462,34 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
         case SkillBehavior::ShieldAllies: {
             const float amount = s.Get("shield", r);
             const float duration = s.Get("duration", r, 4.0f);
+            const float heal = s.Get("heal", r) + s.Get("healScaling", r) * pet.Attack();
+            if (heal > 0) { pet.Heal(heal); vfx::WaterHeal(effects, pet.position, pet.Radius()); }
             if (Distance(player.Position(), pet.position) <= s.Get("radius", r, 450.0f)) {
+                if (heal > 0) { player.Heal(heal); vfx::WaterHeal(effects, player.Position(), player.Radius()); }
                 player.Status().Apply(StatusType::Shield, duration, amount);
                 effects.Text({player.Position().x, player.Position().y - 46.0f},
                              "Shield " + std::to_string(static_cast<int>(amount)), kShieldText, 22.0f, 1.1f);
-                effects.Ring(player.Position(), 60.0f, kShieldText, 0.5f);
+                if(water)vfx::ElementBuff(effects,Element::Water,player.Position(),player.Radius());
+                else effects.Ring(player.Position(), 60.0f, kShieldText, 0.5f);
             }
             pet.status.Apply(StatusType::Shield, duration, amount * s.Get("petShieldRatio", r, 0.5f));
+            if(water){vfx::ElementBuff(effects,Element::Water,pet.position,pet.Radius());break;}
             effects.Burst(pet.position, 14, burst);
             break;
         }
         case SkillBehavior::SelfBuff: {
             const float duration = s.Get("duration", r, 4.0f);
+            if (s.id == "earth_armor" && Distance(player.Position(), pet.position) <= s.Get("radius", r, 450)) {
+                player.Status().Apply(StatusType::Shield, duration, s.Get("shield", r));
+                player.Status().Apply(StatusType::Fortify, duration, s.Get("defenseBonus", r));
+                vfx::ElementBuff(effects, Element::Earth, player.Position(), player.Radius());
+            }
             if (s.Has("shield")) pet.status.Apply(StatusType::Shield, duration, s.Get("shield", r));
             if (s.Has("defenseBonus")) pet.status.Apply(StatusType::Fortify, duration, s.Get("defenseBonus", r));
             if (s.Has("attackSpeedPct")) pet.status.Apply(StatusType::Overcharge, duration, s.Get("attackSpeedPct", r) / 100.0f);
             if (s.Has("moveSpeedPct")) pet.status.Apply(StatusType::Haste, duration, s.Get("moveSpeedPct", r) / 100.0f);
             effects.Text({pet.position.x, pet.position.y - 40.0f}, s.name + "!", kBuffText, 20.0f, 1.0f);
+            if(earth || electric){vfx::ElementBuff(effects,s.element,pet.position,pet.Radius());break;}
             effects.Ring(pet.position, 70.0f, color, 0.45f);
             effects.Burst(pet.position, 16, burst);
             break;
@@ -462,8 +506,7 @@ CastResult SkillSystem::Execute(Pet& pet, const SkillData& s, int r, Vector2 aim
             int current = first;
             for (int i = 0; i <= bounces && current >= 0; ++i) {
                 const Vector2 to = units.Get(current)->position;
-                effects.Bolt(from, to, color, 5.0f, 0.3f);
-                effects.Bolt(from, to, accent, 2.0f, 0.3f);
+                vfx::ElectricStrike(effects,from,to);
                 combat.ApplyHit(current, h, from, units, effects);
                 hit.push_back(current);
                 from = to;
@@ -508,6 +551,7 @@ void SkillSystem::PerformBasicAttack(Pet& pet, int unitId, UnitSystem& units, Co
 
     if (basic->behavior == SkillBehavior::BasicMelee) {
         combat.ApplyHit(unitId, payload, pet.position, units, effects);
+        if(basic->element==Element::Lightning){vfx::ElectricStrike(effects,pet.position,target->position,false,true);return;}
         const Color c = CombatSystem::ElementColor(basic->element);
         effects.Cone(pet.position, pet.facing, 1.2f, pet.Radius() + basic->Get("strikeRadius", 0, 30.0f) + 20.0f, c, 0.18f);
         effects.Bolt(Add(target->position, {-14.0f, -10.0f}), Add(target->position, {12.0f, 12.0f}),
@@ -527,6 +571,7 @@ void SkillSystem::PerformBasicAttack(Pet& pet, int unitId, UnitSystem& units, Co
     if (basic->element == Element::Fire && HasOwnEffects(*basic)) vfx::FlameShotCast(effects, p.position, pet.facing);
     if (basic->element == Element::Poison && HasOwnEffects(*basic)) vfx::VenomShotCast(effects, p.position, pet.facing);
     if (basic->element == Element::Ice) vfx::IceCast(effects, p.position, pet.facing, false);
+    if(basic->element==Element::Water || basic->element==Element::Earth)vfx::ElementCast(effects,basic->element,p.position,pet.facing,true);
     combat.Fire(p);
 }
 
@@ -544,6 +589,10 @@ void SkillSystem::UpdatePassiveAura(const Pet& pet, Player& player) const {
             }
             break;
         case PassiveEffect::PlayerDefense:
+            // Do not refresh the stronger timed Earth Armor buff indefinitely with the passive aura.
+            if (const auto* fortify = player.Status().Find(StatusType::Fortify)) {
+                if (fortify->strength > passive->Get("defenseBonus", 0) + passive->Get("defensePerLevel", 0) * lv) break;
+            }
             player.Status().Apply(StatusType::Fortify, 0.6f,
                                   passive->Get("defenseBonus", 0) + passive->Get("defensePerLevel", 0) * lv);
             break;

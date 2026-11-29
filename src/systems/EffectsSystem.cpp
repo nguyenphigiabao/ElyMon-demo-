@@ -60,6 +60,17 @@ const char* VfxSpriteName(VfxSprite sprite) {
         case VfxSprite::IceFrost: return "ice/frost";
         case VfxSprite::IceShell: return "ice/shell";
         case VfxSprite::Count: break;
+        case VfxSprite::WaterOrb: return "water/orb";
+        case VfxSprite::WaterJet: return "water/jet";
+        case VfxSprite::WaterWave: return "water/wave";
+        case VfxSprite::WaterSplash: return "water/splash";
+        case VfxSprite::WaterRipple: return "water/ripple";
+        case VfxSprite::WaterShield: return "water/shield";
+        case VfxSprite::EarthRock: return "earth/rock";
+        case VfxSprite::EarthPillar: return "earth/pillar";
+        case VfxSprite::EarthCracks: return "earth/cracks";
+        case VfxSprite::ElectricArc: return "lightning/arc";
+        case VfxSprite::ElectricFlash: return "lightning/flash";
     }
     return "none";
 }

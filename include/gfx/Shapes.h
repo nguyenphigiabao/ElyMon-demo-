@@ -38,6 +38,8 @@ std::vector<Vector2> Translate(const std::vector<Vector2>& polygon, Vector2 offs
 void FillTriangle(Vector2 a, Vector2 b, Vector2 c, Color color);
 // Fills a polygon that is star-shaped around `center`.
 void FillFan(Vector2 center, const std::vector<Vector2>& ring, Color color);
+// One continuous capsule, split vertically into HP and shield colors.
+void FillSplitCapsule(Rectangle bounds, float splitX, Color left, Color right);
 void FillCircleOutlined(Vector2 center, float radius, float outline, Color fill, Color outlineColor);
 
 Color Mix(Color a, Color b, float t);

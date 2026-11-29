@@ -60,6 +60,8 @@ enum class VfxSprite : std::uint8_t {
     IceWind,
     IceFrost,
     IceShell,
+    WaterOrb, WaterJet, WaterWave, WaterSplash, WaterRipple, WaterShield,
+    EarthRock, EarthPillar, EarthCracks, ElectricArc, ElectricFlash,
     Count
 };
 const char* VfxSpriteName(VfxSprite sprite);

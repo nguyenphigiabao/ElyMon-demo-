@@ -18,7 +18,7 @@ class World;
 // How a projectile looks; behaviour comes from its fields.
 // FlameBolt / Fireball: layered fire look (Red Fox, Phase 3.5H-D).
 // Venom = Cobra basic glob, PoisonOrb = Cobra Q (both VFX v2 since D4).
-enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball, PoisonOrb, InfernoOrb };
+enum class ProjectileLook : std::uint8_t { Orb, Shard, Feather, Bubble, Stone, Boulder, Venom, Apple, FlameBolt, Fireball, PoisonOrb, InfernoOrb, WaterJet, TidalWave };
 
 struct Projectile {
     ProjectileLook look = ProjectileLook::Orb;
@@ -59,6 +59,7 @@ struct GroundZone {
     float tickTimer = 0.0f;
     HitPayload tick;          // applied to every enemy inside, each tick
     float endFreeze = 0.0f;   // Frozen Field: freeze whoever is still inside at the end
+    int strikes = 0, strikesDone = 0; // Thunderstorm pulse schedule, not regular area ticks
     bool small = false;       // trail patches
     std::uint8_t visual = 0;  // 0 default look, 2 Inferno, 3 Glacial Bloom
     float mistDelay = 0.0f;   // Glacial Bloom: frost mist starts after the crystal phase
