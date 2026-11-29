@@ -77,12 +77,12 @@ const std::vector<SkillStatInfo>& SkillStatRegistry() {
         {"defensePerLevel", "Defense per Level", "", false, false},
         {"dashDistance", "Dash Distance", "", true, false},
         {"radius", "Radius", "", true, false},
+        {"chargeTime", "Charge Time", "s", true, false},  // Ultimates: real wind-up before the effect
         {"duration", "Duration", "s", true, false},
         {"range", "Range", "", true, false},
         {"cooldown", "Cooldown", "s", true, true},
         // Values that shape the behaviour but are not listed in tooltips.
         {"speed", "Speed", "", false, false},
-        {"chargeTime", "Charge Time", "s", false, false},  // Ultimates: real wind-up before the effect (3.5H-D)
         {"projectileRadius", "Projectile Size", "", false, false},
         {"angle", "Angle", "", false, false},
         {"explodeRadius", "Explosion Radius", "", false, false},

@@ -90,7 +90,7 @@
       "description": "While the Cheetah is nearby, your Movement Speed is increased by 10%.",
       "stats": { "hastePct": 10, "auraRadius": 280 } },
     { "id": "thunder_dash", "name": "Thunder Dash", "slot": "Q", "behavior": "dash", "targeting": "direction", "element": "Lightning",
-      "description": "Dashes to the cursor in a flash, shocking every enemy along the way.",
+      "description": "Dashes to the cursor in a flash, striking every enemy along the way.",
       "stats": { "damage": [30, 40, 50, 60, 70], "attackScaling": 0.6, "dashDistance": [240, 260, 280, 300, 320],
                  "pathWidth": 44, "cooldown": [6, 5.5, 5, 4.5, 4] } },
     { "id": "chain_lightning", "name": "Chain Lightning", "slot": "E", "behavior": "chainLightning", "targeting": "unit", "element": "Lightning",

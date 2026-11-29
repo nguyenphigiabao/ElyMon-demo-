@@ -66,6 +66,8 @@ public:
 
     int SpriteCount() const { return static_cast<int>(sprites_.size()); }
     int FileSpriteCount() const;
+    int TextureCount() const;      // textures owned by the manager (sprites + fonts)
+    double TextureBytes() const;   // estimated GPU memory of those textures (RGBA8 + mipmaps)
 
 private:
     Sprite LoadSprite(const SpriteDefinition& definition) const;

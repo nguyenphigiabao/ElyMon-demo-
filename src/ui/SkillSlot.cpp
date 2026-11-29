@@ -199,6 +199,9 @@ void DrawSkillSlot(Context& ctx, const SkillSlotView& v) {
     if (v.aiming) {
         const float pulse = 0.55f + 0.25f * std::sin(ctx.time * 7.0f);
         FillShape(Inset(r, -ctx.S(5.0f)), radius + ctx.S(5.0f), round, gfx::WithAlpha(Color{255, 208, 92, 255}, pulse * 0.6f));
+    } else if (v.casting) {
+        const float pulse = 0.6f + 0.4f * std::sin(ctx.time * 22.0f);
+        FillShape(Inset(r, -ctx.S(6.0f)), radius + ctx.S(6.0f), round, gfx::WithAlpha(gfx::LightTone(v.accent, 0.5f), pulse * 0.7f));
     } else if (v.hover > 0.01f) {
         FillShape(Inset(r, -ctx.S(4.0f)), radius + ctx.S(4.0f), round, gfx::WithAlpha(v.accent, 0.28f * v.hover));
     }
@@ -217,7 +220,7 @@ void DrawSkillSlot(Context& ctx, const SkillSlotView& v) {
         bz = gfx::Mix(bz, kBezelHover, v.hover);
         bzTop = gfx::Mix(bzTop, kBezelHoverTop, v.hover);
     }
-    if (v.aiming) {
+    if (v.aiming || v.casting) {
         bz = kBezelGold;
         bzTop = kBezelGoldTop;
     }
@@ -231,7 +234,8 @@ void DrawSkillSlot(Context& ctx, const SkillSlotView& v) {
     FillShape(Inset(iconRect, -ctx.S(1.0f)), iconRadius + ctx.S(1.0f), round, kInk);
 
     // Icon / lock
-    const bool cooling = v.learned && !v.locked && v.cooldown > 0.0f && v.cooldownTotal > 0.0f;
+    // While charging the slot shows the charge, then the cooldown countdown takes over.
+    const bool cooling = v.learned && !v.locked && !v.casting && v.cooldown > 0.0f && v.cooldownTotal > 0.0f;
     if (v.locked) {
         FillShape(iconRect, iconRadius, round, Color{34, 34, 40, 255});
         FillShape({iconRect.x, iconRect.y, iconRect.width, iconRect.height * 0.5f}, iconRadius, round, Color{42, 42, 50, 255});
@@ -245,6 +249,10 @@ void DrawSkillSlot(Context& ctx, const SkillSlotView& v) {
         } else if (cooling) {
             desat = 0.45f;
             bright = 0.82f;
+        }
+        if (v.blocked && !cooling) {
+            desat = std::max(desat, 0.5f);
+            bright = std::min(bright, 0.75f);
         }
         if (v.knockedOut) {
             desat = std::max(desat, 0.6f);
@@ -266,6 +274,10 @@ void DrawSkillSlot(Context& ctx, const SkillSlotView& v) {
         const float size = ctx.S(v.cooldown < 1.0f ? 26.0f : 30.0f);
         DrawTextCentered(*ctx.font, text, {iconRect.x + iconRect.width * 0.5f, iconRect.y + iconRect.height * 0.5f}, size,
                          v.cooldown < 1.0f ? Color{255, 226, 122, 255} : kCream, kInk, ctx.S(2.6f));
+    }
+    if (v.casting) {  // dark part shrinks clockwise until the skill fires
+        DrawCooldownSweep(iconRect, iconRadius, round, 1.0f - v.castProgress, Color{10, 8, 14, 110},
+                          Color{255, 236, 160, 255}, ctx.S(3.0f));
     }
     if (v.knockedOut && v.learned && !v.locked) FillShape(iconRect, iconRadius, round, Color{90, 0, 0, 90});
     if (v.rankFlash > 0.0f) FillShape(iconRect, iconRadius, round, gfx::WithAlpha(Color{255, 214, 100, 255}, 0.6f * v.rankFlash));

@@ -1,5 +1,16 @@
 # AUDIO_ASSET_MANIFEST.md — ELYMON
 
+**Mới nhất 2026-11-29 — D7 Final QA & Optimization (chủ dự án duyệt và yêu cầu commit):** baseline A–F 60 lượt (capped 140–144 FPS mọi kịch bản; uncapped 815–1109 FPS ≈ 0,9–1,2 ms/frame; không có nút cổ chai), phiên dài 750 s không tăng RAM, UBSan + `_GLIBCXX_ASSERTIONS` sạch. Sửa 5 lỗi: thu nhỏ cửa sổ làm game đứng còn âm lặp vẫn kêu, SFX Volume chưa tác động âm đang phát/tạm dừng, voice tạm dừng bị giành, lượt `--shot`/`--bench` ghi đè `saves/settings.json`, chú thích Gallery. Tối ưu: tổng hợp âm đa luồng (643 → ~354 ms, giống từng sample). Không đổi gameplay/balance/VFX/recipe. Release/Debug **719 checks/bản, 0 failures**. Chưa chạy lại đủ A–F sau sửa (chủ dự án dừng để commit). Chi tiết: `docs/D7_QA_REPORT.md`, `docs/PERFORMANCE_BENCHMARK.md`. Không mở Phase 4/Mythical. Các dòng D6 "chờ review" bên dưới là lịch sử.
+
+
+**Cập nhật mixer D6 (2026-11-29), không thay asset hay recipe nào:**
+- Giới hạn 16 voice nay tính chung cả one-shot và loop (loop tối đa 8, không bị cướp); loop giữ riêng voice của nó.
+- Âm trong thế giới (one-shot + loop) tạm dừng khi mở Pause / Crafting / Settings hoặc VFX Lab pause, chạy tiếp khi đóng; dừng hẳn khi về Main Menu hoặc bắt đầu lượt mới. Âm UI cũ không bị ảnh hưởng.
+- Soft limiter ở đầu ra mix (ngưỡng 0.85): mức bình thường giữ nguyên từng sample, đỉnh cộng dồn không bị cắt cứng.
+- `poison/petrify_on` và `poison/petrify_break` thêm khoảng cách tối thiểu 80 ms (một nhóm mục tiêu chỉ phát một lần); làm mới Petrify không phát lại.
+- Passive Pangolin/Cheetah không còn phát `earth/armor_*`, `lightning/overcharge|discharge` khi vào/ra tầm aura.
+
+
 **Chốt review 2026-11-28:** chủ dự án xác nhận âm Basic/F mới đạt ("Oke perfect r") và yêu cầu commit. Q/E/R Ice và R Fox đã được duyệt ở các lượt trước. D5-A được duyệt để ghi Git; không mở D5-B/C/D/D6/D7. Release/Debug:343 checks/bản,0 failures. Các dòng chờ review/chưa commit bên dưới giữ lịch sử từng lượt.
 
 Danh sách âm thanh của kỹ năng và chiến đấu: tên trong game, nguồn, giấy phép, kỹ năng sử dụng.

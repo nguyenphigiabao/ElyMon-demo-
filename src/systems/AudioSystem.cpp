@@ -1,7 +1,9 @@
 #include "systems/AudioSystem.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <thread>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -19,6 +21,13 @@ constexpr float kTwoPi = 6.28318530718f;
 constexpr std::size_t kMaxVoices = 16;  // one-shot sounds playing at once
 constexpr std::size_t kMaxLoops = 8;
 constexpr int kAliasesPerVariation = 2;
+constexpr float kLimiterKnee = 0.85f;
+
+// raylib mixes in 32-bit float stereo and hands the buffer over before the device conversion.
+void LimitMix(void* data, unsigned int frames) {
+    float* samples = static_cast<float*>(data);
+    for (unsigned int i = 0; i < frames * 2u; ++i) samples[i] = AudioSystem::SoftLimit(samples[i]);
+}
 
 // Tiny deterministic noise source for the synthesizer.
 struct Noise {
@@ -176,6 +185,7 @@ void AudioSystem::Init(const std::string& assetRoot, float masterVolume) {
     }
     master_ = std::clamp(masterVolume, 0.0f, 1.0f);
     SetMasterVolume(master_);
+    AttachAudioMixedProcessor(LimitMix);
 
     int fromFiles = 0;
     for (std::size_t i = 0; i < sounds_.size(); ++i) {
@@ -197,6 +207,48 @@ void AudioSystem::Init(const std::string& assetRoot, float masterVolume) {
     }
     TraceLog(LOG_INFO, "AUDIO: %d sounds ready (%d from files, the rest synthesized)", static_cast<int>(sounds_.size()),
              fromFiles);
+}
+
+float AudioSystem::SoftLimit(float sample) {
+    const float level = std::fabs(sample);
+    if (level <= kLimiterKnee) return sample;
+    const float room = 1.0f - kLimiterKnee;
+    return std::copysign(kLimiterKnee + room * std::tanh((level - kLimiterKnee) / room), sample);
+}
+
+std::vector<AudioSystem::SynthJob> AudioSystem::MakeSynthJobs(const RecipeMap& recipes,
+                                                              const std::function<bool(const std::string&)>& skip) {
+    std::vector<SynthJob> jobs;
+    for (const auto& [name, recipe] : recipes) {
+        if (skip && skip(name)) continue;
+        for (int v = 0; v < recipe.second; ++v) jobs.push_back(SynthJob{name, v, &recipe.first, {}});
+    }
+    return jobs;
+}
+
+std::vector<AudioSystem::SynthJob> AudioSystem::RenderRecipes(std::vector<SynthJob> jobs, int threads) {
+    auto render = [&jobs](std::size_t i) {
+        SynthJob& job = jobs[i];
+        // Same seed as the original single-threaded bank: one per name and take.
+        sfx::Rng rng(static_cast<std::uint32_t>(std::hash<std::string>{}(job.name)) +
+                     7919u * static_cast<std::uint32_t>(job.variation + 1));
+        job.buffer = (*job.recipe)(rng, job.variation);
+    };
+    int workers = threads > 0 ? threads : static_cast<int>(std::thread::hardware_concurrency());
+    workers = std::clamp(workers, 1, 8);
+    if (workers == 1 || jobs.size() < 2) {
+        for (std::size_t i = 0; i < jobs.size(); ++i) render(i);
+        return jobs;
+    }
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    for (int w = 0; w < workers; ++w) {
+        pool.emplace_back([&]() {
+            for (std::size_t i = next++; i < jobs.size(); i = next++) render(i);
+        });
+    }
+    for (std::thread& t : pool) t.join();
+    return jobs;
 }
 
 void AudioSystem::RegisterRecipe(const std::string& name, Recipe recipe, int variations) {
@@ -241,16 +293,14 @@ void AudioSystem::LoadBank() {
             ++fileSounds_;
         }
     }
-    // 2) Recipes for every name that has no file.
-    for (auto& [name, recipe] : recipes_) {
-        if (bank_.count(name) != 0) continue;
-        Entry& e = bank_[name];
-        for (int v = 0; v < recipe.second; ++v) {
-            sfx::Rng rng(static_cast<std::uint32_t>(std::hash<std::string>{}(name)) + 7919u * static_cast<std::uint32_t>(v + 1));
-            sfx::Buffer buffer = recipe.first(rng, v);
-            if (buffer.empty()) continue;
-            e.bases.push_back(MakeSound(buffer, sfx::kRate));
-        }
+    // 2) Recipes for every name that has no file. Rendering the samples is pure CPU work with its
+    //    own seeded Rng per take, so it runs on worker threads; the raylib sounds are then created
+    //    here, in the original order. The samples are identical to a single-threaded render.
+    const std::vector<SynthJob> jobs =
+        RenderRecipes(MakeSynthJobs(recipes_, [this](const std::string& name) { return bank_.count(name) != 0; }), 0);
+    for (const SynthJob& job : jobs) {
+        Entry& e = bank_[job.name];
+        if (!job.buffer.empty()) e.bases.push_back(MakeSound(job.buffer, sfx::kRate));
     }
     for (auto& [name, e] : bank_) AddVoices(e, kAliasesPerVariation);
     TraceLog(LOG_INFO, "AUDIO: sound bank ready - %d named sounds (%d files, %d synthesized recipes)",
@@ -259,7 +309,15 @@ void AudioSystem::LoadBank() {
 
 void AudioSystem::SetVolumes(float master, float sfx, float music) {
     master_ = std::clamp(master, 0.0f, 1.0f);
-    sfx_ = std::clamp(sfx, 0.0f, 1.0f);
+    const float newSfx = std::clamp(sfx, 0.0f, 1.0f);
+    if (ready_ && std::fabs(newSfx - sfx_) > 1e-4f) {
+        // One-shots already playing (or paused under a menu) follow the SFX slider at once;
+        // loops pick it up in Update() through Gain().
+        for (const Active& a : active_) {
+            SetSoundVolume(a.entry->voices[static_cast<std::size_t>(a.voice)], std::clamp(a.baseGain * newSfx, 0.0f, 1.0f));
+        }
+    }
+    sfx_ = newSfx;
     music_ = std::clamp(music, 0.0f, 1.0f);  // no music track yet; kept for the music pass
     if (ready_) SetMasterVolume(master_);
 }
@@ -283,7 +341,16 @@ int AudioSystem::PickVoice(Entry& entry) {
     if (entry.voices.empty()) return -1;
     std::vector<int> free;
     for (std::size_t i = 0; i < entry.voices.size(); ++i) {
-        if (!IsSoundPlaying(entry.voices[i])) free.push_back(static_cast<int>(i));
+        // A loop keeps its voice even in the instant between two repeats, and a one-shot paused
+        // under a menu ("not playing" to raylib) keeps its voice until it is resumed.
+        const int index = static_cast<int>(i);
+        const bool looping = std::any_of(loops_.begin(), loops_.end(), [&](const Loop& l) {
+            return l.entry == &entry && l.voice == index;
+        });
+        const bool paused = worldPaused_ && std::any_of(active_.begin(), active_.end(), [&](const Active& a) {
+                                return a.entry == &entry && a.voice == index;
+                            });
+        if (!looping && !paused && !IsSoundPlaying(entry.voices[i])) free.push_back(index);
     }
     if (free.empty()) return -1;
     std::uniform_int_distribution<std::size_t> pick(0, free.size() - 1);
@@ -291,10 +358,13 @@ int AudioSystem::PickVoice(Entry& entry) {
 }
 
 bool AudioSystem::MakeRoom(SoundPriority priority) {
-    active_.erase(std::remove_if(active_.begin(), active_.end(),
-                                 [](const Active& a) { return !IsSoundPlaying(a.entry->voices[static_cast<std::size_t>(a.voice)]); }),
-                  active_.end());
-    if (active_.size() < kMaxVoices) return true;
+    if (!worldPaused_) {  // paused voices report "not playing" but must be resumed later
+        active_.erase(std::remove_if(active_.begin(), active_.end(),
+                                     [](const Active& a) { return !IsSoundPlaying(a.entry->voices[static_cast<std::size_t>(a.voice)]); }),
+                      active_.end());
+    }
+    // The cap is global: looping beds count against it too (they are never stolen).
+    if (active_.size() + loops_.size() < kMaxVoices) return true;
     // Steal the least important, oldest voice if it does not outrank the new sound.
     auto victim = std::min_element(active_.begin(), active_.end(), [](const Active& a, const Active& b) {
         return a.priority != b.priority ? a.priority < b.priority : a.started < b.started;
@@ -326,7 +396,8 @@ bool AudioSystem::Play(const std::string& name, const SoundParams& p) {
     SetSoundPitch(s, 1.0f + p.pitchJitter * unit(rng_));
     SetSoundPan(s, pan);
     PlaySound(s);
-    active_.push_back(Active{&e, voice, p.priority, clock_});
+    const float base = sfx_ > 0.0f ? std::clamp(gain, 0.0f, 1.0f) / sfx_ : 0.0f;
+    active_.push_back(Active{&e, voice, p.priority, clock_, base});
     e.lastPlay = clock_;
     return true;
 }
@@ -343,7 +414,7 @@ void AudioSystem::Play(SoundId id, float volume, float pitchJitter) {
 int AudioSystem::StartLoop(const std::string& name, const SoundParams& params, float fadeIn) {
     if (!ready_ || loops_.size() >= kMaxLoops) return 0;
     auto it = bank_.find(name);
-    if (it == bank_.end()) return 0;
+    if (it == bank_.end() || !MakeRoom(params.priority)) return 0;
     const int voice = PickVoice(it->second);
     if (voice < 0) return 0;
     Loop l;
@@ -373,6 +444,7 @@ void AudioSystem::StopLoop(int handle, float fadeOut) {
 }
 
 void AudioSystem::Update(float dt) {
+    if (worldPaused_) return;
     clock_ += dt;
     if (!ready_) return;
     for (Loop& l : loops_) {
@@ -389,6 +461,34 @@ void AudioSystem::Update(float dt) {
         if (!IsSoundPlaying(s)) PlaySound(s);  // re-trigger: simple seamless-enough loop for noisy beds
     }
     loops_.erase(std::remove_if(loops_.begin(), loops_.end(), [](const Loop& l) { return l.handle == 0; }), loops_.end());
+}
+
+void AudioSystem::SetWorldPaused(bool paused) {
+    if (paused == worldPaused_) return;
+    if (ready_) {
+        auto apply = [paused](const Sound& s) {
+            if (paused) PauseSound(s);
+            else ResumeSound(s);
+        };
+        if (paused) {  // forget finished one-shots first so they are not touched later
+            active_.erase(std::remove_if(active_.begin(), active_.end(), [](const Active& a) {
+                              return !IsSoundPlaying(a.entry->voices[static_cast<std::size_t>(a.voice)]);
+                          }),
+                          active_.end());
+        }
+        for (const Active& a : active_) apply(a.entry->voices[static_cast<std::size_t>(a.voice)]);
+        for (const Loop& l : loops_) apply(l.entry->voices[static_cast<std::size_t>(l.voice)]);
+    }
+    worldPaused_ = paused;
+}
+
+void AudioSystem::StopWorld() {
+    if (ready_) {
+        for (const Active& a : active_) StopSound(a.entry->voices[static_cast<std::size_t>(a.voice)]);
+        for (const Loop& l : loops_) StopSound(l.entry->voices[static_cast<std::size_t>(l.voice)]);
+    }
+    active_.clear();
+    loops_.clear();
 }
 
 int AudioSystem::ActiveVoices() const {
@@ -415,7 +515,10 @@ void AudioSystem::Shutdown() {
     bank_.clear();
     active_.clear();
     loops_.clear();
-    if (ready_) CloseAudioDevice();
+    if (ready_) {
+        DetachAudioMixedProcessor(LimitMix);
+        CloseAudioDevice();
+    }
     ready_ = false;
 }
 

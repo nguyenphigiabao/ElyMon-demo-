@@ -621,7 +621,7 @@ void HUD::DrawSkillBar(ui::Context& ctx, const GameSession& session) {
         const Rectangle r = SkillSlotRect(ctx, index);
         const SkillData* skill = skills.Skill(pet, slot);
         const int rank = pet.SkillRank(slot);
-        const bool locked = skill == nullptr;  // R before Mythical evolution
+        const bool locked = skill == nullptr;  // no Ultimate in the pet data
         const bool learned = rank > 0;
 
         // Visual-only bookkeeping: rank-up flash, "ready" flash when a cooldown ends.
@@ -648,6 +648,9 @@ void HUD::DrawSkillBar(ui::Context& ctx, const GameSession& session) {
         view.hover = easeHover(index, hovered);
         view.cooldown = cd;
         view.cooldownTotal = pet.CooldownTotal(slot);
+        view.casting = pet.Charging() && pet.chargeSlot == i;
+        if (view.casting) view.castProgress = Clamp(1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal), 0.0f, 1.0f);
+        view.blocked = learned && pet.Charging() && pet.chargeSlot != i;
         view.rankFlash = flash;
         view.readyFlash = readyFlash_[si];
         if (!locked) {
@@ -758,7 +761,9 @@ void HUD::DrawSkillTooltip(ui::Context& ctx, const GameSession& session, int ind
                     break;
                 default: break;
             }
-            if (rank > 0 && pet.CooldownRemaining(slot) > 0.0f) {
+            if (pet.Charging() && pet.chargeSlot == static_cast<int>(slot)) {
+                lines.push_back({"Charging...", "", theme::kGold, theme::kGold, 16.0f});
+            } else if (rank > 0 && pet.CooldownRemaining(slot) > 0.0f) {
                 char buf[48];
                 std::snprintf(buf, sizeof(buf), "Ready in %.1fs", pet.CooldownRemaining(slot));
                 lines.push_back({buf, "", muted, muted, 16.0f});

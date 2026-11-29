@@ -128,6 +128,29 @@ const Sprite& AssetManager::Get(SpriteHandle handle) const {
     return sprites_[static_cast<std::size_t>(handle)];
 }
 
+int AssetManager::TextureCount() const {
+    int count = 0;
+    for (const Sprite& s : sprites_) count += s.texture.id != 0 && s.texture.id != missing_.texture.id ? 1 : 0;
+    for (int i = 0; i < 2; ++i) count += ownsFont_[i] ? 1 : 0;
+    return count;
+}
+
+double AssetManager::TextureBytes() const {
+    // Estimated GPU memory: RGBA8 texels, +1/3 for the mipmap chain.
+    auto bytes = [](const Texture2D& t) {
+        const double base = static_cast<double>(t.width) * static_cast<double>(t.height) * 4.0;
+        return t.mipmaps > 1 ? base * 4.0 / 3.0 : base;
+    };
+    double total = 0.0;
+    for (const Sprite& s : sprites_) {
+        if (s.texture.id != 0 && s.texture.id != missing_.texture.id) total += bytes(s.texture);
+    }
+    for (int i = 0; i < 2; ++i) {
+        if (ownsFont_[i]) total += bytes(fonts_[i].texture);
+    }
+    return total;
+}
+
 int AssetManager::FileSpriteCount() const {
     int count = 0;
     for (const Sprite& s : sprites_) count += s.fromFile ? 1 : 0;

@@ -1,5 +1,8 @@
 # SKILL_VFX_SFX_PLAN.md — Phase 3.5H-D (Vòng 4)
 
+**Mới nhất 2026-11-29 — D7 Final QA & Optimization (chủ dự án duyệt và yêu cầu commit):** baseline A–F 60 lượt (capped 140–144 FPS mọi kịch bản; uncapped 815–1109 FPS ≈ 0,9–1,2 ms/frame; không có nút cổ chai), phiên dài 750 s không tăng RAM, UBSan + `_GLIBCXX_ASSERTIONS` sạch. Sửa 5 lỗi: thu nhỏ cửa sổ làm game đứng còn âm lặp vẫn kêu, SFX Volume chưa tác động âm đang phát/tạm dừng, voice tạm dừng bị giành, lượt `--shot`/`--bench` ghi đè `saves/settings.json`, chú thích Gallery. Tối ưu: tổng hợp âm đa luồng (643 → ~354 ms, giống từng sample). Không đổi gameplay/balance/VFX/recipe. Release/Debug **719 checks/bản, 0 failures**. Chưa chạy lại đủ A–F sau sửa (chủ dự án dừng để commit). Chi tiết: `docs/D7_QA_REPORT.md`, `docs/PERFORMANCE_BENCHMARK.md`. Không mở Phase 4/Mythical. Các dòng D6 "chờ review" bên dưới là lịch sử.
+
+
 **Chốt review 2026-11-29:** chủ dự án đã duyệt bản cuối và yêu cầu commit. D5-B/C/D (Otter/Pangolin/Cheetah, VFX/SFX/Ultimate), hỗ trợ hồi máu/khiên/DEF, HUD khiên bo tròn liền HP và R Pangolin choáng1/1,2/1,4s được duyệt để ghi Git. Release/Debug581 checks/bản,0 failures. Các dòng chờ review/chưa commit phía dưới là lịch sử; không tự mở D6/D7.
 
 
@@ -512,8 +515,8 @@ Chất lượng nghe phải do chủ dự án đánh giá. Animation cũng chỉ
 | D3 ✅ | Red Fox: Basic, Passive, Q, E, F, **R Inferno (Base, tụ lực 0.35 s)** + SFX. Chi tiết §9.2 | **Dừng, chờ duyệt** |
 | D4 ✅ | Cobra (kèm Petrify). Chi tiết §9.3 | Đã duyệt (2026-11-28) |
 | D5 | Owl → Otter → Pangolin → Cheetah, mỗi pet build + test riêng | Báo cáo từng pet |
-| D6 | Đồng bộ animation/VFX/SFX với sự kiện gameplay, phạm vi hiển thị khớp hitbox, rank, tooltip | Build + test |
-| D7 | QA: release + debug, ctest, FPS khi nhiều kỹ năng cùng lúc, âm chồng, regression, tài liệu | Chờ duyệt rồi commit |
+| D6 ✅ | Đồng bộ animation/VFX/SFX với sự kiện gameplay, phạm vi hiển thị khớp hitbox, rank, tooltip | ✅ Build + test (§9.4) |
+| D7 ✅ | QA: release + debug, ctest, FPS khi nhiều kỹ năng cùng lúc, âm chồng, regression, tài liệu | ✅ Đã duyệt, commit (§9.5) |
 
 ### 9.1 Kết quả D2 — VFX & Audio Foundation (2026-11-27)
 
@@ -737,6 +740,55 @@ Quy tắc tụ lực R (§0.2-3) được chủ dự án duyệt ("oke, làm D3"
 - Âm thanh chưa ai nghe; vòng lặp `toxic_pool_loop` có thể có khoảng hở rất ngắn (≤ 1 frame) mỗi 2.1 s vì raylib phát lại `Sound` khi hết (có crossfade trong buffer).
 - Vũng Toxic Pool khá sáng và đặc trên nền cỏ; tùy bạn xem có cần trong hơn không.
 - Các pet khác (Owl, Otter, Pangolin, Cheetah) vẫn dùng hiệu ứng cũ.
+
+---
+
+### 9.4 Kết quả D6 — Combat Synchronization (2026-11-29)
+
+D5 do chủ dự án hoàn thành (commit `a633f3c`). D6 chỉ sửa lỗi đồng bộ; không đổi damage, cooldown, phạm vi, tiến trình hay recipe âm.
+
+| # | Vấn đề phát hiện | Nguyên nhân | Cách sửa |
+|---|---|---|---|
+| 1 | Âm lặp (vũng độc, nền băng, đất cháy) chạy mãi khi mở menu/pause và còn nguyên ở Main Menu | Thời gian loop chỉ đếm khi gameplay chạy, mixer vẫn phát | `AudioSystem::SetWorldPaused/StopWorld`, `GameSession::SilenceWorld` |
+| 2 | Cap 16 voice không đúng (16 one-shot + 8 loop = 24); loop có thể bị giành voice khi vừa hết một vòng | Cap không tính loop; `PickVoice` không biết voice của loop | Cap chung 16, loop giữ voice |
+| 3 | Nhiều đỉnh lớn cùng lúc có thể cắt cứng (clipping) | Mix cộng thẳng float | Soft limiter trên mix đầu ra |
+| 4 | Petrify: R trúng nhóm phát âm hóa đá chồng nhiều lần, làm mới trạng thái phát lại | Cue không có khoảng cách tối thiểu, không kiểm tra trạng thái cũ | Chỉ phát khi đá mới hình thành, gộp 80 ms |
+| 5 | Đi vào/ra tầm passive Pangolin/Cheetah phát âm "giáp vỡ"/"xả điện"; Earth Armor tạo hiệu ứng trên player hai lần | `GameSession` gộp buff passive với buff kỹ năng | Chỉ theo khiên của kỹ năng; passive im lặng |
+| 6 | Resize/fullscreen trong Settings khi đang pause làm khung hình lệch; rung camera vẫn chạy dưới menu | Camera chỉ cập nhật khi gameplay chạy | Cập nhật camera dt=0, đóng băng rung |
+| 7 | Chỉ Owl/Pangolin/Cobra có tư thế tụ lực; Fox/Otter/Cheetah lao tới rồi lao lại; cánh cú giật khi phát; mắt mở lại giữa lúc tụ | Pose đọc thẳng `chargeRemaining`, `castAnim` bắt đầu khi tụ | `PetAnimState::windup` mượt cho mọi pet, giữ lunge đến lúc phát, mắt Focus khi tụ |
+| 8 | Spring animation của pet cũ/ trước khi KO còn sót lại | State không reset khi đổi pet / hồi sinh | Reset khi đổi loài, đồng hồ quay lại hoặc ngắt quãng dài |
+| 9 | KO giữa lúc cast: hồi sinh vẫn kẹt Casting trong giây lát, còn giữ lệnh đứng tại chỗ | `KnockOut/Revive` không xóa `castTimer`, pose, `holdPosition` | Xóa khi KO/hồi sinh |
+| 10 | Bão sét chớp tắt lúc kích hoạt (vùng tụ lực sáng rồi fade-in lại) | Zone fade-in từ 0 | Bão giữ độ sáng khi chuyển từ telegraph |
+| 11 | Đá trồi của Earthen Rupture xuất hiện sau sát thương/choáng tới 0.54 s | `popIn` 0.22–0.36 | 0.08–0.16 (khoảng 0.12–0.24 s) |
+| 12 | Đạn đánh thường Fox/Cobra biến mất không hiệu ứng khi mục tiêu đã chết | Chỉ Ice/Water/Earth có hiệu ứng hết tầm | Thêm hiệu ứng tắt như khi trúng |
+| 13 | Thunder Dash không có hiệu ứng điểm đến | Chỉ Blazing Dash có | Lóe điện nhỏ (chỉ hình) |
+| 14 | HUD không thể hiện đang tụ lực | Không có trạng thái casting | Ô R sáng + quét tiến độ, Q/E/F mờ, tooltip "Charging..." |
+| 15 | Tooltip thiếu thời gian tụ; Thunder Dash ghi "shocking" dù không gây Shock; Starter Select ghi R màu đỏ như bị khóa và cắt chữ mô tả | Dữ liệu hiển thị cũ | Thêm Charge Time; sửa câu chữ; màu vàng; giãn hàng, thêm "..." |
+
+**Kiểm chứng:**
+- Build Release + Debug 0 cảnh báo; **629 checks, 0 failures** ở cả hai (thêm 48: cả 6 R học ở Base Lv10, tụ 0.35 s, hủy do hard CC/KO, hồi sinh, lượt mới sạch; Petrify cue; limiter).
+- Mixer thử trên thiết bị âm thật ở volume 0: pause/resume/stop, tối đa 8 loop, đỉnh 16 voice.
+- VFX Lab Ultra, B+Q+E+F+R mỗi 90 frame, 880 frame/pet: 139.6–141.6 FPS, p95 7.5–7.7 ms; hạt đỉnh 105–1164/3000; voice ≤ 16.
+- Ảnh `Claude outputs/d6/`: tụ lực, HUD, tooltip, Starter Select, R ở Low, stress.
+
+**Âm lượng (đo offline, RMS cửa sổ 50 ms × volume cue):** đánh thường 0.05–0.10, Q/E/F 0.11–0.37, R 0.11–0.39, trạng thái 0.02–0.29. Không đổi mức nào; `fire/fireball_explode` và `poison/petrify_on` là hai mức nổi nhất nhóm.
+
+**Giới hạn:**
+- Không nghe được âm và không xem animation chuyển động liên tục; pause audio trong game chưa nghe trực tiếp.
+- Slow motion của VFX Lab không làm chậm âm; thanh SFX Volume áp dụng cho one-shot kế tiếp (loop và Master đổi ngay).
+- Chưa có nhạc nền nên Music Volume chưa tác động gì.
+- Player chưa chết và pet chưa bị quái đánh (Phase 4): KO/hủy chỉ kiểm bằng test.
+- (D7) Giới hạn "SFX Volume chỉ áp dụng cho one-shot kế tiếp" đã sửa: âm đang phát/tạm dừng đổi ngay.
+
+### 9.5 Kết quả D7 — Final QA & Optimization (2026-11-29)
+
+Chủ dự án duyệt và yêu cầu commit (cùng D6). Báo cáo đầy đủ: [D7_QA_REPORT.md](D7_QA_REPORT.md); số đo: [PERFORMANCE_BENCHMARK.md](PERFORMANCE_BENCHMARK.md).
+
+- Hiệu năng: capped 140–144 FPS mọi kịch bản A–F của cả 6 pet; uncapped 815–1109 FPS (0,9–1,2 ms/frame); update gameplay ≤ 0,017 ms; pool particle không thiếu (đỉnh 1 962 / 3 000); voice chạm đúng trần 16. Không tối ưu renderer/particle vì không có nút cổ chai.
+- Tối ưu: tổng hợp âm đa luồng, thời gian bank 643 → ~354 ms, giống từng sample.
+- Lỗi đã sửa: thu nhỏ cửa sổ làm game đứng còn âm lặp vẫn kêu; SFX Volume với âm đang phát/tạm dừng; voice tạm dừng bị giành; lượt chụp/đo ghi đè Settings; chú thích Gallery.
+- Kiểm thử: 719 checks/bản; UBSan + assertions sạch (test + game 6 pet + menu); phiên dài 750 s không tăng RAM.
+- Còn mở (chủ dự án quyết): Poison của Cobra R 1 stack hay 3 stack; dừng game khi mất focus (alt-tab); số cân bằng R đã duyệt ở D4/D5 là bản chơi thử.
 
 ---
 

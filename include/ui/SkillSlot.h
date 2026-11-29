@@ -19,7 +19,10 @@ struct SkillSlotView {
     int rank = 0;
     int maxRank = 0;                 // 0 hides the rank pips
     bool learned = true;
-    bool locked = false;             // Ultimate before Mythical evolution
+    bool locked = false;             // pet without an Ultimate in its data
+    bool casting = false;            // this Ultimate is charging right now
+    float castProgress = 0.0f;       // 0..1 while casting
+    bool blocked = false;            // another skill is charging: this one is refused
     bool aiming = false;             // skill indicator held
     bool knockedOut = false;
     float hover = 0.0f;              // 0..1, eased by the caller

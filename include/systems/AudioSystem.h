@@ -42,7 +42,23 @@ struct SoundParams {
 // If no audio device is available the game simply stays silent.
 class AudioSystem {
 public:
+    // Output safety: samples up to the knee pass unchanged, louder peaks (several big skills at
+    // once) are rounded off so the mix never hard-clips. Applied to the final mixed signal.
+    static float SoftLimit(float sample);
+
     using Recipe = std::function<sfx::Buffer(sfx::Rng&, int variation)>;
+    using RecipeMap = std::unordered_map<std::string, std::pair<Recipe, int>>;
+
+    // Synthesized takes rendered at load time (D7: on worker threads, same samples as one thread).
+    struct SynthJob {
+        std::string name;
+        int variation = 0;
+        const Recipe* recipe = nullptr;
+        sfx::Buffer buffer;
+    };
+    static std::vector<SynthJob> MakeSynthJobs(const RecipeMap& recipes,
+                                               const std::function<bool(const std::string&)>& skip = {});
+    static std::vector<SynthJob> RenderRecipes(std::vector<SynthJob> jobs, int threads);  // 0 = auto (max 8)
 
     AudioSystem() = default;
     ~AudioSystem();
@@ -52,6 +68,7 @@ public:
     void Init(const std::string& assetRoot, float masterVolume);
     // Recipes must be registered before LoadBank(); variations = how many takes to render.
     void RegisterRecipe(const std::string& name, Recipe recipe, int variations = 3);
+    const std::unordered_map<std::string, std::pair<Recipe, int>>& Recipes() const { return recipes_; }
     void LoadBank();  // loads files + renders recipes (call once, after Init)
     void Update(float dt);  // loops, fades; call once per frame
 
@@ -66,6 +83,11 @@ public:
     void StopLoop(int handle, float fadeOut = 0.25f);
 
     void SetListener(Vector2 position) { listener_ = position; }
+    // In-world sounds (named bank: one-shots and loops). Menus pause them so nothing keeps playing
+    // while the simulation is frozen; leaving a run stops them. Legacy UI sounds are not affected.
+    void SetWorldPaused(bool paused);
+    bool WorldPaused() const { return worldPaused_; }
+    void StopWorld();
     void SetVolumes(float master, float sfx, float music);
     void SetMuted(bool muted) { muted_ = muted; }  // VFX Lab "M"
     bool Muted() const { return muted_; }
@@ -90,6 +112,7 @@ private:
         int voice = -1;
         SoundPriority priority = SoundPriority::Skill;
         float started = 0.0f;
+        float baseGain = 0.0f;  // gain before the SFX volume, so the slider also reaches playing sounds
     };
     struct Loop {
         int handle = 0;
@@ -121,6 +144,7 @@ private:
     int nextLoop_ = 1;
     int fileSounds_ = 0;
     bool muted_ = false;
+    bool worldPaused_ = false;
     bool ready_ = false;
     std::mt19937 rng_{4242u};
 };

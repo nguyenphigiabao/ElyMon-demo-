@@ -126,9 +126,12 @@ void CombatSystem::ApplyHit(int unitId, const HitPayload& h, Vector2 from, UnitS
         }
     }
     if (h.petrifyDuration > 0.0f) {
+        const bool petrified = u->status.Has(StatusType::Petrify);  // a refresh does not re-form the stone
         units.ApplyStatus(unitId, StatusType::Petrify, h.petrifyDuration, 1.0f);
         const Unit* stone = units.Get(unitId);
-        if (stone != nullptr && stone->status.Has(StatusType::Petrify)) vfx::PetrifyOn(effects, stone->position, stone->radius);
+        if (!petrified && stone != nullptr && stone->status.Has(StatusType::Petrify)) {
+            vfx::PetrifyOn(effects, stone->position, stone->radius);
+        }
     }
     if (h.decayDuration > 0.0f) units.ApplyStatus(unitId, StatusType::Decay, h.decayDuration, h.decayHealPct, h.decayDefPct);
     if (h.knockback > 0.0f) units.Knockback(unitId, Sub(target, from), h.knockback);
@@ -366,6 +369,9 @@ CombatEvents CombatSystem::Update(float dt, const World& world, UnitSystem& unit
         if (blocked || p.traveled >= p.range) {
             if(newLook)vfx::ElementHit(effects,p.element,p.position,p.homingUnit>=0);
             if (iceLook) vfx::IceHit(effects, p.position, p.look == ProjectileLook::Shard);
+            // A basic attack that lost its target fizzles visibly instead of vanishing.
+            if (p.look == ProjectileLook::FlameBolt) vfx::FlameShotHit(effects, p.position);
+            if (p.look == ProjectileLook::Venom) vfx::VenomShotHit(effects, p.position);
             if (p.explodeRadius > 0.0f) Explode(p, world, units, effects);
             p.alive = false;
         }

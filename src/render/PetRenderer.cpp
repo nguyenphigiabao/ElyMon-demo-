@@ -225,9 +225,17 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
 
     // --- time step from the pet's own animation clock (frame-rate independent)
     float dt = pet.animTime - st.lastAnimTime;
-    if (!st.init || dt < 0.0f || dt > 0.25f) dt = 0.0f;
+    // A new pet, a restarted clock or a long gap (respawn) starts from a clean pose.
+    const std::string petKey = rig.petId + "/" + rig.variant;
+    if (st.init && (st.petKey != petKey || dt < 0.0f || dt > 0.25f)) {
+        const PetExpression force = st.forceExpression;
+        st = PetAnimState{};
+        st.forceExpression = force;
+    }
+    if (!st.init) dt = 0.0f;
     dt = std::min(dt, 1.0f / 30.0f);
     if (!st.init) {
+        st.petKey = petKey;
         st.init = true;
         st.bodyAngle = pet.facing;
         st.prevFacing = pet.facing;
@@ -272,10 +280,15 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     // --- attack / cast / hop / breath
     const float strike = std::sin(kPi * pet.attackAnim);
     const float cast = std::sin(kPi * pet.castAnim);
+    // Ultimate charge: every pet draws back while charging and eases out of the pose after the
+    // release or a cancel. The cast lunge is held back until the skill actually fires.
+    const float chargeGoal = pet.Charging() ? 1.0f - pet.chargeRemaining / std::max(.01f, pet.chargeTotal) : 0.0f;
+    st.windup += (chargeGoal - st.windup) * (1.0f - std::exp(-22.0f * dt));
     const bool earthSlam = rig.petId == "pangolin";
-    const float windup = earthSlam && pet.Charging() ? 1.0f - pet.chargeRemaining / std::max(.01f, pet.chargeTotal) : 0.0f;
-    const float slam = earthSlam && !pet.Charging() ? cast : 0.0f;
-    const float lunge = strike * R * 0.18f + cast * R * 0.10f + slam * R * .15f - windup * R * .1f;
+    const float castPush = pet.Charging() ? 0.0f : cast;
+    const float windup = earthSlam ? st.windup : 0.0f;
+    const float slam = earthSlam ? castPush : 0.0f;
+    const float lunge = strike * R * 0.18f + castPush * R * 0.10f + slam * R * .15f - st.windup * R * .1f;
     const float hop = std::fabs(std::sin(gait)) * mo.hop * R * moving;
     const float breath = std::sin(pet.animTime * 2.4f) * (1.0f - moving);
     const float sx = 1.0f + 0.05f * moving * std::cos(2.0f * gait) + 0.06f * strike - breath * mo.breathe * 0.4f;
@@ -344,10 +357,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     if (rig.wing.Valid()) {
         const Sprite& wing = assets_->Get(assets_->Find(rig.wing.sprite));
         float open = mo.wingRestDeg * kDegToRad + 0.03f * std::sin(pet.animTime * 2.4f);
-        if (pet.Charging() && pet.Data()->id == "snowy_owl") {
-            const float p = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
-            open += 0.55f + 0.45f * p;
-        }
+        if (pet.Data()->id == "snowy_owl") open += st.windup;  // wings spread through the charge
         open += moving * mo.wingFlapDeg * kDegToRad * (0.45f + 0.55f * std::sin(pet.animTime * (12.0f + 5.0f * moving)));
         open += (0.9f * cast + 0.4f * strike);
         DrawSpriteEx(wing, B(rig.wing.pivot), R, (body + open) * kRadToDeg, WHITE, 1.0f, 1.0f, false);
@@ -358,14 +368,10 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
     const float headAngle = body - wiggle * 1.3f + headLead + st.headTurn.x;
     const float bob = std::sin(gait - 0.9f) * mo.headBob * R * moving + breath * R * 0.01f;
     // Snakes charging an Ultimate rear back with a flared hood, then strike forward (cast lunge).
-    float rear = 0.0f;
-    if (mo.slither && pet.Charging()) {
-        const float p = 1.0f - pet.chargeRemaining / std::max(0.01f, pet.chargeTotal);
-        rear = std::sin(std::min(1.0f, p * 1.4f) * kPi * 0.5f);
-    }
+    const float rear = mo.slither ? std::sin(std::min(1.0f, st.windup * 1.4f) * kPi * 0.5f) : 0.0f;
     const float hood = 1.0f + 0.12f * rear;
     Vector2 neck = B(rig.head.pivot);
-    neck = Add(neck, Scale(FromAngle(headAngle), strike * mo.lungeHead * R + cast * 0.08f * R - rear * 0.14f * R));
+    neck = Add(neck, Scale(FromAngle(headAngle), strike * mo.lungeHead * R + castPush * 0.08f * R - rear * 0.14f * R));
     neck.y -= bob;
     auto H = [&](Vector2 art) {
         return Add(neck, Rot({(art.x - rig.head.pivot.x) * k * hood, (art.y - rig.head.pivot.y) * k * hood}, headAngle));
@@ -413,7 +419,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
         const float cycle = 3.6f + 1.2f * std::sin(static_cast<float>(rig.petId.size() + rig.variant[0]));
         const float blinkT = std::fmod(pet.animTime + 0.7f, std::max(2.5f, cycle));
         if (pet.levelUpGlow > 0.0f) expr = PetExpression::Happy;
-        else if (pet.attackAnim > 0.05f || pet.castAnim > 0.05f) expr = PetExpression::Focus;
+        else if (pet.attackAnim > 0.05f || pet.castAnim > 0.05f || pet.Charging()) expr = PetExpression::Focus;
         else if (blinkT < 0.13f || (blinkT > 0.32f && blinkT < 0.42f && static_cast<int>(pet.animTime / cycle) % 3 == 0)) {
             expr = PetExpression::Closed;  // occasional double blink
         }

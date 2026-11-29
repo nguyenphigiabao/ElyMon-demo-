@@ -49,7 +49,7 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     equipment_.Reset();
     resources_.Reset(world);
     effects_.Clear();
-    StopSoundLoops();
+    SilenceWorld();
     notifications_.Clear();
     combat_.Clear();
     units_.SpawnTrainingGround(world, config_.world.training);
@@ -134,10 +134,8 @@ void GameSession::UpdateSoundLoops(float dt) {
                       soundLoops_.end());
 }
 
-void GameSession::StopSoundLoops() {
-    if (audio_ != nullptr) {
-        for (const SoundLoop& l : soundLoops_) audio_->StopLoop(l.handle, 0.15f);
-    }
+void GameSession::SilenceWorld() {
+    if (audio_ != nullptr) audio_->StopWorld();
     soundLoops_.clear();
 }
 
@@ -189,11 +187,14 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
         const Element e = pet_.Data()->element;
         if (e == Element::Water || e == Element::Earth || e == Element::Lightning) {
             const bool buff = pet_.status.Has(StatusType::Shield) || pet_.status.Has(StatusType::Overcharge) || pet_.status.Has(StatusType::Fortify);
-            const bool ally = player_.Status().Has(StatusType::Shield) || player_.Status().Has(StatusType::Fortify) || player_.Status().Has(StatusType::Haste);
-            if (elementPetBuff_ && !buff) vfx::ElementBuff(effects_, e, pet_.position, pet_.Radius(), true);
+            // Only the timed skill buff (a shield) has an end cue on the player. The passive aura
+            // (Fortify / Haste / Regeneration) comes and goes with distance and stays silent;
+            // the skill that grants the shield already plays its own start effect.
+            const bool ally = player_.Status().Has(StatusType::Shield);
+            if (elementPetBuff_ && !buff && !pet_.IsKnockedOut()) {
+                vfx::ElementBuff(effects_, e, pet_.position, pet_.Radius(), true);
+            }
             if (elementPlayerBuff_ && !ally) vfx::ElementBuff(effects_, e, player_.Position(), player_.Radius(), true);
-            if (ally && !elementPlayerBuff_ && e != Element::Water)
-                vfx::ElementBuff(effects_, e, player_.Position(), player_.Radius());
             elementPetBuff_ = buff; elementPlayerBuff_ = ally;
             waterRegenFx_ -= dt;
             if (e == Element::Water && player_.Status().Has(StatusType::Regeneration) && waterRegenFx_ <= 0.0f) {
@@ -204,7 +205,9 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
     }
     effects_.Update(dt);
     // Sounds queued next to the visuals this frame go to the mixer (positional).
-    for (const SoundCue& cue : effects_.TakeSounds()) {
+    const std::vector<SoundCue> cues = effects_.TakeSounds();
+    if (soundTap_ != nullptr) soundTap_->push_back(cues);
+    for (const SoundCue& cue : cues) {
         if (cue.loopSeconds > 0.0f) {
             if (audio_ == nullptr) continue;
             SoundParams p;

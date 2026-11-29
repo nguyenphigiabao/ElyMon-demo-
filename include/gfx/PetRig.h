@@ -95,6 +95,8 @@ struct PetAnimState {
     Spring headTurn;
     Spring earL, earR;
     Spring tail[6];
+    float windup = 0.0f;     // smoothed Ultimate charge pose (0..1), eases out after release/cancel
+    std::string petKey;      // species currently animated (springs reset when it changes)
     PetExpression forceExpression = PetExpression::Auto;  // Graphics Preview
 };
 

@@ -1,5 +1,10 @@
 # CLAUDE.md — ELYMON (handoff entry point)
 
+**Mới nhất 2026-11-29 — D7 Final QA & Optimization (chủ dự án duyệt, đã commit cùng D6):** công cụ đo `--bench-*` + `tools/bench_d7.sh`/`tools/bench_table.py`; baseline A–F 60 lượt (capped 140–144 FPS; uncapped 815–1109 FPS); phiên dài 750 s không tăng RAM; UBSan + `_GLIBCXX_ASSERTIONS` sạch (`build/qa`); test D7 +90. Sửa 5 lỗi: thu nhỏ cửa sổ làm game đứng còn âm lặp vẫn kêu (nay tạm dừng thế giới khi minimize), SFX Volume với âm đang phát/tạm dừng, voice tạm dừng bị giành, lượt `--shot`/`--bench` ghi đè `saves/settings.json`, chú thích Gallery. Tải âm đa luồng 643 → ~354 ms (giống từng sample). Không đổi gameplay/balance/VFX/recipe. Release/Debug **719 checks/bản, 0 failures**. Đọc `docs/D7_QA_REPORT.md` (§1 điểm còn mở, §6 checklist nghe/xem tay) và `docs/PERFORMANCE_BENCHMARK.md`. Không mở Phase 4/Mythical khi chưa được yêu cầu. Các dòng D6 bên dưới là lịch sử.
+
+**2026-11-29 — D6 Combat Synchronization:** chủ dự án xác nhận D5 xong (commit `a633f3c`) và yêu cầu D6. Đã audit, sửa lỗi đồng bộ (âm khi mở menu/pause/về Main Menu, mixer cap + limiter, cue trùng, passive aura, animation tụ lực, KO/hồi sinh, HUD casting, tooltip, Starter Select). Release/Debug 629 checks/bản, 0 failures; 139–142 FPS ở Ultra. **Chưa commit, chờ chủ dự án review; chưa mở D7/Phase 4.** Chi tiết: `docs/SKILL_VFX_SFX_PLAN.md` §9.4. Các ghi nhận "D6 chưa mở" bên dưới là lịch sử.
+
+
 **Chốt review 2026-11-29:** chủ dự án đã duyệt bản cuối và yêu cầu commit. D5-B/C/D (Otter/Pangolin/Cheetah, VFX/SFX/Ultimate), hỗ trợ hồi máu/khiên/DEF, HUD khiên bo tròn liền HP và R Pangolin choáng1/1,2/1,4s được duyệt để ghi Git. Release/Debug581 checks/bản,0 failures. Các dòng chờ review/chưa commit phía dưới là lịch sử; không tự mở D6/D7.
 
 
@@ -59,7 +64,7 @@ Game UI text is **English**. Docs and all conversation with the owner are in **V
 ```
 cmake --preset mingw-release          # once (build/release); mingw-debug for build/debug
 cmake --build --preset release
-ctest --preset release                # 223 checks in tests/test_main.cpp
+ctest --preset release                # 719 checks in tests/test_main.cpp
 ./build/release/ELYMON.exe
 ```
 Rebuild **both** release and debug after code changes (the owner sometimes runs Debug from VS Code).
@@ -79,6 +84,8 @@ VFX Lab: `--vfx-lab [pet]` (pet Lv 40, all ranks, Training Ground, no cooldowns;
 `--shot` runs open the window without keyboard focus (keys typed elsewhere used to leak into captures).
 More dev flags: `--gallery-pet n`, `--gallery-gray`, `--quickstart <pet> --hud-demo 1|2` (pet Lv 12, Q/E/F learned, Q+F cooling down; 2 = Q under 1 s), `--ui-mouse X Y` (fixed UI cursor for hover/tooltip shots), `--shot-crop X Y W H [scale]` (close-up of a screen region).
 Save evidence screenshots in `Claude outputs/` (git-ignored). Read them back with the Read tool before reporting.
+`--shot` and `--bench-*` runs never write `saves/settings.json` (D7: a stray click once set the owner's Master Volume to 0).
+Benchmark (D7, dev only): `--bench-seconds S` / `--bench-frames N` (quit + profile), `--bench-uncapped` (no VSync/cap: real frame cost; with the cap FPS always sits at ~142), `--bench-walk`, `--lab-period S` (cast every S s), `--lab-cycle N` (next pet every N frames), `--bench-out file --bench-label name`, `--window W H`. Runner: `bash tools/bench_d7.sh "<dir>" 15`; table: `PYTHONIOENCODING=utf-8 python tools/bench_table.py <before> [<after>] </dev/null`. Don't rebuild Release while a benchmark uses `build/release/ELYMON.exe` (the exe is locked). Sanitizer build (tests + game): `build/qa` with `-fsanitize=undefined -fsanitize-trap=all -D_GLIBCXX_ASSERTIONS` (ASan is not available on MinGW).
 
 Shell notes: `python - <<EOF` heredocs hang in the Bash tool (Python drops into its REPL) — write scripts with the Write tool and run `python file.py </dev/null`. `git commit -F - <<'MSG'` heredocs work. Avoid `cd` into subfolders (it changes the session cwd).
 

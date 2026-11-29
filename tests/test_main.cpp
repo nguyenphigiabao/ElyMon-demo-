@@ -9,10 +9,15 @@
 
 #include "core/Config.h"
 #include "core/GameSession.h"
+#include "core/GameSettings.h"
 #include "core/GameStateManager.h"
 #include "core/InputManager.h"
 #include "core/MathUtils.h"
 #include "core/Paths.h"
+#include "systems/AudioSystem.h"
+#include "systems/CombatSystem.h"
+#include "systems/EffectsSystem.h"
+#include "systems/UnitSystem.h"
 #include "combat/StatusEffects.h"
 #include "data/PetDatabase.h"
 #include "entities/Pet.h"
@@ -1264,6 +1269,111 @@ void TestIceStatusAudio(const PetDatabase& db) {
     Check(hasSound("ice/thaw"), "F still uses its approved thaw sound");
 }
 
+// D6: combat synchronization (effects follow gameplay events, nothing stays stuck).
+int CountCue(const std::vector<SoundCue>& cues, const std::string& name) {
+    int n = 0;
+    for (const SoundCue& c : cues) n += name == c.name ? 1 : 0;
+    return n;
+}
+
+void TestCombatSync(const PetDatabase& db) {
+    std::printf("[D6 combat synchronization]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+
+    // Petrify: one cue when the stone forms, none when it is only refreshed.
+    UnitSystem units;
+    units.SpawnTrainingGround(world, cfg.world.training);
+    CombatSystem combat;
+    EffectsSystem fx;
+    HitPayload stone;
+    stone.petrifyDuration = 1.0f;
+    const int id = units.Units()[0].id;
+    combat.ApplyHit(id, stone, units.Units()[0].position, units, fx);
+    Check(CountCue(fx.TakeSounds(), "poison/petrify_on") == 1, "Petrify forms with one sound cue");
+    combat.ApplyHit(id, stone, units.Units()[0].position, units, fx);
+    Check(CountCue(fx.TakeSounds(), "poison/petrify_on") == 0, "refreshing Petrify does not replay the cue");
+
+    // Knock-out and revive leave no cast, attack or hold state behind.
+    PetRulesConfig rules;
+    Pet pet;
+    pet.Init(db.Pet("cheetah"), rules, 10);
+    pet.castTimer = 0.3f;
+    pet.castAnim = pet.attackAnim = 1.0f;
+    pet.holdPosition = true;
+    pet.KnockOut(5.0f);
+    Check(pet.castTimer == 0.0f && pet.castAnim == 0.0f && pet.attackAnim == 0.0f, "a knock-out clears cast and attack poses");
+    pet.holdPosition = true;
+    pet.Revive();
+    Check(pet.state == PetState::Follow && pet.resumeState == PetState::Follow && !pet.holdPosition,
+          "a revived pet follows again");
+
+    // Every Ultimate: learned in Base form, 0.35 s charge, hard CC and knock-out cancel rules.
+    const char* ids[6] = {"red_fox", "snowy_owl", "otter", "pangolin", "cheetah", "cobra"};
+    for (const char* petId : ids) {
+        GameSession session;
+        session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+        session.StartNewRun(world, petId);
+        session.DevAddPetLevels(9);
+        Pet& p = session.ActivePet();
+        const std::string name = petId;
+        Check(p.Upgrade(SkillSlot::R), name + ": Base form learns R at Level 10");
+        GameSession::FrameInput in;
+        in.castMode = CastMode::Instant;
+        in.aimWorld = {p.position.x + 200.0f, p.position.y};
+        auto cast = [&]() {
+            p.StartCooldown(SkillSlot::R, 0.0f);
+            in.skillPressed[3] = true;
+            Tap(session, world, in);
+            in.skillPressed[3] = false;
+        };
+        cast();
+        Check(p.Charging() && std::fabs(p.chargeTotal - 0.35f) < 1e-4f && p.CooldownRemaining(SkillSlot::R) > 40.0f,
+              name + ": R charges 0.35 s with its cooldown running");
+        Run(session, world, in, 0.45f);
+        Check(!p.Charging() && p.CooldownRemaining(SkillSlot::R) > 40.0f, name + ": R releases after the charge");
+        Run(session, world, in, 1.0f);
+        cast();
+        p.status.Apply(StatusType::Shock, 0.5f, 1.0f);
+        Run(session, world, in, 0.05f);
+        Check(!p.Charging() && p.CooldownRemaining(SkillSlot::R) <= kChargeCancelCooldown + 1e-3f,
+              name + ": hard CC cancels R with a 2 s cooldown");
+        Run(session, world, in, 1.0f);
+        cast();
+        p.KnockOut(0.2f);
+        Run(session, world, in, 0.05f);
+        Check(!p.Charging() && p.CooldownRemaining(SkillSlot::R) <= 0.0f, name + ": a knock-out cancels R");
+        Run(session, world, in, 0.4f);
+        Check(!p.IsKnockedOut() && p.castTimer <= 0.0f && p.state != PetState::Casting && !p.dashing,
+              name + ": revives ready to act");
+        // A new run drops every projectile and zone of the old one.
+        Run(session, world, in, 0.5f);
+        cast();
+        Run(session, world, in, 0.4f);
+        session.StartNewRun(world, petId);
+        Check(session.Combat().Zones().empty() && session.Combat().Projectiles().empty() &&
+                  session.Effects().AliveParticles() == 0,
+              name + ": a new run starts with no leftover skill effects");
+    }
+
+    bool shown = false;
+    for (const SkillStatInfo& s : SkillStatRegistry()) shown = shown || (std::string(s.key) == "chargeTime" && s.showInTooltip);
+    Check(shown, "Ultimate charge time is listed in tooltips");
+
+    bool bounded = true, transparent = true;
+    float previous = -2.0f;
+    for (int i = -400; i <= 400; ++i) {
+        const float x = static_cast<float>(i) / 100.0f;
+        const float y = AudioSystem::SoftLimit(x);
+        bounded = bounded && std::fabs(y) <= 1.0f && y >= previous;
+        previous = y;
+        if (std::fabs(x) <= 0.85f) transparent = transparent && y == x;
+    }
+    Check(bounded && transparent, "output limiter never exceeds full scale and leaves normal levels untouched");
+}
+
 void TestInfernoProjectile(const PetDatabase& db) {
     std::printf("[Inferno: projectile, swept impacts and 7-second burning area]\n");
     GameConfig cfg;
@@ -1343,6 +1453,246 @@ void TestInfernoProjectile(const PetDatabase& db) {
 }
 }  // namespace
 
+// ---------------------------------------------------------------------------------------------
+// D7 — final QA regression checks
+// ---------------------------------------------------------------------------------------------
+void TestD7Regression(const PetDatabase& db) {
+    std::printf("[D7 final QA: Ultimate ranks, VFX quality, effect lifetimes, settings, sound cues]\n");
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    const char* ids[6] = {"red_fox", "snowy_owl", "otter", "pangolin", "cheetah", "cobra"};
+
+    // R ranks 1 / 2 / 3 at Levels 10 / 25 / 40 for every pet, with earned Skill Points, in Base form.
+    for (const char* petId : ids) {
+        const std::string name = petId;
+        GameSession session;
+        session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+        session.StartNewRun(world, petId);
+        Pet& p = session.ActivePet();
+        session.DevAddPetLevels(8);  // Level 9
+        Check(p.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, name + ": R is locked at Level 9");
+        session.DevAddPetLevels(1);  // Level 10
+        Check(session.UpgradeSkill(SkillSlot::R) && p.SkillRank(SkillSlot::R) == 1, name + ": R rank 1 at Level 10");
+        session.DevAddPetLevels(14);  // Level 24
+        Check(p.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, name + ": R rank 2 waits for Level 25");
+        session.DevAddPetLevels(1);
+        Check(session.UpgradeSkill(SkillSlot::R) && p.SkillRank(SkillSlot::R) == 2, name + ": R rank 2 at Level 25");
+        session.DevAddPetLevels(14);  // Level 39
+        Check(p.CanUpgrade(SkillSlot::R) == UpgradeBlock::LevelTooLow, name + ": R rank 3 waits for Level 40");
+        session.DevAddPetLevels(1);
+        Check(session.UpgradeSkill(SkillSlot::R) && p.SkillRank(SkillSlot::R) == 3, name + ": R rank 3 at Level 40");
+        Check(p.CanUpgrade(SkillSlot::R) == UpgradeBlock::MaxRank, name + ": R stops at rank 3");
+        // The 18-point budget covers Q5 + E5 + F5 + R3 exactly by Level 50.
+        session.DevAddPetLevels(10);
+        for (bool any = true; any;) {
+            any = false;
+            for (SkillSlot s : {SkillSlot::Q, SkillSlot::E, SkillSlot::F}) any = session.UpgradeSkill(s) || any;
+        }
+        Check(p.SkillRank(SkillSlot::Q) == 5 && p.SkillRank(SkillSlot::E) == 5 && p.SkillRank(SkillSlot::F) == 5 &&
+                  p.AvailableSkillPoints() == 0 && p.SkillPointsEarned() == 18,
+              name + ": 18 Skill Points fill Q/E/F to 5 and R to 3");
+    }
+
+    // VFX Quality never changes gameplay: the same casts deal the same damage at Low and Ultra,
+    // and switching the quality every frame while the skills play changes nothing either.
+    for (const char* petId : ids) {
+        float hp[3] = {0.0f, 0.0f, 0.0f};
+        int sounds[3] = {0, 0, 0};
+        for (int q = 0; q < 3; ++q) {
+            GameSession session;
+            session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+            session.StartNewRun(world, petId);
+            session.SetVfxQuality(q == 0 ? 0 : 3);
+            const Vector2 c = world.TrainingCenter();
+            session.DevPrepareLab(40, {c.x - 250.0f, c.y + 60.0f}, world);
+            std::vector<std::vector<SoundCue>> tap;
+            session.DevTapSounds(&tap);
+            GameSession::FrameInput in;
+            in.castMode = CastMode::Instant;
+            const Unit* target = nullptr;
+            float best = 1e9f;
+            for (const Unit& u : session.Units().Units()) {
+                const float d = Distance(u.position, session.ActivePet().position);
+                if (u.alive && u.kind == UnitKind::TrainingDummy && d < best) {
+                    best = d;
+                    target = &u;
+                }
+            }
+            const Vector2 aim = target != nullptr ? target->position : c;
+            int frame = 0;
+            auto play = [&](float seconds) {
+                if (q < 2) return Run(session, world, in, seconds);
+                for (float t = 0.0f; t < seconds; t += kStep) {
+                    session.SetVfxQuality(frame++ % 4);  // Low, Medium, High, Ultra in turn
+                    Run(session, world, in, kStep);
+                }
+            };
+            for (SkillSlot s : {SkillSlot::Q, SkillSlot::E, SkillSlot::F, SkillSlot::R}) {
+                session.DevCast(s, aim);
+                play(1.5f);
+            }
+            play(3.0f);
+            for (const Unit& u : session.Units().Units()) hp[q] += u.hp;
+            for (const auto& f : tap) sounds[q] += static_cast<int>(f.size());
+        }
+        Check(hp[0] == hp[1], std::string(petId) + ": Low and Ultra VFX deal identical damage");
+        Check(sounds[0] == sounds[1] && sounds[0] > 0, std::string(petId) + ": Low and Ultra VFX send the same sound cues");
+        Check(hp[2] == hp[1], std::string(petId) + ": changing VFX Quality during the skills changes no damage");
+    }
+
+    // Particles, decals and shockwaves expire; the pool never grows; emission follows time, not FPS.
+    {
+        EffectsSystem fx(256);
+        VfxSpec spec;
+        spec.sprite = VfxSprite::Spark;
+        spec.lifeMin = spec.lifeMax = 0.5f;
+        fx.Emit(spec, {0.0f, 0.0f}, 100);
+        fx.Update(0.01f);
+        Check(fx.AliveParticles() == 100, "emitted particles are alive");
+        for (int i = 0; i < 60; ++i) fx.Update(1.0f / 60.0f);
+        Check(fx.AliveParticles() == 0, "particles die at the end of their life");
+        fx.Emit(spec, {0.0f, 0.0f}, 1000);
+        fx.Update(0.01f);
+        Check(fx.AliveParticles() <= fx.Capacity() && fx.Capacity() == 256, "the particle pool has a fixed size");
+        VfxDecal decal;
+        decal.life = decal.maxLife = 0.3f;
+        for (int i = 0; i < 100; ++i) fx.Decal(decal);
+        VfxShockwave wave;
+        wave.life = wave.maxLife = 0.3f;
+        for (int i = 0; i < 100; ++i) fx.Shockwave(wave);
+        Check(fx.Decals().size() <= 64 && fx.Shockwaves().size() <= 32, "decals and shockwaves are capped");
+        fx.Update(0.31f);
+        Check(fx.Decals().empty() && fx.Shockwaves().empty(), "decals and shockwaves expire");
+        fx.Emit(spec, {0.0f, 0.0f}, 10);
+        fx.Clear();
+        fx.Update(0.0f);
+        Check(fx.AliveParticles() == 0, "Clear removes every particle");
+        int counts[2] = {0, 0};
+        const float steps[2] = {1.0f / 30.0f, 1.0f / 240.0f};
+        for (int k = 0; k < 2; ++k) {
+            EffectsSystem rate(4096);
+            spec.lifeMin = spec.lifeMax = 10.0f;
+            float acc = 0.0f;
+            for (float t = 0.0f; t < 2.0f - 1e-4f; t += steps[k]) {
+                rate.EmitRate(spec, {0.0f, 0.0f}, 100.0f, steps[k], acc);
+                rate.Update(steps[k]);
+            }
+            counts[k] = rate.AliveParticles();
+        }
+        Check(std::abs(counts[0] - counts[1]) <= 2 && std::abs(counts[0] - 200) <= 2,
+              "continuous emitters give the same amount at 30 and 240 FPS");
+    }
+
+    // Settings: saved values come back; broken or out-of-range files fall back safely.
+    {
+        const std::string path = Paths::Saves("d7_settings_test.json");
+        GameSettings a;
+        a.vfxQuality = VfxQuality::Low;
+        a.screenShake = false;
+        a.shakeIntensity = 0.25f;
+        a.masterVolume = 0.4f;
+        a.sfxVolume = 0.3f;
+        a.musicVolume = 0.2f;
+        a.castWithIndicator = false;
+        Check(SaveSettings(path, a), "settings are saved");
+        GameSettings b;
+        Check(LoadSettings(path, b) && b.vfxQuality == VfxQuality::Low && !b.screenShake && !b.castWithIndicator &&
+                  std::fabs(b.shakeIntensity - 0.25f) < 1e-4f && std::fabs(b.masterVolume - 0.4f) < 1e-4f &&
+                  std::fabs(b.sfxVolume - 0.3f) < 1e-4f && std::fabs(b.musicVolume - 0.2f) < 1e-4f,
+              "saved settings are restored");
+        if (FILE* f = std::fopen(path.c_str(), "w")) {
+            std::fputs("{\"vfxQuality\": 9, \"masterVolume\": 5.0, \"sfxVolume\": \"loud\", \"shakeIntensity\": -1}", f);
+            std::fclose(f);
+        }
+        GameSettings c;
+        LoadSettings(path, c);
+        Check(c.vfxQuality == VfxQuality::Ultra && c.masterVolume == 1.0f && c.sfxVolume == GameSettings{}.sfxVolume &&
+                  c.shakeIntensity == 0.0f,
+              "out-of-range and wrong-type settings are clamped or ignored");
+        if (FILE* f = std::fopen(path.c_str(), "w")) {
+            std::fputs("{ not json", f);
+            std::fclose(f);
+        }
+        GameSettings d;
+        Check(!LoadSettings(path, d) && d.vfxQuality == GameSettings{}.vfxQuality, "a broken settings file keeps the defaults");
+        std::remove(path.c_str());
+    }
+
+    // Load time: the synthesized bank rendered on worker threads is identical, sample for sample,
+    // to the single-threaded render (same seeds, same order of takes).
+    {
+        AudioSystem bank;
+        RegisterSkillSounds(bank);
+        const auto serial = AudioSystem::RenderRecipes(AudioSystem::MakeSynthJobs(bank.Recipes()), 1);
+        const auto parallel = AudioSystem::RenderRecipes(AudioSystem::MakeSynthJobs(bank.Recipes()), 8);
+        bool same = serial.size() == parallel.size() && !serial.empty();
+        std::size_t samples = 0;
+        for (std::size_t i = 0; same && i < serial.size(); ++i) {
+            same = serial[i].name == parallel[i].name && serial[i].variation == parallel[i].variation &&
+                   serial[i].buffer == parallel[i].buffer;
+            samples += serial[i].buffer.size();
+        }
+        Check(same && samples > 0, "the sound bank rendered on 8 threads equals the single-threaded render (" +
+                                       std::to_string(serial.size()) + " takes)");
+    }
+
+    // Sound cues: a cast never stacks the same unguarded sound in one frame. Cues with a minimum
+    // interval (burn ticks, storm strikes on a group) are collapsed to one by the mixer itself,
+    // so only cues without that guard can play twice at the same instant (louder, phasing).
+    for (const char* petId : ids) {
+        GameSession session;
+        session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+        session.StartNewRun(world, petId);
+        const Vector2 c = world.TrainingCenter();
+        session.DevPrepareLab(40, {c.x - 250.0f, c.y + 60.0f}, world);
+        std::vector<std::vector<SoundCue>> tap;
+        session.DevTapSounds(&tap);
+        GameSession::FrameInput in;
+        in.castMode = CastMode::Instant;
+        for (SkillSlot s : {SkillSlot::Q, SkillSlot::E, SkillSlot::F, SkillSlot::R}) {
+            session.DevCast(s, {c.x, c.y});
+            Run(session, world, in, 2.0f);
+        }
+        // Basic attacks (and the passive status they apply), Petrify and Freeze on one dummy.
+        const int dummy = session.Units().Units()[0].id;
+        session.DevAttack(dummy);
+        Run(session, world, in, 3.0f);
+        session.DevPetrify(dummy, 1.0f);
+        Run(session, world, in, 1.2f);
+        session.DevFreeze(dummy, 1.0f);
+        Run(session, world, in, 1.2f);
+        // Every cue name has a sound in the bank (a typo would be silent without any error).
+        AudioSystem bank;
+        RegisterSkillSounds(bank);
+        std::string missing;
+        for (const auto& frame : tap) {
+            for (const SoundCue& cue : frame) {
+                if (bank.Recipes().count(cue.name) == 0 && missing.find(cue.name) == std::string::npos) {
+                    missing += std::string(" ") + cue.name;
+                }
+            }
+        }
+        Check(missing.empty() && !tap.empty(), std::string(petId) + ": every sound cue exists in the bank" + missing);
+        int worst = 0;
+        std::string worstName;
+        for (const auto& frame : tap) {
+            for (const SoundCue& cue : frame) {
+                if (cue.minInterval > 0.0f) continue;
+                int n = 0;
+                for (const SoundCue& other : frame) n += other.minInterval <= 0.0f && std::string(other.name) == cue.name ? 1 : 0;
+                if (n > worst) {
+                    worst = n;
+                    worstName = cue.name;
+                }
+            }
+        }
+        Check(worst <= 1, std::string(petId) + ": no unguarded sound is cued twice in one frame (worst " + worstName +
+                              " x" + std::to_string(worst) + ")");
+    }
+}
+
 int main() {
     TestHexColor();
     TestMoveInput();
@@ -1372,6 +1722,8 @@ int main() {
     TestSharedShields(db);
     TestIceStatusAudio(db);
     TestInfernoProjectile(db);
+    TestCombatSync(db);
+    TestD7Regression(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

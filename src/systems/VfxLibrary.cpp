@@ -1036,7 +1036,7 @@ void PetrifyOn(EffectsSystem& fx, Vector2 at, float radius) {
     dust.spawnRadius = radius * 0.6f;
     fx.Emit(dust, at, 5);
     Wave(fx, at, radius * 0.6f, radius * 1.5f, 6.0f, Color{214, 208, 194, 255}, 0.7f, 0.3f, VfxBlend::Alpha);
-    fx.Sound("poison/petrify_on", at, kImpact, 0.85f);
+    fx.Sound("poison/petrify_on", at, kImpact, 0.85f, 0.08f);  // one cue for a whole group
 }
 
 void PetrifyBreak(EffectsSystem& fx, Vector2 at, float radius) {
@@ -1077,7 +1077,7 @@ void PetrifyBreak(EffectsSystem& fx, Vector2 at, float radius) {
     fx.Emit(dust, at, 6);
     fx.Emit(LimeMist(10.0f, 14.0f, 0.5f, 0.8f, 0.3f, VfxLayer::Over), at, 2);
     fx.Shake(0.08f);
-    fx.Sound("poison/petrify_break", at, kImpact, 0.85f);
+    fx.Sound("poison/petrify_break", at, kImpact, 0.85f, 0.08f);
 }
 
 void ChargeFizzle(EffectsSystem& fx, Vector2 at, bool venom) {

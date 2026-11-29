@@ -5,7 +5,7 @@
 ELYMON là game 2D top-down open-world survival RPG (single-player, offline) viết bằng **C++17 + raylib + CMake** cho Windows.
 Tài liệu thiết kế chính thức: [`GAME_DESIGN.md`](GAME_DESIGN.md). Tiến độ: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
-> Trạng thái hiện tại: Phase 1–3 đã code xong; đang làm **Phase 3.5 — Visual Overhaul** (Vòng 4: VFX, SFX và Ultimate theo từng pet). Tiến độ chi tiết: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+> Trạng thái hiện tại: Phase 1–3 đã code xong; **Phase 3.5 — Visual Overhaul**, Vòng 4 (VFX, SFX và Ultimate của cả 6 pet) đã qua D1–D7, chờ chủ dự án duyệt QA cuối. Tiến độ chi tiết: [`docs/PROGRESS.md`](docs/PROGRESS.md); QA và hiệu năng: [`docs/D7_QA_REPORT.md`](docs/D7_QA_REPORT.md), [`docs/PERFORMANCE_BENCHMARK.md`](docs/PERFORMANCE_BENCHMARK.md).
 
 ---
 
@@ -69,7 +69,7 @@ Thư mục `dist\` sẽ có `ELYMON.exe`, `data\` và `assets\`. Nếu dùng ray
 | Chuột phải | Ra lệnh cho pet: click xuống đất để đi tới đó, click lên mục tiêu để tấn công. Khi đang ngắm kỹ năng: hủy |
 | Space | Gọi pet quay về đi theo |
 | Q / E / F | Kỹ năng của pet. Chế độ *Indicator*: giữ phím để ngắm, thả để dùng. Chế độ *Instant*: dùng ngay về phía con trỏ |
-| R | Ultimate: học bằng Skill Point từ Level 10 (rank 2 ở Lv 25, rank 3 ở Lv 40), dạng Base dùng được; tụ lực 0.35 s rồi mới kích hoạt. Hiện có Inferno (Red Fox) và Petrifying Venom (Cobra) |
+| R | Ultimate: học bằng Skill Point từ Level 10 (rank 2 ở Lv 25, rank 3 ở Lv 40), dạng Base dùng được; tụ lực 0.35 s rồi mới kích hoạt. Cả 6 pet đều có R: Inferno (Red Fox), Glacial Bloom (Snowy Owl), Tidal Surge (Otter), Earthen Rupture (Pangolin), Thunderstorm (Cheetah), Petrifying Venom (Cobra) |
 | Ctrl + Q/E/F/R | Dùng Skill Point để học hoặc nâng rank kỹ năng (hoặc click nút **+** trên thanh kỹ năng) |
 | C | Mở/đóng Crafting |
 | TAB (giữ) | Bảng chỉ số Player và pet |
@@ -93,6 +93,8 @@ cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON
 cmake --build --preset debug
 ```
 
+Đo hiệu năng (D7): `bash tools/bench_d7.sh "Claude outputs/<thư mục>" 15` chạy các kịch bản A–F bằng bản Release; `python tools/bench_table.py <thư mục> [<thư mục sau>]` in bảng. Các lượt `--shot` / `--bench-*` không ghi `saves/settings.json`. Chi tiết: [`docs/PERFORMANCE_BENCHMARK.md`](docs/PERFORMANCE_BENCHMARK.md).
+
 ## 4. Cấu trúc dự án
 
 ```text
@@ -101,7 +103,7 @@ ELYMON/
 ├── data/balance.json        # cửa sổ, camera, player, thế giới, EXP/level, tài nguyên, UI
 ├── data/equipment.json      # tier, công thức chế tạo, sát thương và gathering từng công cụ
 ├── data/pets.json           # 6 starter pet: chỉ số Level 1 và Mythical, Basic Attack, Passive, Q/E/F/R
-├── data/skills.json         # 30 kỹ năng: kiểu hành vi, cách ngắm, chỉ số theo từng rank
+├── data/skills.json         # 36 kỹ năng (6 pet × Basic/Passive/Q/E/F/R): hành vi, cách ngắm, chỉ số theo rank
 ├── assets/                  # PNG/âm thanh/font thay thế (tùy chọn, xem mục 5)
 ├── include/ + src/
 │   ├── core/      Game, GameSession, GameWindow, InputManager, AssetManager, GameStateManager, Config, Paths

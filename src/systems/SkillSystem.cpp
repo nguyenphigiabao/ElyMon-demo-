@@ -233,7 +233,8 @@ ChargeEvent SkillSystem::UpdateCharge(Pet& pet, float dt, Player& player, UnitSy
 }
 
 bool SkillSystem::HasOwnEffects(const SkillData& s) {
-    // Skills moved to VFX v2 and their own sounds: Red Fox, Cobra, Snowy Owl.
+    // Elements with VFX v2 presets and their own sounds: all six starters (D3-D5). Other elements
+    // (future pets) fall back to the Phase 3 Burst / Ring / Cone / Bolt effects in Execute().
     return s.element == Element::Fire || s.element == Element::Poison || s.element == Element::Ice ||
            s.element == Element::Water || s.element == Element::Earth || s.element == Element::Lightning;
 }

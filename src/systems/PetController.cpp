@@ -193,6 +193,7 @@ void PetController::UpdateDash(Pet& pet, float dt, World& world, CollisionSystem
         pet.dashRemaining = 0.0f;
         pet.velocity = {0.0f, 0.0f};
         if (fire) vfx::BlazingDashEnd(effects, pet.position);
+        if (pet.dashPayload.element == Element::Lightning) vfx::DashArrive(effects, pet.position);
     }
 }
 

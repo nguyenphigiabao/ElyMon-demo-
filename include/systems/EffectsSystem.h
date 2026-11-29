@@ -281,6 +281,8 @@ public:
     const std::vector<LightningBolt>& Bolts() const { return bolts_; }
     int AliveParticles() const { return alive_; }
     int Capacity() const { return static_cast<int>(particles_.size()); }
+    // Live particles replaced by new ones since the start (0 = the pool never ran short).
+    long long OverwrittenAlive() const { return overwritten_; }
 
 private:
     float Random(float lo, float hi);
@@ -295,6 +297,7 @@ private:
     std::vector<LightningBolt> bolts_;
     std::size_t cursor_ = 0;
     int alive_ = 0;
+    long long overwritten_ = 0;
     float density_ = 1.0f;
     int quality_ = 2;
     float pendingTrauma_ = 0.0f;

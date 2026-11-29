@@ -204,13 +204,17 @@ void Pet::KnockOut(float respawnSeconds) {
     targetUnit = -1;
     dashing = false;
     velocity = {0.0f, 0.0f};
+    castTimer = 0.0f;
+    attackAnim = castAnim = 0.0f;
     status.Clear();
 }
 
 void Pet::Revive() {
     hp_ = MaxHp();
     respawnTimer = 0.0f;
-    state = PetState::Follow;
+    state = resumeState = PetState::Follow;
+    holdPosition = false;
+    stuckTimer = sidestepTimer = 0.0f;
 }
 
 }  // namespace elymon

@@ -93,7 +93,8 @@ void WorldRenderer::DrawZones(const GameSession& session, float time) {
             DrawIceZone(z, fade, time);
             continue;
         }
-        if (z.visual == 5) { DrawStormZone(z, fade, time); continue; }
+        // The storm continues the charge telegraph at full strength (no fade-in blink).
+        if (z.visual == 5) { DrawStormZone(z, std::min(1.0f, z.remaining / 0.4f), time); continue; }
         const Color base = CombatSystem::ElementColor(z.element);
         const Color accent = CombatSystem::ElementAccent(z.element);
         DrawSprite(assets_->Get(softGlow_), z.position, z.radius * 1.1f, 0.0f, gfx::WithAlpha(base, 0.45f * fade));

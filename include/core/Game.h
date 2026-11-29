@@ -56,6 +56,17 @@ struct LaunchOptions {
     int labQuality = -1;         // --lab-quality 0..3, temporary override
     bool labClean = false;       // --lab-clean hides range guides
     bool labProfile = false;     // --lab-profile logs frame-time statistics after warmup
+    // Benchmark (D7). Development tools only: they never change gameplay or rendering.
+    int benchFrames = 0;         // --bench-frames N: quit after N frames (also turns the profile on)
+    bool benchUncapped = false;  // --bench-uncapped: no VSync / FPS cap, to see the real frame cost
+    bool benchWalk = false;      // --bench-walk: the player walks a loop by itself (normal gameplay)
+    int labCycle = 0;            // --lab-cycle N: VFX Lab switches to the next pet every N frames
+    float labPeriod = 0.0f;      // --lab-period S: repeat --lab-cast every S seconds (instead of frames)
+    float benchSeconds = 0.0f;   // --bench-seconds S: quit after S seconds of measuring
+    int windowWidth = 0;         // --window W H: start size (UI checks at other resolutions)
+    int windowHeight = 0;
+    std::string benchOut;        // --bench-out file: append the summary (and a memory timeline)
+    std::string benchLabel;      // --bench-label text: name of the scenario in that file
     bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
 };
 
@@ -142,6 +153,20 @@ private:
     int labSpeed_ = 0;         // T: 1x / 0.5x / 0.25x
     char labReplayKey_ = 'R';
     int labPet_ = 0;
+    // Benchmark (D7, development only).
+    double startupMs_ = 0.0;
+    float labPeriodTimer_ = 0.0f;
+    double minimizedSince_ = -1.0;  // window minimized: no drawing, world sounds paused
+    std::vector<std::pair<std::string, double>> startupPhases_;
+    struct BenchPeaks {
+        int particles = 0, voices = 0, projectiles = 0, zones = 0, decals = 0;
+        double wallSeconds = 0.0, cpuSeconds = 0.0;
+        double memStartMB = 0.0, memEndMB = 0.0, memPeakMB = 0.0, privateStartMB = 0.0, privateEndMB = 0.0;
+        double privatePeakMB = 0.0;
+        int stalls = 0;              // frames > 100 ms by the wall clock (window event loop blocked)
+        double stallSeconds = 0.0;
+    };
+    void WriteBenchReport(std::vector<float>& frameMs, std::vector<float>& updateMs, const BenchPeaks& peaks);
 };
 
 }  // namespace elymon

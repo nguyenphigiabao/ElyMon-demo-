@@ -507,7 +507,7 @@ void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, f
                                   std::to_string(page_ + 1) + "/" + std::to_string(kPageCount) + ")";
         ui::DrawTextOutlined(*ctx.font, title, {ctx.S(24.0f), ctx.S(10.0f)}, ctx.S(28.0f), ui::theme::kGold,
                              ui::theme::kOutline, ctx.S(2.0f));
-        const std::string help = std::string("Large icons | real HUD size: Passive, Q ready, E cooldown, F not learned, R locked   ") +
+        const std::string help = std::string("Large icons | real HUD size: Passive, Q ready, E cooldown, F not learned, R rank 1   ") +
                                  "G: grayscale test" + (iconsGray_ ? " (ON)" : "") + "   A/D: page   ESC: exit";
         ui::DrawTextOutlined(*ctx.font, help, {ctx.S(24.0f), ctx.S(40.0f)}, ctx.S(17.0f), ui::theme::kTextMuted,
                              ui::theme::kOutline, ctx.S(1.5f));

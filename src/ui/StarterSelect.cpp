@@ -245,7 +245,7 @@ void StarterSelect::DrawDetails(ui::Context& ctx, Rectangle r) {
                          ctx.S(1.0f));
     const char* slotNames[6] = {"Basic", "Passive", "Q", "E", "F", "R"};
     const std::string ids[6] = {pet.basicAttack, pet.passive, pet.skills[0], pet.skills[1], pet.skills[2], pet.skills[3]};
-    const float rowH = ctx.S(62.0f);
+    const float rowH = ctx.S(59.0f);  // six rows, the last one with two description lines
     for (int i = 0; i < 6; ++i) {
         const float yy = kitY + ctx.S(30.0f) + rowH * static_cast<float>(i);
         const SkillData* skill = ids[i].empty() ? nullptr : db_->Skill(ids[i]);
@@ -273,9 +273,12 @@ void StarterSelect::DrawDetails(ui::Context& ctx, Rectangle r) {
         if (unlock[0] != '\0') {
             const Vector2 um = ui::MeasureText(*ctx.font, unlock, ctx.S(15.0f));
             ui::DrawTextOutlined(*ctx.font, unlock, {r.x + r.width - ctx.S(24.0f) - um.x, yy + ctx.S(3.0f)}, ctx.S(15.0f),
-                                 i == 5 ? theme::kBad : theme::kGoldLight, theme::kOutline, 0.0f);
+                                 skill == nullptr ? theme::kBad : theme::kGoldLight, theme::kOutline, 0.0f);
         }
-        const auto lines = Wrap(*ctx.font, desc, ctx.S(15.0f), r.x + r.width - tx2 - ctx.S(24.0f));
+        auto lines = Wrap(*ctx.font, desc, ctx.S(15.0f), r.x + r.width - tx2 - ctx.S(24.0f));
+        if (lines.size() > 2) {  // long Ultimate texts: say that more follows (full text in the HUD tooltip)
+            lines[1] += " ...";
+        }
         for (std::size_t k = 0; k < std::min<std::size_t>(2, lines.size()); ++k) {
             ui::DrawTextOutlined(*ctx.font, lines[k], {tx2, yy + ctx.S(26.0f) + ctx.S(17.0f) * static_cast<float>(k)},
                                  ctx.S(15.0f), theme::kTextMuted, theme::kOutline, 0.0f);

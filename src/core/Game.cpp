@@ -1,8 +1,12 @@
 #include "core/Game.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <utility>
+
+#include "core/ProcessStats.h"
 
 #include "core/MathUtils.h"
 #include "core/Paths.h"
@@ -42,27 +46,45 @@ Game::Game(GameConfig config, LaunchOptions options)
       pets_(LoadPets()),
       window_(config_.window),
       assets_(Paths::Assets()) {
+    // Startup timing (logged once): where the loading time goes.
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point start = Clock::now();
+    Clock::time_point mark = start;
+    auto phase = [&](const char* name) {
+        const Clock::time_point now = Clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(now - mark).count();
+        TraceLog(LOG_INFO, "STARTUP: %-18s %8.1f ms", name, ms);
+        startupPhases_.emplace_back(name, ms);
+        mark = now;
+    };
     DrawLoadingFrame();
 
     settings_.showFps = config_.ui.showFps;
     settings_.uiScale = config_.ui.baseScale;
     LoadSettings(Paths::Saves("settings.json"), settings_);  // saved choices override the defaults
     if (settings_.fullscreen != window_.IsFullscreen()) window_.ToggleFullscreen();
+    phase("settings");
 
     RegisterProceduralArt(assets_, config_.world.greenForest, equipmentConfig_);
     RegisterSkillIcons(assets_, pets_, Paths::Assets());  // before RegisterPetArt: SVG icons win
     RegisterPetArt(assets_, pets_);
     RegisterPetRigs(assets_, Paths::Assets());
+    phase("register sprites");
     assets_.LoadFonts();
+    phase("fonts");
     assets_.LoadAllSprites();
+    phase("bake sprites");
     audio_.Init(Paths::Assets(), settings_.masterVolume);
     RegisterSkillSounds(audio_);
     audio_.LoadBank();
     audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
+    phase("audio bank");
 
     world_.Generate(config_.world);
     session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
+    phase("world + session");
     worldRenderer_.Init(assets_, config_.world.greenForest);
+    phase("renderer + VFX atlas");
     for (const auto& [petId, variant] : options_.petVariants) worldRenderer_.SetPetVariant(petId, variant);
     hud_.Init(assets_);
     craftingMenu_.Init(assets_);
@@ -78,6 +100,10 @@ Game::Game(GameConfig config, LaunchOptions options)
     gallery_.SetForcedExpression(options_.galleryExpression);
     gallery_.SetIconPet(options_.galleryPet);
     gallery_.SetIconsGray(options_.galleryGray);
+    phase("UI + gallery");
+    startupMs_ = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    TraceLog(LOG_INFO, "STARTUP: total %.1f ms (after the window opened), %d sprites, %d textures %.1f MB",
+             startupMs_, assets_.SpriteCount(), assets_.TextureCount(), assets_.TextureBytes() / (1024.0 * 1024.0));
     galleryActive_ = options_.gallery;
     if (options_.starterSelect && !galleryActive_) {
         starterSelect_.Reset();
@@ -96,6 +122,9 @@ Game::Game(GameConfig config, LaunchOptions options)
 }
 
 void Game::SaveSettingsNow() {
+    // Automatic screenshot / benchmark runs never write the player's settings: a stray click on
+    // their window (or a temporary --lab-quality) must not change the saved Master Volume etc.
+    if (!options_.screenshotPath.empty() || options_.benchFrames > 0 || options_.benchSeconds > 0.0f) return;
     settings_.fullscreen = window_.IsFullscreen();
     SaveSettings(Paths::Saves("settings.json"), settings_);
 }
@@ -126,6 +155,10 @@ void Game::UpdateVfxLab() {
     if (!labActive_ || states_.Current() != GameState::Playing) return;
     if (IsKeyPressed(KEY_LEFT_BRACKET) || IsKeyPressed(KEY_RIGHT_BRACKET)) {
         labPet_ = (labPet_ + (IsKeyPressed(KEY_RIGHT_BRACKET) ? 1 : 5)) % 6;
+        SetUpVfxLab(kLabPets[labPet_]);
+    }
+    if (options_.labCycle > 0 && frameIndex_ % options_.labCycle == 0) {  // --lab-cycle: long-session test
+        labPet_ = (labPet_ + 1) % 6;
         SetUpVfxLab(kLabPets[labPet_]);
     }
     if (IsKeyPressed(KEY_T)) labSpeed_ = (labSpeed_ + 1) % 3;
@@ -166,10 +199,16 @@ void Game::UpdateVfxLab() {
         if (id >= 0) session_.DevPetrify(id, 3.0f);
     }
     // --lab-cast KEYS N [--lab-every M] (screenshots, stress tests): each key in turn on the nearest dummy.
-    const bool castNow = !options_.labCastKeys.empty() && options_.labCastFrame >= 0 &&
-                         (frameIndex_ == options_.labCastFrame ||
-                          (options_.labCastEvery > 0 && frameIndex_ > options_.labCastFrame &&
-                           (frameIndex_ - options_.labCastFrame) % options_.labCastEvery == 0));
+    bool castNow = !options_.labCastKeys.empty() && options_.labCastFrame >= 0 &&
+                   (frameIndex_ == options_.labCastFrame ||
+                    (options_.labCastEvery > 0 && frameIndex_ > options_.labCastFrame &&
+                     (frameIndex_ - options_.labCastFrame) % options_.labCastEvery == 0));
+    // --lab-period S: the same in seconds of game time, so capped and uncapped runs get the same load.
+    if (options_.labPeriod > 0.0f && !options_.labCastKeys.empty() && frameIndex_ >= options_.labCastFrame) {
+        labPeriodTimer_ -= GetFrameTime();
+        castNow = labPeriodTimer_ <= 0.0f;
+        if (castNow) labPeriodTimer_ += options_.labPeriod;
+    }
     if (castNow) {
         const Unit* target = nearestDummy();
         for (char key : options_.labCastKeys) {
@@ -251,14 +290,43 @@ void Game::DrawLoadingFrame() {
 }
 
 int Game::Run() {
-    std::vector<float> labFrameMs;
-    int peakParticles = 0, peakVoices = 0;
+    // Profile (--lab-profile / --bench-frames): frame times after a 120-frame warm-up, peaks,
+    // process memory and CPU. Measuring never changes what is simulated or drawn.
+    std::vector<float> labFrameMs, labUpdateMs;
+    BenchPeaks peaks;
+    const bool profiling = options_.labProfile;
+    if (profiling) {
+        labFrameMs.reserve(200000);
+        labUpdateMs.reserve(200000);
+    }
+    proc::Sample benchStart;
+    double benchWallStart = 0.0, nextSample = 0.0, lastFrameStart = 0.0;
+    FILE* memFile = nullptr;
     while (!quit_ && !WindowShouldClose()) {
+        if (IsWindowMinimized()) {
+            // Minimized: Windows blocks the buffer swap, so the game was frozen anyway while the
+            // audio thread kept looping zone sounds. Now nothing is drawn, the world sounds pause
+            // with the frozen simulation, and only window events are handled until it is restored.
+            if (states_.Contains(GameState::Playing)) audio_.SetWorldPaused(true);
+            if (minimizedSince_ < 0.0) {
+                minimizedSince_ = GetTime();
+                TraceLog(LOG_INFO, "WINDOW: minimized, world paused");
+            }
+            PollInputEvents();
+            WaitTime(0.05);
+            continue;
+        }
+        if (minimizedSince_ >= 0.0) {
+            TraceLog(LOG_INFO, "WINDOW: restored after %.1f s", GetTime() - minimizedSince_);
+            minimizedSince_ = -1.0;
+        }
         const float rawDt = GetFrameTime();
         const float dt = std::min(rawDt, config_.window.maxFrameTime);
         lastFrameMs_ = rawDt * 1000.0f;
         time_ += dt;
         ++frameIndex_;
+        const double frameStart = GetTime();
+        if (options_.benchFrames > 0 && frameIndex_ >= options_.benchFrames) quit_ = true;
 
         input_.Update();
         HandleGlobalInput();
@@ -267,30 +335,143 @@ int Game::Run() {
         // Presentation-only systems: mixer volumes, VFX quality, screen shake (visual only).
         audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
         audio_.SetListener(camera_.Camera().target);
+        // A run that is not being simulated (menus over it, VFX Lab pause) is silent and still.
+        const bool inRun = states_.Contains(GameState::Playing);
+        const bool frozen = inRun && (states_.Current() != GameState::Playing || (labActive_ && labPaused_));
+        audio_.SetWorldPaused(frozen);
         audio_.Update(dt);
-        session_.SetVfxQuality(labActive_ && options_.labQuality >= 0 ? options_.labQuality : static_cast<int>(settings_.vfxQuality));
-        if (labActive_ && options_.labProfile && frameIndex_ > 120) {
-            labFrameMs.push_back(rawDt * 1000.0f);
-            peakParticles = std::max(peakParticles, session_.Effects().AliveParticles());
-            peakVoices = std::max(peakVoices, audio_.ActiveVoices());
+        if (inRun && states_.Current() != GameState::Playing) {
+            // Window size / fullscreen changes made from Settings must re-centre the paused view.
+            camera_.Update(0.0f, session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
         }
+        session_.SetVfxQuality(labActive_ && options_.labQuality >= 0 ? options_.labQuality : static_cast<int>(settings_.vfxQuality));
         camera_.SetShake(settings_.screenShake, settings_.shakeIntensity);
         camera_.AddTrauma(session_.TakeShakeTrauma());
-        camera_.UpdateShake(labPaused_ ? 0.0f : dt);
+        camera_.UpdateShake(frozen ? 0.0f : dt);
+        const double updateEnd = GetTime();
 
         Render(dt);
         ExecuteCommand();
+        const double renderEnd = GetTime();
+        if (profiling) {
+            // Long frames: say which part took the time (the next frame's rawDt is this whole frame).
+            const double updateMs = (updateEnd - frameStart) * 1000.0;
+            const double renderMs = (renderEnd - updateEnd) * 1000.0;
+            if (updateMs + renderMs > 50.0) {
+                TraceLog(LOG_WARNING, "SPIKE: frame %lld update %.1f ms, render+present %.1f ms, particles %d, voices %d",
+                         frameIndex_, updateMs, renderMs, session_.Effects().AliveParticles(), audio_.ActiveVoices());
+            }
+            if (rawDt > 0.05f) TraceLog(LOG_WARNING, "SPIKE: frame %lld measured %.1f ms between frames", frameIndex_, rawDt * 1000.0f);
+        }
+
+        if (profiling && frameIndex_ == 120) {
+            benchStart = proc::Read();
+            benchWallStart = GetTime();
+            peaks.memStartMB = peaks.memPeakMB = benchStart.workingSetMB;
+            peaks.privateStartMB = peaks.privatePeakMB = benchStart.privateMB;
+            if (!options_.benchOut.empty()) {  // timeline written as it goes (survives a killed run)
+                const std::string memPath =
+                    options_.benchOut + "." + (options_.benchLabel.empty() ? "run" : options_.benchLabel) + ".mem.csv";
+                memFile = std::fopen(memPath.c_str(), "w");
+                if (memFile != nullptr) std::fprintf(memFile, "seconds,working_set_mb,private_mb,particles,voices\n");
+            }
+        }
+        // Wall time between two frame starts: unlike GetFrameTime() it also contains the window
+        // event polling, which Windows can block (window minimized, moved or resized).
+        if (profiling && frameIndex_ > 121 && frameStart - lastFrameStart > 0.1) {
+            ++peaks.stalls;
+            peaks.stallSeconds += frameStart - lastFrameStart;
+            TraceLog(LOG_WARNING, "SPIKE: frame %lld stalled %.1f ms (wall clock)", frameIndex_,
+                     (frameStart - lastFrameStart) * 1000.0);
+        }
+        lastFrameStart = frameStart;
+        if (profiling && frameIndex_ > 120 && options_.benchSeconds > 0.0f &&
+            GetTime() - benchWallStart >= options_.benchSeconds) {
+            quit_ = true;
+        }
+        if (profiling && frameIndex_ > 120) {
+            // rawDt is the previous frame: the whole loop including Render, the buffer swap and any wait.
+            labFrameMs.push_back(rawDt * 1000.0f);
+            labUpdateMs.push_back(static_cast<float>((updateEnd - frameStart) * 1000.0));
+            const EffectsSystem& fx = session_.Effects();
+            peaks.particles = std::max(peaks.particles, fx.AliveParticles());
+            peaks.voices = std::max(peaks.voices, audio_.ActiveVoices());
+            peaks.projectiles = std::max(peaks.projectiles, static_cast<int>(session_.Combat().Projectiles().size()));
+            peaks.zones = std::max(peaks.zones, static_cast<int>(session_.Combat().Zones().size()));
+            peaks.decals = std::max(peaks.decals, static_cast<int>(fx.Decals().size() + fx.Shockwaves().size()));
+            const double now = GetTime() - benchWallStart;
+            if (now >= nextSample) {  // memory timeline, once per second
+                const proc::Sample m = proc::Read();
+                peaks.memPeakMB = std::max(peaks.memPeakMB, m.workingSetMB);
+                peaks.privatePeakMB = std::max(peaks.privatePeakMB, m.privateMB);
+                char line[128];
+                std::snprintf(line, sizeof(line), "%.0f,%.1f,%.1f,%d,%d", now, m.workingSetMB, m.privateMB, fx.AliveParticles(),
+                              audio_.ActiveVoices());
+                if (memFile != nullptr) {
+                    std::fprintf(memFile, "%s\n", line);
+                    std::fflush(memFile);
+                }
+                nextSample += 1.0;
+            }
+        }
     }
     if (!labFrameMs.empty()) {
-        float total = 0.0f;
-        for (float ms : labFrameMs) total += ms;
-        std::sort(labFrameMs.begin(), labFrameMs.end());
-        TraceLog(LOG_INFO, "LAB PROFILE: %d frames, mean %.2f ms (%.1f FPS), p95 %.2f ms, max %.2f ms, peak particles %d, voices %d",
-                 static_cast<int>(labFrameMs.size()), total / labFrameMs.size(), 1000.0f * labFrameMs.size() / total,
-                 labFrameMs[static_cast<std::size_t>((labFrameMs.size() - 1) * 0.95f)], labFrameMs.back(), peakParticles, peakVoices);
+        const proc::Sample end = proc::Read();
+        peaks.wallSeconds = GetTime() - benchWallStart;
+        peaks.cpuSeconds = end.cpuSeconds - benchStart.cpuSeconds;
+        peaks.memEndMB = end.workingSetMB;
+        peaks.privateEndMB = end.privateMB;
+        peaks.memPeakMB = std::max(peaks.memPeakMB, end.workingSetMB);
+        WriteBenchReport(labFrameMs, labUpdateMs, peaks);
     }
+    if (memFile != nullptr) std::fclose(memFile);
     SaveSettingsNow();
     return 0;
+}
+
+void Game::WriteBenchReport(std::vector<float>& frameMs, std::vector<float>& updateMs, const BenchPeaks& peaks) {
+    auto mean = [](const std::vector<float>& v) {
+        double total = 0.0;
+        for (float x : v) total += x;
+        return v.empty() ? 0.0 : total / static_cast<double>(v.size());
+    };
+    const double meanMs = mean(frameMs);
+    const double meanUpdate = mean(updateMs);
+    std::sort(frameMs.begin(), frameMs.end());
+    const std::size_t n = frameMs.size();
+    auto pct = [&](double q) { return frameMs[static_cast<std::size_t>(static_cast<double>(n - 1) * q)]; };
+    // 1% low = average FPS of the slowest 1% of frames.
+    const std::size_t worst = std::max<std::size_t>(1, n / 100);
+    double worstTotal = 0.0;
+    for (std::size_t i = n - worst; i < n; ++i) worstTotal += frameMs[i];
+    const double low1 = 1000.0 / (worstTotal / static_cast<double>(worst));
+    int over16 = 0, over33 = 0;
+    for (float ms : frameMs) {
+        over16 += ms > 1000.0f / 60.0f ? 1 : 0;
+        over33 += ms > 1000.0f / 30.0f ? 1 : 0;
+    }
+    const double cpuOneCore = peaks.wallSeconds > 0.0 ? 100.0 * peaks.cpuSeconds / peaks.wallSeconds : 0.0;
+    const int cores = proc::LogicalCores();
+
+    char summary[1600];
+    std::snprintf(summary, sizeof(summary),
+                  "label=%s frames=%d mean_ms=%.3f avg_fps=%.1f low1_fps=%.1f p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f max_ms=%.2f "
+                  "frames_over_16.7ms=%d frames_over_33ms=%d update_ms=%.3f cpu_pct_one_core=%.1f cpu_pct_total=%.2f "
+                  "ram_ws_start=%.1f ram_ws_end=%.1f ram_ws_peak=%.1f ram_private_start=%.1f ram_private_end=%.1f "
+                  "ram_private_peak=%.1f peak_particles=%d peak_voices=%d peak_projectiles=%d peak_zones=%d "
+                  "peak_decals_waves=%d particles_overwritten=%lld stalls_over_100ms=%d stall_seconds=%.1f startup_ms=%.0f textures_mb=%.1f uncapped=%d quality=%d",
+                  options_.benchLabel.empty() ? "-" : options_.benchLabel.c_str(), static_cast<int>(n), meanMs, 1000.0 / meanMs,
+                  low1, pct(0.5), pct(0.95), pct(0.99), frameMs.back(), over16, over33, meanUpdate, cpuOneCore,
+                  cpuOneCore / std::max(1, cores), peaks.memStartMB, peaks.memEndMB, peaks.memPeakMB, peaks.privateStartMB,
+                  peaks.privateEndMB, peaks.privatePeakMB, peaks.particles, peaks.voices, peaks.projectiles, peaks.zones,
+                  peaks.decals, session_.Effects().OverwrittenAlive(), peaks.stalls, peaks.stallSeconds, startupMs_, assets_.TextureBytes() / (1024.0 * 1024.0), options_.benchUncapped ? 1 : 0,
+                  labActive_ && options_.labQuality >= 0 ? options_.labQuality : static_cast<int>(settings_.vfxQuality));
+    TraceLog(LOG_INFO, "LAB PROFILE: %s", summary);
+    if (options_.benchOut.empty()) return;
+    if (FILE* f = std::fopen(options_.benchOut.c_str(), "a")) {
+        std::fprintf(f, "%s\n", summary);
+        std::fclose(f);
+    }
 }
 
 void Game::HandleGlobalInput() {
@@ -370,6 +551,10 @@ void Game::UpdateGameplay(float dt) {
 
     GameSession::FrameInput frame;
     frame.move = input_.MoveVector();
+    if (options_.benchWalk) {  // benchmark: walk a slow loop through the forest, the pet follows
+        const float a = time_ * 0.35f;
+        frame.move = {std::cos(a), std::sin(a)};
+    }
     frame.aimWorld = camera_.ScreenToWorld(mouse);
     frame.useHeld = input_.IsDown(Action::UseTool) && !overHud;  // clicks on the HUD never swing
     frame.usePressed = leftPressed && !overHud;
@@ -558,6 +743,7 @@ void Game::ExecuteCommand() {
             break;
         case Command::Craft: session_.Craft(pendingTool_); break;
         case Command::ToMainMenu:
+            session_.SilenceWorld();  // zones of the abandoned run must not keep sounding
             states_.Reset(GameState::MainMenu);
             mainMenu_.ResetIntro();
             fade_ = 1.0f;

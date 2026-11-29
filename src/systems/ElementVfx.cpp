@@ -70,7 +70,7 @@ void EarthSlam(EffectsSystem& fx, Vector2 p, float radius, float angle, float sp
             Vector2 at=Add(p,Scale(FromAngle(a),radius*(.25f+row*.28f)));
             Main(fx,VfxSprite::EarthCracks,at,radius*.17f,.9f,a);
             VfxSpec s;s.sprite=VfxSprite::EarthPillar;s.essential=true;s.randomAngle=false;
-            s.sizeMin=s.sizeMax=radius*(.08f+row*.025f);s.popIn=.22f+row*.07f;
+            s.sizeMin=s.sizeMax=radius*(.08f+row*.025f);s.popIn=.08f+row*.04f; // damage and stun are instant: the rock wave rises within 0.25s
             s.lifeMin=s.lifeMax=1.5f;s.speedMin=s.speedMax=0;s.sizeEnd=.9f;
             fx.Emit(s,at,1);
         }
@@ -98,6 +98,9 @@ void ElectricStrike(EffectsSystem& fx, Vector2 from, Vector2 to, bool ultimate, 
 void ElementChargeStart(EffectsSystem& fx, Element e, Vector2 p){fx.Sound(e==Element::Water?"water/tidal_charge":e==Element::Earth?"earth/charge":"lightning/storm_charge",p,5,.8f);}
 void ElementCharge(EffectsSystem& fx, Element e, Vector2 p, float radius, float dt, float& acc){
     auto s=Drops(e);s.spawnRadius=radius*.4f;s.gravity=-40;s.speedMin=5;s.speedMax=20;fx.EmitRate(s,p,50,dt,acc);
+}
+void DashArrive(EffectsSystem& fx, Vector2 p){
+    Main(fx,VfxSprite::ElectricFlash,p,34,.22f); fx.Emit(Drops(Element::Lightning),p,12);
 }
 void TidalLaunch(EffectsSystem& fx, Vector2 p, float angle){
     auto s=Drops(Element::Water);s.direction=angle;s.spread=1;fx.Emit(s,p,65);fx.Sound("water/tidal_launch",p,5,.95f);

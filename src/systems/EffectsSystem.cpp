@@ -104,6 +104,7 @@ Particle& EffectsSystem::NextSlot() {
     // Pool: reuse the next slot (overwrites the oldest particle when full).
     Particle& p = particles_[cursor_];
     cursor_ = (cursor_ + 1) % particles_.size();
+    if (p.alive) ++overwritten_;  // a live particle cut short (pool pressure, see the benchmark)
     return p;
 }
 

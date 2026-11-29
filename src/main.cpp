@@ -35,6 +35,15 @@ namespace {
 //   --lab-quality 0..3        temporary VFX quality (does not change Settings)
 //   --lab-clean               hide range guides
 //   --lab-profile             print measured frame times and peak particles/voices on exit
+//   --bench-frames <n>        quit after n frames and print the profile (works outside the Lab too)
+//   --bench-seconds <s>       quit after s seconds of measuring (after the 120-frame warm-up)
+//   --lab-period <s>          repeat the --lab-cast keys every s seconds (same load capped or not)
+//   --window <w> <h>          start with that window size (UI checks; never below the minimum)
+//   --bench-uncapped          no VSync / FPS cap while benchmarking
+//   --bench-walk              the player walks a loop by itself (with --quickstart)
+//   --lab-cycle <frames>      VFX Lab: next pet every n frames (long-session test)
+//   --bench-out <file>        append the profile summary to that file (+ <file>.mem.csv timeline)
+//   --bench-label <text>      scenario name written with the summary
 elymon::LaunchOptions ParseArgs(int argc, char** argv) {
     elymon::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -85,6 +94,27 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.labClean = true;
         } else if (arg == "--lab-profile") {
             options.labProfile = true;
+        } else if (arg == "--bench-frames" && hasValue) {
+            options.benchFrames = std::max(1, std::atoi(argv[++i]));
+            options.labProfile = true;
+        } else if (arg == "--bench-seconds" && hasValue) {
+            options.benchSeconds = static_cast<float>(std::atof(argv[++i]));
+            options.labProfile = true;
+        } else if (arg == "--lab-period" && hasValue) {
+            options.labPeriod = std::max(0.02f, static_cast<float>(std::atof(argv[++i])));
+        } else if (arg == "--window" && i + 2 < argc) {
+            options.windowWidth = std::atoi(argv[++i]);
+            options.windowHeight = std::atoi(argv[++i]);
+        } else if (arg == "--bench-uncapped") {
+            options.benchUncapped = true;
+        } else if (arg == "--bench-walk") {
+            options.benchWalk = true;
+        } else if (arg == "--lab-cycle" && hasValue) {
+            options.labCycle = std::max(60, std::atoi(argv[++i]));
+        } else if (arg == "--bench-out" && hasValue) {
+            options.benchOut = argv[++i];
+        } else if (arg == "--bench-label" && hasValue) {
+            options.benchLabel = argv[++i];
         } else if (arg == "--open-settings") {
             options.openSettings = true;
         } else if (arg == "--gallery-gray") {
@@ -117,7 +147,17 @@ int main(int argc, char** argv) {
         const elymon::LaunchOptions options = ParseArgs(argc, argv);
         // Automatic screenshot runs open without taking the keyboard focus, so keys typed in
         // another window cannot leak into the capture (raylib ORs this with the window flags).
-        if (!options.screenshotPath.empty()) SetConfigFlags(FLAG_WINDOW_UNFOCUSED);
+        if (!options.screenshotPath.empty() || options.benchFrames > 0 || options.benchSeconds > 0.0f) {
+            SetConfigFlags(FLAG_WINDOW_UNFOCUSED);
+        }
+        if (options.windowWidth > 0 && options.windowHeight > 0) {  // UI checks at other window sizes
+            config.window.width = std::max(config.window.minWidth, options.windowWidth);
+            config.window.height = std::max(config.window.minHeight, options.windowHeight);
+        }
+        if (options.benchUncapped) {  // benchmark only: measure the real frame cost, not the cap
+            config.window.vsync = false;
+            config.window.targetFps = 0;
+        }
         elymon::Game game(config, options);
         return game.Run();
     } catch (const std::exception& e) {
