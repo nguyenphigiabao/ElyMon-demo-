@@ -16,6 +16,7 @@ namespace elymon {
 
 class InputManager;
 class PetDatabase;
+class WildlifeDatabase;
 class WorldRenderer;
 
 // Graphics Preview / Asset Gallery (development only, `ELYMON.exe --gallery`).
@@ -33,7 +34,9 @@ public:
     Action Update(float dt, const InputManager& input);
     void Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt);
 
-    static constexpr int kPageCount = 7;
+    static constexpr int kPageCount = 8;
+    // Phase 4B: the Wildlife page shows every species that has art (idle, running, close-up).
+    void SetWildlife(const WildlifeDatabase* db);
     // Phase 4A: the Biomes page shows real terrain from the generated world.
     void SetWorld(const World* world) { world_ = world; }
 
@@ -45,6 +48,7 @@ private:
     void DrawSkillIcons(ui::Context& ctx);  // page 6, screen space: every skill icon + HUD slot states
     void DrawGround(Rectangle view);
     void DrawBiomes(WorldRenderer& renderer, float time);  // page 7: Verdant Forest terrain + new props
+    void DrawWildlife(WorldRenderer& renderer, float time); // page 8: wild animals (Phase 4B)
     void Label(const std::string& text, Vector2 worldPos, float size = 18.0f);
 
     const AssetManager* assets_ = nullptr;
@@ -72,7 +76,10 @@ private:
     // Page 5 (pet design variants): one animation memory per drawn instance.
     PetAnimState variantAnim_[4][5];
     PetAnimState listAnim_[3][8];  // pages 1 and 4: idle row, run row, close-ups
-    int forcedExpression_ = -1;  // X cycles Auto / Open / Closed / Happy / Focus
+    int forcedExpression_ = -1;
+    std::vector<Pet> wild_;
+    std::vector<std::string> wildInfo_;
+    PetAnimState wildAnim_[3][12];  // X cycles Auto / Open / Closed / Happy / Focus
 };
 
 }  // namespace elymon

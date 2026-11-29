@@ -43,6 +43,12 @@ inline Vector2 Rotate(Vector2 v, float radians) {
 
 // Frame-rate independent exponential smoothing factor.
 inline float ExpSmoothing(float rate, float dt) { return 1.0f - std::exp(-rate * dt); }
+// Shortest-way blend between two angles (radians).
+inline float LerpAngle(float a, float b, float t) {
+    float d = std::fmod(b - a + 3.14159265f, 6.28318531f);
+    if (d < 0.0f) d += 6.28318531f;
+    return a + (d - 3.14159265f) * t;
+}
 
 // Moves `current` towards `target` by at most `maxDelta`.
 inline float Approach(float current, float target, float maxDelta) {

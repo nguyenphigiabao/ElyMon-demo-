@@ -752,3 +752,57 @@ Chủ dự án trả lời "Duyệt theo đề xuất" cho R1–R8. Cùng nhánh
 - Chưa nghe âm cảnh báo/xoay mới. Chưa chơi thử một chu kỳ 12 phút thật.
 - Mob (4B), công trình (4C), save đồng hồ xoay (4C), boss (4G) chưa có — chỉ chuẩn bị điểm nối (vùng bảo vệ, `ClearCircle`, remap prop).
 - Bố cục xoay quanh 5 vùng nên Verdant có thể quay lại trại sau 2 lần xoay (hoán vị ngẫu nhiên theo seed).
+
+---
+
+## 17. Báo cáo 4B-1 — hệ thống Wildlife + 5 loài Verdant + Player Death & Respawn (2026-11-29, chờ duyệt)
+
+Chủ dự án duyệt và yêu cầu commit 4A (`32adebb`), rồi yêu cầu "làm luôn 4B". 4B được chia: **4B-1** (toàn bộ hệ thống, 5 loài
+mẫu ở Verdant, chết/hồi sinh, Death Screen) — lượt này; **4B-2** (19 loài còn lại, đòn xa) — chỉ khi chủ dự án yêu cầu.
+Thiết kế đầy đủ, bảng số và câu hỏi mở: `docs/WILDLIFE_DESIGN.md`.
+
+### Đã làm
+- **Dữ liệu** `data/wildlife.json` + `data/WildlifeDatabase`: 24 loài theo §5 (HP, DEF, đòn, sát thương, tốc độ, tầm phát hiện,
+  leash, lãnh thổ, EXP, Gold, tỉ lệ Shard, số tổ, bầy, respawn, cao độ giọng, loài pet thuần hoá thành). 5 loài Verdant bật.
+- **Thú hoang = `Unit` loại `Wild`**: pet, skill, status đánh trúng như mục tiêu thường (không đổi combat/skill của pet).
+  `UnitSystem::Damage` ghi nguồn (pet / player); status do pet gây cũng tính là pet chạm; danh sách chết trả về cho GameSession.
+- **`systems/WildlifeSystem`**: tổ theo vùng, chỉ tồn tại khi vùng hiển thị biome của loài (layout đầu 66 tổ / 107 con); AI 8 trạng thái;
+  passive bỏ chạy (nước rút rồi mệt), Wild Fox cắn trả khi bị dồn, neutral đánh trả kẻ đánh nó, aggressive săn và gọi bầy; trại an toàn 900
+  (aggressive không chọn mục tiêu trong trại, né trại, bỏ cuộc khi player vào trại; tổ sói ≥ 1700 từ trại); leash/bỏ cuộc + hồi máu khi về;
+  đòn Bite và Charge có telegraph; LOD (đầy đủ 2400, thưa 2400–4200, ngủ > 4200); sinh lại ngoài tầm nhìn; **xoay biome**: tổ của biome
+  đã rời vùng nghỉ hưu, con đang đánh đánh nốt, con khác rời đi (mờ dần) hoặc biến mất ngoài tầm nhìn, tổ biome mới sinh dần trong 2–30 s.
+- **Player đánh thú**: cú vung tay/công cụ trúng thú trước tài nguyên; sát thương = công cụ + Attack Bonus; đẩy lùi nhẹ.
+- **Thưởng**: player nhận EXP + Gold của loài (+ Shard theo tỉ lệ) cho mọi con đội hạ; pet kill 100% EXP, assist 60% (pet gây sát thương /
+  status, hoặc đang hồi máu/khiên/buff player trong 10 s), không bao giờ cả hai; chữ nổi "+X EXP", "+X ASSIST EXP", "+X Gold".
+- **Player Death (Q3)**: đòn thú gây sát thương "lethal" (`Player::TakeDamage(dmg, true)`), hình nộm sparring vẫn không giết được;
+  `GameSession::Die()` áp phạt **một lần** (Lv 1, EXP 0, Inventory + Gold 0, mất công cụ), thế giới dừng; `GameState::Dead`;
+  `ui/DeathScreen` (YOU DIED, Defeated by …, LOST/KEPT, RESPAWN, SAVE GAME & RETURN TO MENU khoá + tooltip 4C); **Respawn** ở trại,
+  HP đầy, pet về cạnh (giữ máu/trạng thái ngất), 5 s bảo vệ, thú đang săn bỏ cuộc.
+- **Hình**: 5 rig SVG mới (`tools/gen_wildlife_svg.py` → `assets/svg/pets/wild_*/a/`): Wild Fox (dáng Red Fox C, lông tự nhiên, không
+  lửa), Rabbit, Deer (gạc tĩnh `crestMode 2`), Wild Boar (thân thùng, bờm, nanh), Wolf (xám, bờm cổ). Vẽ qua proxy `Pet` mỗi slot, không aura
+  nguyên tố; mờ/thu nhỏ khi xuất hiện/rời đi; tư thế gồng khi telegraph; mắt nhắm khi nằm nghỉ; thanh máu + tên chỉ khi bị thương/đánh nhau;
+  dấu "!" khi giật mình/lao vào; khói nhẹ khi bị hạ; bụi khi lợn lao.
+- **Âm**: 11 recipe tổng hợp (`systems/WildlifeAudio`), mỗi loài một cao độ (`SoundParams::pitch`, `SoundCue::pitch` mới).
+- **Dev**: `--spawn-wild id,id…`, `--die-at-frame N` (nhân vật mẫu Lv 8 bị Wolf hạ); Graphics Preview trang 8 "Wildlife (Phase 4B)".
+
+### Không đổi
+- Combat/skill/status/AI của pet, số liệu pet, công cụ, tài nguyên, rotation, sparring dummy (không gây chết). Bài test cũ không bật wildlife
+  (`SetWildlife` không gọi → không có thú), nên giữ nguyên kết quả.
+
+### Kiểm chứng
+- Build Release + Debug 0 lỗi / 0 cảnh báo; CTest **917 checks/bản, 0 failures** (+47 `TestWildlife`: dữ liệu 24 loài, art, âm; tổ đúng
+  vùng/biome, xa trại, không trong nước; LOD ngủ; thỏ chạy và bỏ xa; lợn mặc kệ rồi đánh trả có telegraph, gây sát thương, bỏ cuộc và hồi máu;
+  sói săn ngoài trại, không vào trại; thưởng kill/assist/không góp sức, Gold, EXP player; sát thương không lethal không giết; chết → phạt đúng,
+  một lần, thế giới đứng; hồi sinh ở trại, đầy máu, bảo vệ 5 s; sau xoay biome tổ khớp biome mới, thú cũ rời đi rồi biến mất, chỗ mới có ≥ 30 con).
+- Ảnh đã xem (`Claude outputs/4b/`): `wild_ring2` + `wild_crop` (5 loài trong game), `bite_150` (telegraph quạt cắn của sói), `bite_175`
+  (-16 trúng player), `hunt` (sói đuổi, "!" đỏ, thanh máu + tên), `death2` (Death Screen đầy đủ), `gallery_wild` (trang Wildlife).
+- Hiệu năng Release, đi vòng trong rừng 15 s: uncapped **938 FPS** (p99 1,68 ms, update 0,024 ms), capped **142,4 FPS**, 0 frame > 16,7 ms,
+  RAM ~200 MB như trước. Lượt ép xoay biome bằng `--rotate-at-frame`: 140,4 FPS, 2 frame > 16,7 ms (dài nhất 69 ms ở frame kết thúc xoay, phần
+  render: minimap vẽ lại đồng bộ vì đường ép xoay của dev bỏ qua 60 s cảnh báo nên không có bản vẽ minimap chuẩn bị sẵn — có từ 4A, xoay tự
+  nhiên chuẩn bị trên luồng phụ). Cập nhật AI thú trong frame đó 0,9 ms.
+
+### Giới hạn / chưa làm
+- 19 loài còn lại (4B-2), đòn xa Spit/Web. Âm thú/chết/hồi sinh **chưa ai nghe**. Chưa chơi thử dài để cân bằng (mọi số liệu là số thử).
+- Pet không tự đánh trả thú đang tấn công (giữ AI pet hiện có) — câu hỏi mở.
+- Thú hoang chưa lưu vào save (4C/4H); nút lưu ở Death Screen khoá tới 4C.
+- Nhãn "Training Ground" đè panel tài nguyên ở một số góc camera (lỗi cũ, chưa sửa).

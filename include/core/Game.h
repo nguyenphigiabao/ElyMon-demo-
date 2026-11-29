@@ -13,12 +13,14 @@
 #include "core/GameWindow.h"
 #include "core/InputManager.h"
 #include "data/PetDatabase.h"
+#include "data/WildlifeDatabase.h"
 #include "render/GalleryScene.h"
 #include "render/Minimap.h"
 #include "render/WorldRenderer.h"
 #include "systems/AmbientAudio.h"
 #include "systems/AudioSystem.h"
 #include "ui/CraftingMenu.h"
+#include "ui/DeathScreen.h"
 #include "ui/HUD.h"
 #include "ui/MainMenu.h"
 #include "ui/PauseMenu.h"
@@ -78,6 +80,10 @@ struct LaunchOptions {
     int rotationIndex = 0;
     int rotateAtFrame = -1;
     float rotationFreeze = -1.0f;
+    // Phase 4B: --spawn-wild id[,id...] puts these animals around the player (with --quickstart),
+    // --die-at-frame N kills the player at frame N (Death Screen screenshots).
+    std::string spawnWild;
+    int dieAtFrame = -1;
     std::string viewSpot;         // --view NAME: with --quickstart, start at a terrain showcase spot
                                   // (spawn, lake, ford, river, grove, edge) or "X,Y"
 };
@@ -98,6 +104,7 @@ private:
         CloseOverlay,
         Craft,
         ToMainMenu,
+        Respawn,
         ToggleFullscreen,
         Quit
     };
@@ -127,6 +134,7 @@ private:
     LaunchOptions options_;
     EquipmentConfig equipmentConfig_;
     PetDatabase pets_;
+    WildlifeDatabase wildlifeDb_;
     GameWindow window_;
     AssetManager assets_;
     AudioSystem audio_;
@@ -150,6 +158,7 @@ private:
     PauseMenu pauseMenu_;
     SettingsMenu settingsMenu_;
     CraftingMenu craftingMenu_;
+    DeathScreen deathScreen_;
     StarterSelect starterSelect_;
     HUD hud_;
     GalleryScene gallery_;

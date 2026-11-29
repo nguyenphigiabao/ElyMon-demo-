@@ -13,6 +13,7 @@ const char* GameStateName(GameState state) {
         case GameState::Settings: return "Settings";
         case GameState::Crafting: return "Crafting";
         case GameState::WorldMap: return "WorldMap";
+        case GameState::Dead: return "Dead";
     }
     return "Unknown";
 }

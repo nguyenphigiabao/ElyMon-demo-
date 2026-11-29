@@ -21,6 +21,7 @@ const char* UnitKindName(UnitKind kind) {
         case UnitKind::TrainingDummy: return "Training Dummy";
         case UnitKind::MovingTarget: return "Moving Target";
         case UnitKind::SparringDummy: return "Sparring Dummy";
+        case UnitKind::Wild: return "Wild Animal";
     }
     return "Target";
 }
@@ -65,8 +66,33 @@ void UnitSystem::SpawnTrainingGround(const World& world, const TrainingGroundCon
     }
 }
 
+int UnitSystem::AddUnit(const Unit& unit) {
+    for (std::size_t i = 0; i < units_.size(); ++i) {
+        if (units_[i].kind == UnitKind::Wild && units_[i].slotFree) {
+            const int generation = units_[i].generation + 1;
+            units_[i] = unit;
+            units_[i].id = static_cast<int>(i);
+            units_[i].generation = generation;
+            return static_cast<int>(i);
+        }
+    }
+    Unit u = unit;
+    u.id = static_cast<int>(units_.size());
+    units_.push_back(u);
+    return u.id;
+}
+
+std::vector<UnitSystem::Death> UnitSystem::TakeDeaths() {
+    std::vector<Death> out;
+    out.swap(deaths_);
+    return out;
+}
+
 void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Player& player, EffectsSystem& effects) {
+    clock_ += dt;
     for (Unit& u : units_) {
+        if (u.kind == UnitKind::Wild && (u.dormant || !u.alive)) continue;  // WildlifeSystem owns them
+        if (u.kind == UnitKind::Wild) u.alert = std::max(0.0f, u.alert - dt * 0.8f);
         u.hitFlash = std::max(0.0f, u.hitFlash - dt * 5.0f);
         u.wobble = std::max(0.0f, u.wobble - dt * 3.0f);
         u.iceChillVisual = std::max(0.0f, u.iceChillVisual - dt);
@@ -120,7 +146,9 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
             u.position = Add(u.position, Scale(u.knockVelocity, dt));
             u.knockVelocity = Scale(u.knockVelocity, std::exp(-7.0f * dt));
         }
-        if (u.kind != UnitKind::MovingTarget) {
+        if (u.kind == UnitKind::Wild) {
+            // moved by WildlifeSystem; only knockback and collision here
+        } else if (u.kind != UnitKind::MovingTarget) {
             u.position = Lerp(u.position, u.home, ExpSmoothing(2.5f, dt));
         } else if (u.status.CanMove()) {
             const Vector2 goal = u.patrolForward ? u.patrolB : u.patrolA;
@@ -158,10 +186,20 @@ void UnitSystem::Update(float dt, World& world, CollisionSystem& collision, Play
     }
 }
 
-DamageResult UnitSystem::Damage(int id, float rawDamage, Color numberColor, EffectsSystem& effects, bool smallNumber) {
+DamageResult UnitSystem::Damage(int id, float rawDamage, Color numberColor, EffectsSystem& effects, bool smallNumber,
+                                DamageSource source) {
     DamageResult result;
     Unit* u = Get(id);
     if (u == nullptr || !u->alive || rawDamage <= 0.0f) return result;
+    if (u->kind == UnitKind::Wild) {
+        u->lastHit = source;
+        if (source == DamageSource::Pet) {
+            u->lastPetTouch = clock_;
+        } else {
+            u->lastPlayerHit = clock_;
+        }
+        u->dormant = false;
+    }
     const float reduced = rawDamage * 100.0f / (100.0f + std::max(0.0f, u->EffectiveDefense()));
     const float dealt = std::min(u->hp, u->status.AbsorbDamage(reduced));
     u->hp -= dealt;
@@ -174,6 +212,31 @@ DamageResult UnitSystem::Damage(int id, float rawDamage, Color numberColor, Effe
     effects.Text({u->position.x, u->position.y - u->radius - 14.0f}, std::to_string(shown), numberColor,
                  smallNumber ? 18.0f : 26.0f, smallNumber ? 0.7f : 0.9f);
 
+    if (u->hp <= 0.0f && u->kind == UnitKind::Wild) {
+        // A wild animal falls: a soft puff and a few motes; WildlifeSystem respawns it elsewhere later.
+        u->hp = 0.0f;
+        u->alive = false;
+        result.defeated = true;
+        Death d;
+        d.id = u->id;
+        d.species = u->species;
+        d.position = u->position;
+        d.killer = source;
+        d.petHelped = clock_ - u->lastPetTouch <= assistWindow_;
+        d.playerHelped = clock_ - u->lastPlayerHit <= assistWindow_;
+        deaths_.push_back(d);
+        BurstStyle puff;
+        puff.colorA = Color{236, 226, 206, 255};
+        puff.colorB = Color{196, 182, 160, 255};
+        puff.speedMin = 40.0f;
+        puff.speedMax = 150.0f;
+        puff.sizeMin = 5.0f;
+        puff.sizeMax = 11.0f;
+        puff.life = 0.9f;
+        effects.Burst(u->position, 16, puff);
+        effects.Ring(u->position, u->radius * 1.6f, Color{255, 246, 220, 255}, 0.45f);
+        return result;
+    }
     if (u->hp <= 0.0f) {
         u->hp = 0.0f;
         u->alive = false;
@@ -204,6 +267,10 @@ void UnitSystem::Knockback(int id, Vector2 direction, float strength) {
 void UnitSystem::ApplyStatus(int id, StatusType type, float duration, float strength, float strength2, int maxStacks) {
     Unit* u = Get(id);
     if (u == nullptr || !u->alive) return;
+    if (u->kind == UnitKind::Wild) {
+        u->lastPetTouch = clock_;  // crowd control by the pet counts as an assist
+        u->dormant = false;
+    }
     u->status.Apply(type, duration, strength, strength2, maxStacks, u->isBoss);
 }
 

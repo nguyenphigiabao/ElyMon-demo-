@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 -50 52 52" data-units="4" data-pivot="72 -24">
+  <!-- Wild Boar - left eye, alarmed / angry: lowered lid, narrow pupil. -->
+  <ellipse cx="72" cy="-24" rx="12.5" ry="11.0" fill="#2B1D1A"/>
+  <ellipse cx="73.5" cy="-24" rx="8.5" ry="7.5" fill="#2A1A12"/>
+  <ellipse cx="76" cy="-24" rx="4.41" ry="1.89" fill="#0E0806"/>
+  <path d="M 50,-40.5 L 71,-32.5 Q 67,-24 71,-15.5 L 50,-7.5 Z" fill="#563B2B"/>
+  <path d="M 71,-33.5 Q 67,-24 72,-14.5" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="80" cy="-19" r="2" fill="#FFFFFF"/>
+</svg>

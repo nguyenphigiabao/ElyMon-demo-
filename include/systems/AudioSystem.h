@@ -21,6 +21,7 @@ enum class SoundPriority : int { Ambient = 0, Basic = 1, Status = 2, Impact = 3,
 struct SoundParams {
     float volume = 1.0f;
     float pitchJitter = 0.05f;    // +/- fraction
+    float pitch = 1.0f;           // base pitch (Phase 4B: each wild species has its own voice)
     float volumeJitter = 0.08f;   // +/- fraction
     SoundPriority priority = SoundPriority::Skill;
     float minInterval = 0.0f;     // seconds between two plays of the same name (spam guard)

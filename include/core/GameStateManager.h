@@ -4,7 +4,7 @@
 
 namespace elymon {
 
-enum class GameState { MainMenu, StarterSelect, Playing, Paused, Settings, Crafting, WorldMap };
+enum class GameState { MainMenu, StarterSelect, Playing, Paused, Settings, Crafting, WorldMap, Dead };
 
 const char* GameStateName(GameState state);
 

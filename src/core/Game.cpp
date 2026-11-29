@@ -16,6 +16,7 @@
 #include "gfx/Shapes.h"
 #include "gfx/SkillIcons.h"
 #include "systems/SkillAudio.h"
+#include "systems/WildlifeAudio.h"
 #include "rlgl.h"
 
 namespace elymon {
@@ -27,6 +28,13 @@ EquipmentConfig LoadEquipment() {
     EquipmentConfig equipment = EquipmentConfig::Defaults();
     LoadEquipmentConfig(Paths::Data("equipment.json"), equipment);
     return equipment;
+}
+
+WildlifeDatabase LoadWildlife() {
+    WildlifeDatabase db;
+    db.Load(Paths::Data("wildlife.json"));
+    for (const std::string& e : db.Errors()) TraceLog(LOG_WARNING, "ELYMON: %s", e.c_str());
+    return db;
 }
 
 PetDatabase LoadPets() {
@@ -44,6 +52,7 @@ Game::Game(GameConfig config, LaunchOptions options)
       options_(std::move(options)),
       equipmentConfig_(LoadEquipment()),
       pets_(LoadPets()),
+      wildlifeDb_(LoadWildlife()),
       window_(config_.window),
       assets_(Paths::Assets()) {
     // Startup timing (logged once): where the loading time goes.
@@ -77,11 +86,13 @@ Game::Game(GameConfig config, LaunchOptions options)
     audio_.Init(Paths::Assets(), settings_.masterVolume);
     RegisterSkillSounds(audio_);
     RegisterEnvironmentSounds(audio_);
+    RegisterWildlifeSounds(audio_);
     audio_.LoadBank();
     audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
     phase("audio bank");
 
     world_.Generate(config_.world);
+    session_.SetWildlife(&wildlifeDb_);
     session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
     phase("world + session");
     worldRenderer_.Init(assets_, config_.world.greenForest);
@@ -101,6 +112,7 @@ Game::Game(GameConfig config, LaunchOptions options)
 
     gallery_.Init(assets_, pets_, config_, equipmentConfig_);
     gallery_.SetWorld(&world_);
+    gallery_.SetWildlife(&wildlifeDb_);
     gallery_.SetView(options_.galleryPage, options_.galleryZoom, {options_.galleryPanX, options_.galleryPanY});
     gallery_.SetForcedExpression(options_.galleryExpression);
     gallery_.SetIconPet(options_.galleryPet);
@@ -137,6 +149,24 @@ Game::Game(GameConfig config, LaunchOptions options)
             }
             session_.DevTeleport(at, world_);
             camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+        }
+        if (!options_.spawnWild.empty()) {
+            // Dev: the listed animals in a ring in front of the player (screenshots, play-tests).
+            std::vector<std::string> ids;
+            std::string cur;
+            for (char c : options_.spawnWild + ",") {
+                if (c == ',') {
+                    if (!cur.empty()) ids.push_back(cur);
+                    cur.clear();
+                } else {
+                    cur += c;
+                }
+            }
+            const Vector2 p = session_.GetPlayer().Position();
+            for (std::size_t i = 0; i < ids.size(); ++i) {
+                const float a = -0.9f + 1.8f * (ids.size() > 1 ? static_cast<float>(i) / static_cast<float>(ids.size() - 1) : 0.5f);
+                session_.DevSpawnWild(ids[i], {p.x + std::cos(a) * 300.0f, p.y + std::sin(a) * 300.0f});
+            }
         }
         if (options_.openMap) states_.Push(GameState::WorldMap);
     }
@@ -572,6 +602,8 @@ void Game::Update(float dt) {
         case GameState::WorldMap:
             if (input_.IsPressed(Action::MenuBack) || input_.IsPressed(Action::WorldMap)) states_.Pop();
             break;
+        case GameState::Dead:
+            break;  // only the Death Screen's buttons
         case GameState::MainMenu:
         case GameState::StarterSelect:
             break;
@@ -625,6 +657,18 @@ void Game::UpdateGameplay(float dt) {
     session_.Update(dt, frame, world_);
     // --rotate-at-frame N: start a biome shift at that frame (screenshots of the transition).
     if (options_.rotateAtFrame >= 0 && frameIndex_ == options_.rotateAtFrame) session_.DevForceShift(world_);
+    if (options_.dieAtFrame >= 0 && frameIndex_ == options_.dieAtFrame) session_.DevKillPlayer(true);
+    if (session_.PlayerDead() && states_.Current() == GameState::Playing) {
+        // Phase 4B: the world stops under the Death Screen (simulation and world sounds).
+        session_.CancelAim();
+        deathScreen_.Reset();
+        states_.Push(GameState::Dead);
+        SoundParams p;
+        p.priority = SoundPriority::Ui;
+        p.volume = 0.9f;
+        p.pitchJitter = 0.0f;
+        audio_.Play("ui/death", p);
+    }
     camera_.Update(dt, session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
 }
 
@@ -812,6 +856,11 @@ void Game::Render(float dt) {
             if (minimap_.DrawWorldMap(ctx, world_, session_, m)) pending_ = Command::CloseOverlay;
             break;
         }
+        case GameState::Dead: {
+            const DeathScreen::Action action = deathScreen_.Draw(ctx, input_, session_);
+            if (action == DeathScreen::Action::Respawn) pending_ = Command::Respawn;
+            break;
+        }
         case GameState::Playing:
             break;
     }
@@ -861,6 +910,17 @@ void Game::ExecuteCommand() {
             mainMenu_.ResetIntro();
             fade_ = 1.0f;
             break;
+        case Command::Respawn: {
+            session_.Respawn(world_);
+            if (states_.Current() == GameState::Dead) states_.Pop();
+            camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+            fade_ = 0.8f;
+            SoundParams p;
+            p.priority = SoundPriority::Ui;
+            p.volume = 0.8f;
+            audio_.Play("ui/respawn", p);
+            break;
+        }
         case Command::ToggleFullscreen: window_.ToggleFullscreen(); break;
         case Command::Quit: quit_ = true; break;
     }

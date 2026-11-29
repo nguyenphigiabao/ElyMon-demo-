@@ -1,5 +1,7 @@
 #include "render/GalleryScene.h"
 
+#include "data/WildlifeDatabase.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -24,7 +26,7 @@ namespace {
 
 const char* kPageNames[GalleryScene::kPageCount] = {"Characters & Pets", "Environment", "Items & Icons",
                                                     "Pet Close-ups", "Red Fox Design Variants", "Skill Icons",
-                                                    "Biomes (Phase 4A)"};
+                                                    "Biomes (Phase 4A)", "Wildlife (Phase 4B)"};
 const char* kExpressionNames[] = {"Auto", "Open", "Blink", "Happy", "Focus"};
 
 constexpr float kZoomSteps[] = {1.0f, 2.0f, 3.0f};
@@ -182,6 +184,57 @@ GalleryScene::Action GalleryScene::Update(float dt, const InputManager& input) {
         units_[1].attackAnim = 1.0f;
     }
     return Action::None;
+}
+
+void GalleryScene::SetWildlife(const WildlifeDatabase* db) {
+    wild_.clear();
+    wildInfo_.clear();
+    if (db == nullptr) return;
+    for (const WildSpecies& s : db->Species()) {
+        if (s.art.empty()) continue;
+        Pet p;
+        p.Init(&s.visual, PetRulesConfig{}, 1);
+        wild_.push_back(p);
+        const char* behavior = s.behavior == WildBehavior::Aggressive ? "Aggressive" : s.behavior == WildBehavior::Neutral ? "Neutral" : "Passive";
+        wildInfo_.push_back(std::string(behavior) + "  HP " + std::to_string(static_cast<int>(s.hp)) + "  EXP " +
+                            std::to_string(s.exp) + "  Gold " + std::to_string(s.gold) + (s.tame.empty() ? "" : "  (tameable)"));
+    }
+}
+
+void GalleryScene::DrawWildlife(WorldRenderer& renderer, float time) {
+    if (wild_.empty()) {
+        Label("No wildlife art loaded", {0.0f, 0.0f}, 22.0f);
+        return;
+    }
+    const float spacing = 230.0f;
+    const float x0 = -spacing * 0.5f * static_cast<float>(wild_.size() - 1);
+    Label("Idle", {x0 - 190.0f, -260.0f}, 20.0f);
+    Label("Running", {x0 - 190.0f, -70.0f}, 20.0f);
+    Label("Close-up 2x", {x0 - 190.0f, 190.0f}, 20.0f);
+    for (std::size_t i = 0; i < wild_.size() && i < 12; ++i) {
+        Pet& p = wild_[i];
+        const float x = x0 + spacing * static_cast<float>(i);
+        p.animTime = time;
+        p.position = {x, -260.0f};
+        p.velocity = {0.0f, 0.0f};
+        p.facing = 0.0f;
+        renderer.PreviewShadow({x + 5.0f, -252.0f}, p.Radius() * 1.25f, 0.3f);
+        renderer.PreviewPet(p, time, &wildAnim_[0][i]);
+        Label(p.Data()->name, {x, -195.0f}, 17.0f);
+        p.position = {x, -70.0f};
+        p.facing = kPi;
+        p.velocity = {-260.0f, 0.0f};
+        renderer.PreviewShadow({x + 5.0f, -62.0f}, p.Radius() * 1.25f, 0.3f);
+        renderer.PreviewPet(p, time, &wildAnim_[1][i]);
+        p.position = {x, 190.0f};
+        p.facing = -0.6f;
+        p.velocity = {0.0f, 0.0f};
+        renderer.PreviewShadow({x + 8.0f, 204.0f}, p.Radius() * 2.5f, 0.3f);
+        renderer.PreviewPet(p, time, &wildAnim_[2][i], 2.0f);
+        Label(wildInfo_[i], {x, 300.0f}, 12.0f);
+    }
+    Label("Wild animals use the pet rig system with their own SVG parts; no elemental aura, basic attacks only.",
+          {0.0f, 360.0f}, 15.0f);
 }
 
 void GalleryScene::Label(const std::string& text, Vector2 worldPos, float size) {
@@ -605,6 +658,7 @@ void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, f
         case 2: DrawItems(time); break;
         case 4: DrawPetVariants(renderer, time); break;
         case 6: DrawBiomes(renderer, time); break;
+        case 7: DrawWildlife(renderer, time); break;
         case 3: {
             for (std::size_t i = 0; i < pets_.size(); ++i) {
                 Pet& pet = pets_[i];

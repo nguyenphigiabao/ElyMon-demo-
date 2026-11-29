@@ -141,6 +141,26 @@ Mỗi pet có âm riêng; không dùng một âm đổi pitch cho mọi pet.
 
 Không có file CC0. Test kiểm tra mẫu hữu hạn, không clip, không im; chất lượng nghe cần chủ dự án duyệt (4A-2 chưa ai nghe).
 
+## Thú hoang + chết/hồi sinh Phase 4B-1 (tổng hợp nguyên bản, `systems/WildlifeAudio.cpp`; chưa ai nghe)
+
+Mỗi loài phát cùng recipe ở cao độ riêng (`pitch` trong `data/wildlife.json`, `SoundParams::pitch` mới).
+
+| Tên | Recipe | Dùng |
+|---|---|---|
+| `wild/call` ×2 | `Call` — huff thở band-pass + formant tam giác rơi 600→430 Hz, echo nhẹ | Tiếng gọi khi rảnh (nhỏ, 10–26 s/lần, trong 1300) |
+| `wild/alert` | `Alert` — tiếng kêu ngắn 900→1450 Hz + hơi thở | Giật mình bỏ chạy |
+| `wild/growl` | `Growl` — saw 105 Hz + noise low-pass, tremolo 26 Hz | Lao vào tấn công |
+| `wild/bite` ×2 | `Bite` — click high-pass + thump 320→110 Hz | Cắn / húc ngắn |
+| `wild/charge` | `Charge` — khịt band-pass + 4 tiếng móng trầm | Wild Boar lao |
+| `wild/hurt` ×2 | `Hurt` — kêu ngắn 760→460 Hz | Bị trúng đòn |
+| `wild/die` | `Die` — rên rơi 520→220 Hz + làn hơi, echo; không ghê | Bị hạ |
+| `wild/hit` ×2 | `Hit` — thump đệm 170→70 Hz + noise | Đòn của player trúng thú |
+| `ui/coin` | `Coin` — hai ping tam giác 1568 / 2093 Hz | Nhận Gold |
+| `ui/death` | `Death` — cụm tam giác thứ thấp đi xuống (392→311→262 Hz) + nền tối, echo, 2,6 s | Death Screen |
+| `ui/respawn` | `Respawn` — chuông tam giác đi lên 523/659/784 Hz + lấp lánh | Hồi sinh |
+
+Test kiểm tra mọi biến thể hữu hạn, không clip, không im (`TestWildlife`).
+
 ## File CC0 đã tải
 Chưa có (D3, D4: chờ chủ dự án nghe bản tổng hợp trước). Khi tải, mỗi file sẽ có một dòng:
 

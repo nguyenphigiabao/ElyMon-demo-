@@ -311,6 +311,7 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     // 4. Training targets, pet, player, projectiles, particles and pulses
     if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Under);
     if (scene.session != nullptr) {
+        view_ = view;
         DrawUnits(*scene.session, time);
         if (scene.session->HasPet() && !scene.session->ActivePet().IsKnockedOut()) {
             DrawPet(scene.session->ActivePet(), time);

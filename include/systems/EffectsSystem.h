@@ -145,6 +145,7 @@ struct SoundCue {
     float volume = 1.0f;
     float minInterval = 0.0f;
     float loopSeconds = 0.0f;  // >0: looping bed kept alive for this long, then faded out (zones, auras)
+    float pitch = 1.0f;        // base pitch (wild animal voices)
 };
 
 // Long-lived mark on the ground (scorch, frost, puddle, crack, venom).
@@ -248,6 +249,10 @@ public:
         if (sounds_.size() < 64) sounds_.push_back(SoundCue{name, position, priority, volume, minInterval, 0.0f});
     }
     // Looping sound bed for `seconds` of game time (follows slow motion / pause in the VFX Lab).
+    void SoundPitched(const char* name, Vector2 position, float pitch, int priority = 4, float volume = 1.0f,
+                      float minInterval = 0.0f) {
+        if (sounds_.size() < 64) sounds_.push_back(SoundCue{name, position, priority, volume, minInterval, 0.0f, pitch});
+    }
     void SoundLoop(const char* name, Vector2 position, float seconds, int priority = 4, float volume = 1.0f) {
         if (sounds_.size() < 64) sounds_.push_back(SoundCue{name, position, priority, volume, 0.0f, seconds});
     }

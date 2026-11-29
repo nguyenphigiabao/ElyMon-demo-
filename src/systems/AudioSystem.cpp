@@ -396,7 +396,7 @@ bool AudioSystem::Play(const std::string& name, const SoundParams& p) {
     if (voice < 0) return false;
     Sound& s = e.voices[static_cast<std::size_t>(voice)];
     SetSoundVolume(s, std::clamp(gain, 0.0f, 1.0f));
-    SetSoundPitch(s, 1.0f + p.pitchJitter * unit(rng_));
+    SetSoundPitch(s, std::clamp(p.pitch, 0.25f, 4.0f) * (1.0f + p.pitchJitter * unit(rng_)));
     SetSoundPan(s, pan);
     PlaySound(s);
     const float base = sfx_ > 0.0f ? std::clamp(gain, 0.0f, 1.0f) / sfx_ : 0.0f;

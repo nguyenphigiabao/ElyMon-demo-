@@ -86,13 +86,23 @@ float Player::Heal(float amount) {
     return hp_ - before;
 }
 
-float Player::TakeDamage(float rawDamage) {
-    if (rawDamage <= 0.0f) return 0.0f;
+float Player::TakeDamage(float rawDamage, bool lethal) {
+    if (rawDamage <= 0.0f || hp_ <= 0.0f) return 0.0f;
     const float reduced = rawDamage * 100.0f / (100.0f + std::max(0.0f, Defense()));
     const float afterShield = status_.AbsorbDamage(reduced);
     const float before = hp_;
-    hp_ = std::max(1.0f, hp_ - afterShield);  // Death and Respawn arrive in Phase 8
+    hp_ = std::max(lethal ? 0.0f : std::min(1.0f, hp_), hp_ - afterShield);
+    if (hp_ < 0.5f && lethal) hp_ = 0.0f;
     return before - hp_;
+}
+
+void Player::Revive() {
+    status_.Clear();
+    hp_ = MaxHp();
+    velocity_ = {0.0f, 0.0f};
+    swingTime_ = 0.0f;
+    swingDuration_ = 0.0f;
+    impactPending_ = false;
 }
 
 float Player::AttackSpeed() const { return progression_.baseAttackSpeed; }

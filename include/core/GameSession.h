@@ -20,6 +20,7 @@
 #include "systems/ResourceSystem.h"
 #include "systems/SkillSystem.h"
 #include "systems/UnitSystem.h"
+#include "systems/WildlifeSystem.h"
 #include "world/CollisionSystem.h"
 
 namespace elymon {
@@ -48,6 +49,35 @@ public:
 
     void Init(const GameConfig& config, const EquipmentConfig& equipment, const PetDatabase* pets, World& world,
               AudioSystem* audio);
+    // Phase 4B: wild animals (call before Init / StartNewRun; null = no wildlife, e.g. older tests).
+    void SetWildlife(const WildlifeDatabase* db) { wildlife_.Init(db); }
+    const WildlifeSystem& Wildlife() const { return wildlife_; }
+
+    // --- Phase 4B: Player Death & Respawn (PHASE_4_PLAN section 14.1) ---
+    struct DeathReport {
+        int level = 1;                    // what the player had when they died (all of it is lost)
+        int experience = 0;
+        Inventory items;
+        std::vector<std::string> tools;   // crafted tools that were lost
+        std::string killer;               // "Wolf", ...
+        std::string petName;              // kept
+        int petLevel = 0;
+        bool petKnockedOut = false;
+        int discoveredBiomes = 0;         // world progress (kept)
+    };
+    bool PlayerDead() const { return dead_; }
+    const DeathReport& LastDeath() const { return death_; }
+    int Deaths() const { return deaths_; }
+    // Back at the camp with full HP and the starter items; the penalty was applied once at death.
+    void Respawn(World& world);
+    float RespawnProtection() const { return protection_; }
+    // Tests / screenshots: dies at once (penalty and Death Screen as usual). `sample`: first a Level 8
+    // explorer with resources and two tools, killed by a Wolf (a filled-in Death Screen).
+    void DevKillPlayer(bool sample = false);
+    int DevSpawnWild(const std::string& speciesId, Vector2 at);
+    void DevDamageWild(int unitId, float damage, bool byPlayer);  // tests: a hit as if from the player / pet
+    void DevClearWildlife();  // tests: no nests, no animals (isolated AI checks)
+    void RebuildWildlife(World& world);  // fresh nests for the current layout (dev jumps)
     // New Game: bare hands, a free Apple Crossbow and the chosen starter pet at Level 1.
     void StartNewRun(World& world, const std::string& starterPetId = {}, const std::string& playerName = {});
     void Update(float dt, const FrameInput& input, World& world);
@@ -144,10 +174,14 @@ public:
 
     // Named sound through the mixer (skills, impacts); positional by default.
     void PlaySfx(const std::string& name, Vector2 where, SoundPriority priority = SoundPriority::Skill,
-                 float volume = 1.0f, float minInterval = 0.0f);
+                 float volume = 1.0f, float minInterval = 0.0f, float pitch = 1.0f);
 
 private:
     void PerformImpact(World& world);
+    bool HitWildAnimal(Vector2 hitCenter, const ToolStats& stats);
+    void HandleWildDeaths();
+    void RewardKill(const UnitSystem::Death& death);
+    void Die();
     void OnLevelsGained(int gained, int previousTier);
     void OnPetLevelsGained(int gained, int previousPoints);
     void HandleItems(const FrameInput& input);
@@ -187,7 +221,14 @@ private:
     CombatSystem combat_;
     SkillSystem skills_;
     PetController petController_;
+    WildlifeSystem wildlife_;
     Pet pet_;
+    bool dead_ = false;
+    DeathReport death_;
+    int deaths_ = 0;
+    float protection_ = 0.0f;
+    int lastKiller_ = -1;
+    float lastPetSupport_ = -1000.0f;  // UnitSystem clock: the pet last healed / shielded / buffed the player
     AudioSystem* audio_ = nullptr;
     std::mt19937 rng_{20261126u};
 

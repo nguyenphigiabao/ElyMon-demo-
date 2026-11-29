@@ -10,6 +10,8 @@
 #include "core/MathUtils.h"
 #include "gfx/Palette.h"
 #include "gfx/PetArt.h"
+#include "gfx/PetRig.h"
+#include "data/WildlifeDatabase.h"
 #include "gfx/ProceduralArt.h"
 #include "gfx/Shapes.h"
 #include "render/SpriteDraw.h"
@@ -242,9 +244,116 @@ void WorldRenderer::DrawIndicators(const GameSession& session, float time) {
 }
 
 void WorldRenderer::DrawUnits(const GameSession& session, float time) {
+    const Rectangle near = {view_.x - 200.0f, view_.y - 200.0f, view_.width + 400.0f, view_.height + 400.0f};
+    const bool cull = view_.width > 0.0f;
+    // Wild animals' attack telegraphs lie on the ground, under every body.
     for (const Unit& u : session.Units().Units()) {
-        if (u.alive) DrawUnit(u, time);
+        if (u.kind != UnitKind::Wild || !u.alive || u.dormant || (u.windup <= 0.0f && u.dash <= 0.0f)) continue;
+        if (cull && !CheckCollisionPointRec(u.position, near)) continue;
+        if (const WildSpecies* s = session.Wildlife().SpeciesOf(u)) DrawWildTelegraph(u, *s, time);
     }
+    for (const Unit& u : session.Units().Units()) {
+        if (!u.alive) continue;
+        if (u.kind == UnitKind::Wild) {
+            if (u.dormant || (cull && !CheckCollisionPointRec(u.position, near))) continue;
+            if (const WildSpecies* s = session.Wildlife().SpeciesOf(u)) DrawWildUnit(u, *s, time);
+            continue;
+        }
+        DrawUnit(u, time);
+    }
+}
+
+void WorldRenderer::DrawWildTelegraph(const Unit& u, const WildSpecies& s, float time) {
+    WildDraw* w = u.id < static_cast<int>(wild_.size()) ? &wild_[static_cast<std::size_t>(u.id)] : nullptr;
+    const float total = w != nullptr && w->windupMax > 0.0f ? w->windupMax : 0.4f;
+    const float t = u.dash > 0.0f ? 1.0f : Clamp(1.0f - u.windup / total, 0.0f, 1.0f);
+    const float pulse = 0.75f + 0.25f * std::sin(time * 18.0f);
+    const Color warn{236, 78, 58, 255};
+    if (s.attack == WildAttack::Charge && (total >= 0.5f || u.dash > 0.0f)) {
+        // A charging lane: where the animal will run (fills up as the wind-up ends).
+        const float len = s.attackRange + 120.0f + u.radius;
+        const Vector2 dir = u.dashDir;
+        const Vector2 side{-dir.y, dir.x};
+        const float half = u.radius * 0.85f;
+        const Vector2 a = Add(u.position, Scale(side, half));
+        const Vector2 b = Add(u.position, Scale(side, -half));
+        const Vector2 c = Add(b, Scale(dir, len));
+        const Vector2 d = Add(a, Scale(dir, len));
+        const Color fill = gfx::WithAlpha(warn, (u.dash > 0.0f ? 0.12f : 0.18f) * pulse);
+        DrawTriangle(a, b, c, fill);
+        DrawTriangle(a, c, d, fill);
+        DrawTriangle(a, c, b, fill);
+        DrawTriangle(a, d, c, fill);
+        const Vector2 e = Add(a, Scale(dir, len * t));
+        const Vector2 f = Add(b, Scale(dir, len * t));
+        const Color filled = gfx::WithAlpha(warn, 0.22f);
+        DrawTriangle(a, b, f, filled);
+        DrawTriangle(a, f, e, filled);
+        DrawTriangle(a, f, b, filled);
+        DrawTriangle(a, e, f, filled);
+        DrawLineEx(a, d, 2.5f, gfx::WithAlpha(warn, 0.7f));
+        DrawLineEx(b, c, 2.5f, gfx::WithAlpha(warn, 0.7f));
+        // Arrow head at the end.
+        const Vector2 tip = Add(u.position, Scale(dir, len + 26.0f));
+        DrawTriangle(Add(d, Scale(side, 10.0f)), tip, Add(c, Scale(side, -10.0f)), gfx::WithAlpha(warn, 0.55f * pulse));
+        DrawTriangle(Add(d, Scale(side, 10.0f)), Add(c, Scale(side, -10.0f)), tip, gfx::WithAlpha(warn, 0.55f * pulse));
+        return;
+    }
+    if (u.windup <= 0.0f) return;
+    // A bite: a wedge in front of the jaws that fills as the bite comes.
+    const float reach = u.radius + std::max(s.attackRange, 26.0f) * 1.5f + 18.0f;
+    const float ang = u.facing * kRadToDeg;
+    DrawCircleSector(u.position, reach, ang - 42.0f, ang + 42.0f, 20, gfx::WithAlpha(warn, 0.14f * pulse));
+    DrawCircleSector(u.position, u.radius + (reach - u.radius) * t, ang - 42.0f, ang + 42.0f, 20, gfx::WithAlpha(warn, 0.22f));
+    DrawRing(u.position, reach - 2.5f, reach, ang - 42.0f, ang + 42.0f, 20, gfx::WithAlpha(warn, 0.7f));
+}
+
+void WorldRenderer::DrawWildUnit(const Unit& u, const WildSpecies& s, float time) {
+    if (u.id >= static_cast<int>(wild_.size())) wild_.resize(static_cast<std::size_t>(u.id) + 1);
+    WildDraw& w = wild_[static_cast<std::size_t>(u.id)];
+    if (w.generation != u.generation || w.data != &s.visual) {
+        w.proxy = Pet{};
+        w.proxy.Init(&s.visual, PetRulesConfig{}, 1);
+        w.anim = PetAnimState{};
+        w.generation = u.generation;
+        w.data = &s.visual;
+    }
+    Pet& p = w.proxy;
+    p.position = u.position;
+    p.facing = u.facing;
+    p.velocity = Add(u.velocity, u.knockVelocity);
+    p.animTime = u.animTime;
+    p.attackAnim = u.attackAnim;
+    p.status = u.status;
+    p.dashing = u.dash > 0.0f;
+    if (u.windup > 0.0f) {
+        w.windupMax = std::max(w.windupMax, u.windup);
+        p.chargeSlot = 0;  // the rig's wind-up crouch
+        p.chargeTotal = w.windupMax;
+        p.chargeRemaining = u.windup;
+    } else {
+        if (u.dash <= 0.0f) w.windupMax = 0.0f;
+        p.chargeSlot = -1;
+    }
+    w.anim.forceExpression = u.wildState == WildState::Rest ? PetExpression::Closed : PetExpression::Auto;
+
+    const float fade = Clamp(u.fade, 0.0f, 1.0f);
+    const float grow = 0.75f + 0.25f * fade;
+    DrawShadow({u.position.x + 5.0f, u.position.y + 8.0f}, u.radius * 1.25f * grow, 0.3f * fade);
+    const bool stone = u.status.Has(StatusType::Petrify);
+    const bool frozen = u.status.Has(StatusType::Freeze);
+    Color tint = stone ? Color{150, 146, 140, 255} : frozen ? Color{190, 230, 255, 255}
+                 : (u.status.Has(StatusType::Chill) ? Color{205, 232, 255, 255} : WHITE);
+    tint.a = static_cast<unsigned char>(255.0f * fade);
+    rigTint_ = tint;
+    if (const PetRig* rig = FindPetRig(s.art, PetVariant(s.art))) {
+        DrawRiggedPet(p, *rig, time, w.anim, grow);
+    } else if (const PetRig* any = FindPetRig(s.art, DefaultPetVariant(s.art))) {
+        DrawRiggedPet(p, *any, time, w.anim, grow);
+    }
+    rigTint_ = WHITE;
+    if (u.hitFlash > 0.0f) FillCircleAlpha(u.position, u.radius * 1.05f, WHITE, 0.4f * u.hitFlash * fade);
+    DrawStatusVisuals(u.status, u.position, u.radius, time, u.iceChillVisual > 0.0f);
 }
 
 void WorldRenderer::DrawUnit(const Unit& u, float time) {
@@ -568,8 +677,39 @@ void WorldRenderer::DrawStatusVisuals(const StatusEffects& status, Vector2 p, fl
 
 void WorldRenderer::DrawOverheadBars(const GameSession& session, const Font* font, float time) {
     (void)time;
+    const Rectangle near = {view_.x - 100.0f, view_.y - 100.0f, view_.width + 200.0f, view_.height + 200.0f};
     for (const Unit& u : session.Units().Units()) {
         if (!u.alive) continue;
+        if (u.kind == UnitKind::Wild) {
+            // Wild animals: a bar only once hurt or fighting, and a "!" when they notice you.
+            if (u.dormant || (view_.width > 0.0f && !CheckCollisionPointRec(u.position, near))) continue;
+            const WildSpecies* s = session.Wildlife().SpeciesOf(u);
+            const float head = u.radius * palette::kPetVisualScale + 16.0f;
+            if (u.alert > 0.0f && font != nullptr) {
+                const bool hostile = u.wildState == WildState::Chase || u.wildState == WildState::Attack;
+                const float pop = 1.0f + 0.35f * Clamp((u.alert - 0.8f) * 5.0f, 0.0f, 1.0f);
+                ui::DrawTextCentered(*font, "!", {u.position.x, u.position.y - head - 26.0f}, 30.0f * pop,
+                                     gfx::WithAlpha(hostile ? Color{255, 96, 72, 255} : Color{255, 222, 110, 255}, Clamp(u.alert * 2.0f, 0.0f, 1.0f)),
+                                     gfx::WithAlpha(ui::theme::kOutline, Clamp(u.alert * 2.0f, 0.0f, 1.0f)), 3.0f);
+            }
+            const bool show = u.hp < u.maxHp - 0.5f || u.wildState == WildState::Chase || u.wildState == WildState::Attack;
+            if (show && u.fade > 0.5f) {
+                const bool passive = s != nullptr && s->behavior == WildBehavior::Passive;
+                Bar({u.position.x, u.position.y - head}, 56.0f, 7.0f, u.hp / u.maxHp,
+                    passive ? Color{232, 186, 84, 255} : Color{236, 86, 72, 255});
+                if (font != nullptr && s != nullptr) {
+                    ui::DrawTextCentered(*font, s->name, {u.position.x, u.position.y - head - 14.0f}, 15.0f,
+                                         Color{255, 244, 226, 235}, ui::theme::kOutline, 2.0f);
+                }
+                float x = u.position.x - 24.0f;
+                for (const StatusEffect& e : u.status.All()) {
+                    if (e.type == StatusType::Knockback) continue;
+                    gfx::FillCircleOutlined({x, u.position.y - head + 12.0f}, 4.0f, 1.5f, StatusColor(e.type), kInk);
+                    x += 10.0f;
+                }
+            }
+            continue;
+        }
         const Vector2 top{u.position.x, u.position.y - u.radius - 20.0f};
         Bar(top, 70.0f, 8.0f, u.hp / u.maxHp, Color{236, 86, 72, 255});
         // Status pips

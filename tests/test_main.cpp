@@ -21,6 +21,7 @@
 #include "systems/UnitSystem.h"
 #include "combat/StatusEffects.h"
 #include "data/PetDatabase.h"
+#include "data/WildlifeDatabase.h"
 #include "entities/Pet.h"
 #include "world/CollisionSystem.h"
 #include "world/SpatialGrid.h"
@@ -29,6 +30,7 @@
 #include "systems/ResourceSystem.h"
 #include "systems/AmbientAudio.h"
 #include "systems/SkillAudio.h"
+#include "systems/WildlifeAudio.h"
 #include "world/World.h"
 
 namespace {
@@ -2108,6 +2110,282 @@ void TestBiomeRotation() {
     Check(session.RotationIndex() == 0 && w2.GetTerrain().Assignment() == IdentityAssignment(), "a new game starts from layout 0");
 }
 
+// ---------------------------------------------------------------------------
+// Phase 4B: wildlife, rewards, Player Death & Respawn
+// ---------------------------------------------------------------------------
+
+const Unit* WildUnit(const GameSession& s, int id) {
+    const Unit* u = s.Units().Get(id);
+    return (u != nullptr && u->kind == UnitKind::Wild && u->alive) ? u : nullptr;
+}
+
+// A free Verdant spot away from the camp, the Training Ground and water (isolated AI checks).
+Vector2 WildTestSpot(const World& world) {
+    const Terrain& t = world.GetTerrain();
+    const Vector2 camp = world.SpawnPoint();
+    for (int i = 0; i < 64; ++i) {
+        const float a = static_cast<float>(i) * 0.39f;
+        for (float r : {1300.0f, 1700.0f, 2100.0f}) {
+            const Vector2 p{camp.x + std::cos(a) * r, camp.y + std::sin(a) * r};
+            bool open = t.Free(p) > 420.0f && world.BiomeAt(p) == Biome::VerdantForest &&
+                        elymon::math::Distance(p, world.TrainingCenter()) > 900.0f;
+            for (int k = 0; k < 16 && open; ++k) {  // no water nearby in any direction
+                const float b = static_cast<float>(k) * 0.3927f;
+                open = t.Free({p.x + std::cos(b) * 500.0f, p.y + std::sin(b) * 500.0f}) > 60.0f;
+            }
+            if (open) return p;
+        }
+    }
+    return {camp.x + 1300.0f, camp.y};
+}
+
+void TestWildlife(PetDatabase& db) {
+    using namespace elymon::math;
+    std::printf("[Phase 4B wildlife]\n");
+    WildlifeDatabase wdb;
+    Check(wdb.Load(Paths::Data("wildlife.json")), "wildlife.json loads");
+    Check(wdb.Species().size() == 24, "24 wild species are listed (6 biomes)");
+    int enabled = 0, tameable = 0;
+    bool verdantOnly = true, artFiles = true, numbersSane = true;
+    for (const WildSpecies& s : wdb.Species()) {
+        tameable += s.tame.empty() ? 0 : 1;
+        numbersSane = numbersSane && s.hp > 0.0f && s.exp > 0 && s.runSpeed >= s.speed && s.respawn >= 5.0f;
+        if (!s.enabled) continue;
+        ++enabled;
+        verdantOnly = verdantOnly && s.biome == Biome::VerdantForest;
+        for (const char* part : {"body", "head", "tail", "paw", "eye_open"}) {
+            FILE* f = std::fopen((Paths::Assets() + "/svg/pets/" + s.art + "/a/" + part + ".svg").c_str(), "rb");
+            artFiles = artFiles && f != nullptr;
+            if (f != nullptr) std::fclose(f);
+        }
+    }
+    Check(enabled == 5 && verdantOnly, "4B-1 spawns the five Verdant species only");
+    Check(artFiles, "every spawning species has its own SVG rig");
+    Check(numbersSane, "species numbers are valid (HP, EXP, speeds, respawn)");
+    Check(tameable == 6, "six wild forms of the six starter pets are marked tameable");
+    Check(wdb.Find("wild_fox") != nullptr && wdb.Find("wild_fox")->tame == "red_fox", "Wild Fox awakens into the Red Fox (4E)");
+    bool soundsOk = true;
+    int recipes = 0;
+    for (const SkillSoundRecipe& rec : WildlifeSoundRecipes()) {
+        for (int v = 0; v < rec.variations; ++v) {
+            sfx::Rng rng(1234u + static_cast<unsigned>(v));
+            const sfx::Buffer buf = rec.render(rng, v);
+            float peak = 0.0f;
+            bool finite = true;
+            for (float x : buf) {
+                finite = finite && std::isfinite(x);
+                peak = std::max(peak, std::fabs(x));
+            }
+            soundsOk = soundsOk && finite && peak > 0.05f && peak <= 1.0f && !buf.empty();
+            ++recipes;
+        }
+    }
+    Check(soundsOk && recipes >= 14, "wildlife / death sounds render clean, audible and unclipped");
+    Check(wdb.Find("wolf") != nullptr && wdb.Find("wolf")->behavior == WildBehavior::Aggressive &&
+              wdb.Find("wild_boar")->behavior == WildBehavior::Neutral && wdb.Find("rabbit")->behavior == WildBehavior::Passive,
+          "behaviours: rabbit passive, boar neutral, wolf aggressive");
+
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.SetWildlife(&wdb);
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.StartNewRun(world, "red_fox");
+    const WildlifeSystem& wl = session.Wildlife();
+    const WildlifeRules& rules = wdb.Rules();
+    const Terrain& t = world.GetTerrain();
+    const Vector2 camp = world.SpawnPoint();
+
+    // --- Spawning: nests in their biome's region, away from the camp, never in water ---
+    const int alive = wl.AliveCount(session.Units());
+    Check(alive >= 40 && alive <= 160, "a new run fills the Verdant nests (" + std::to_string(alive) + " animals)");
+    bool inBiome = true, campClear = true, wolvesFar = true, dry = true;
+    for (const WildlifeSystem::Nest& n : wl.Nests()) {
+        const WildSpecies* s = wl.Species(n.species);
+        inBiome = inBiome && t.Assignment()[static_cast<std::size_t>(n.region)] == s->biome && t.RegionWeight(n.center, n.region) >= 0.85f;
+        campClear = campClear && Distance(n.center, camp) >= rules.campSafeRadius;
+        if (s->behavior == WildBehavior::Aggressive) wolvesFar = wolvesFar && Distance(n.center, camp) >= rules.aggressiveCampDistance;
+        dry = dry && t.Free(n.center) > 0.0f;
+    }
+    Check(inBiome, "every nest lies in a region that shows its species' biome");
+    Check(campClear, "no nest inside the camp safe zone");
+    Check(wolvesFar, "aggressive nests keep the larger distance from the camp");
+    Check(dry, "no nest in water, lava or past the world border");
+
+    // --- Level of detail: far animals sleep ---
+    GameSession::FrameInput idle;
+    Run(session, world, idle, 0.2f);
+    bool farAsleep = true;
+    int dormant = 0;
+    for (const Unit& u : session.Units().Units()) {
+        if (u.kind != UnitKind::Wild || !u.alive) continue;
+        if (Distance(u.position, session.GetPlayer().Position()) > rules.lazyRange + 1.0f) farAsleep = farAsleep && u.dormant;
+        dormant += u.dormant ? 1 : 0;
+    }
+    session.DevTeleport(world.GetTerrain().Landmark(Biome::FrozenTundra), world);
+    Run(session, world, idle, 0.2f);
+    int awake = 0;
+    for (const Unit& u : session.Units().Units()) {
+        if (u.kind == UnitKind::Wild && u.alive && Distance(u.position, session.GetPlayer().Position()) > rules.lazyRange + 1.0f) {
+            awake += u.dormant ? 0 : 1;
+        }
+    }
+    Check(farAsleep && awake == 0, "animals beyond the lazy range sleep (no AI cost)");
+
+    // --- Isolated AI checks (no nests around) ---
+    const Vector2 spot = WildTestSpot(world);
+    session.DevClearWildlife();
+    session.DevTeleport(spot, world);
+    const Vector2 P = session.GetPlayer().Position();
+
+    // Passive: the rabbit runs from a player walking at it.
+    const int rabbit = session.DevSpawnWild("rabbit", {P.x + 160.0f, P.y});
+    GameSession::FrameInput walk;
+    walk.move = {1.0f, 0.0f};
+    walk.aimWorld = {P.x + 400.0f, P.y};
+    Run(session, world, walk, 0.5f);
+    const Unit* r = WildUnit(session, rabbit);
+    Check(r != nullptr && r->wildState == WildState::Flee, "a rabbit flees from an approaching player");
+    const float gapBefore = r != nullptr ? Distance(r->position, session.GetPlayer().Position()) : 0.0f;
+    Run(session, world, idle, 1.0f);
+    r = WildUnit(session, rabbit);
+    Check(r != nullptr && Distance(r->position, session.GetPlayer().Position()) > gapBefore + 100.0f, "...and outruns them");
+
+    // Neutral: the boar ignores the player until hit, then fights back.
+    session.DevClearWildlife();
+    session.DevTeleport(spot, world);
+    const int boar = session.DevSpawnWild("wild_boar", {P.x + 260.0f, P.y});
+    Run(session, world, idle, 2.0f);
+    const Unit* b = WildUnit(session, boar);
+    Check(b != nullptr && b->wildState != WildState::Chase && b->wildState != WildState::Attack, "a calm boar leaves the player alone");
+    const float hpBefore = session.GetPlayer().Hp();
+    session.DevDamageWild(boar, 10.0f, true);
+    Run(session, world, idle, 0.1f);
+    b = WildUnit(session, boar);
+    Check(b != nullptr && (b->wildState == WildState::Chase || b->wildState == WildState::Attack) && b->threat == 1,
+          "a hit boar turns on the player");
+    bool telegraphed = false;
+    for (float time = 0.0f; time < 6.0f && session.GetPlayer().Hp() >= hpBefore; time += kStep) {
+        Run(session, world, idle, kStep);
+        if (const Unit* u = WildUnit(session, boar)) telegraphed = telegraphed || u->windup > 0.0f;
+    }
+    Check(session.GetPlayer().Hp() < hpBefore, "the boar's attack hurts the player");
+    Check(telegraphed, "attacks wind up first (telegraph)");
+    // Leash: the player runs far away, the boar gives up and heals on its way home.
+    session.DevTeleport({P.x - 1500.0f, P.y}, world);
+    Run(session, world, idle, 3.0f);
+    b = WildUnit(session, boar);
+    Check(b != nullptr && b->threat == 0 && b->wildState != WildState::Chase, "past its leash / reach the boar gives up");
+    Run(session, world, idle, 4.0f);
+    b = WildUnit(session, boar);
+    Check(b != nullptr && b->hp > b->maxHp - 10.0f + 0.01f, "...and recovers on the way home");
+
+    // Aggressive: a wolf hunts the player outside the camp, never inside it.
+    session.DevClearWildlife();
+    session.DevTeleport(spot, world);
+    session.GetPlayer().Heal(1000.0f);
+    const int wolf = session.DevSpawnWild("wolf", {P.x + 300.0f, P.y + 40.0f});
+    Run(session, world, idle, 0.5f);
+    const Unit* w = WildUnit(session, wolf);
+    Check(w != nullptr && (w->wildState == WildState::Chase || w->wildState == WildState::Attack), "a wolf chases a player it sees");
+    session.DevClearWildlife();
+    session.DevTeleport(camp, world);
+    const Vector2 c = session.GetPlayer().Position();
+    const int campWolf = session.DevSpawnWild("wolf", {c.x + 300.0f, c.y});
+    Run(session, world, idle, 1.5f);
+    w = WildUnit(session, campWolf);
+    Check(w != nullptr && w->wildState != WildState::Chase && w->wildState != WildState::Attack, "the camp is safe from aggressive animals");
+
+    // --- Rewards: kill EXP 100 % or assist 60 %, never both; Gold; player EXP ---
+    session.DevClearWildlife();
+    session.DevTeleport(spot, world);
+    Pet& pet = session.ActivePet();
+    const int petExp0 = pet.Experience();
+    const int gold0 = session.GetPlayer().Items().gold;
+    const int playerExp0 = session.GetPlayer().Experience();
+    const int r1 = session.DevSpawnWild("rabbit", {P.x + 400.0f, P.y + 300.0f});
+    session.DevDamageWild(r1, 9999.0f, false);  // the pet's kill
+    Check(pet.Experience() == petExp0 + 15, "pet kill: 100 % EXP (+15)");
+    Check(session.GetPlayer().Items().gold == gold0 + 1, "kill gives the species' Gold (+1)");
+    Check(session.GetPlayer().Experience() == playerExp0 + 15, "kill gives the player the species' EXP");
+    const int r2 = session.DevSpawnWild("rabbit", {P.x + 400.0f, P.y + 300.0f});
+    session.DevDamageWild(r2, 5.0f, false);     // the pet helps...
+    session.DevDamageWild(r2, 9999.0f, true);   // ...the player finishes it
+    Check(pet.Experience() == petExp0 + 15 + 9, "assist: 60 % EXP (+9), not kill EXP as well");
+    const int r3 = session.DevSpawnWild("rabbit", {P.x + 400.0f, P.y + 300.0f});
+    Run(session, world, idle, 11.0f);  // assist window long gone
+    session.DevDamageWild(r3, 9999.0f, true);
+    Check(pet.Experience() == petExp0 + 24, "no pet EXP for a kill it had no part in");
+
+    // --- Player death: penalty once, Death Screen data, respawn at camp ---
+    session.DevClearWildlife();
+    session.DevGrantResources(100);
+    session.Craft(ToolKind::Axe);
+    session.DevAddLevels(5, world);
+    const int petLevel = pet.Level();
+    const int levelBefore = session.GetPlayer().Level();
+    session.GetPlayer().TakeDamage(1.0e6f);  // non-lethal (sparring dummy) stops at 1 HP
+    Check(session.GetPlayer().Hp() >= 1.0f && !session.GetPlayer().IsDead(), "non-lethal damage never kills");
+    session.GetPlayer().TakeDamage(1.0e6f, true);
+    Tap(session, world, idle);
+    Check(session.PlayerDead(), "lethal damage at 0 HP kills the player");
+    const GameSession::DeathReport& d = session.LastDeath();
+    Check(d.level == levelBefore && d.items.wood >= 1 && d.tools.size() == 1, "the Death Screen lists what was lost");
+    const Player& pl = session.GetPlayer();
+    Check(pl.Level() == 1 && pl.Experience() == 0, "death: Player Level 1, EXP 0");
+    Check(pl.Items().wood == 0 && pl.Items().stone == 0 && pl.Items().gold == 0 && pl.Items().apples == 0 &&
+              pl.Items().elementalShards == 0,
+          "death: inventory and Gold lost");
+    Check(!session.Equipment().Owns(ToolKind::Axe), "death: crafted tools lost");
+    Check(session.Equipment().OwnsItem(HeldItem::Feeder), "the Apple Crossbow (starter item) stays");
+    Check(pet.Level() == petLevel, "the pet keeps its level");
+    const float shiftBefore = session.SecondsToShift();
+    Run(session, world, idle, 2.0f);
+    session.DevKillPlayer();
+    Check(session.Deaths() == 1 && session.SecondsToShift() == shiftBefore, "dead: the world waits, the penalty is applied once");
+    session.Respawn(world);
+    Check(!session.PlayerDead() && session.GetPlayer().IsFullHealth(), "respawn: alive with full HP");
+    Check(Distance(session.GetPlayer().Position(), camp) < 200.0f, "respawn: at the camp");
+    Check(session.RespawnProtection() > 4.9f, "respawn protection starts (aggressive animals ignore the player)");
+    Check(session.Equipment().SelectedItem() == HeldItem::Hands, "respawn: bare hands selected");
+
+    // --- Biome rotation: animals of a biome that left a region go away, the new biome fills in ---
+    GameSession rot;
+    World world2;
+    world2.Generate(cfg.world);
+    rot.SetWildlife(&wdb);
+    rot.Init(cfg, EquipmentConfig::Defaults(), &db, world2, nullptr);
+    rot.StartNewRun(world2, "red_fox");
+    rot.DevForceShift(world2);
+    Run(rot, world2, idle, cfg.world.rotation.transitionSeconds + 0.5f);
+    const Terrain& t2 = world2.GetTerrain();
+    bool nestsMatch = true;
+    int strays = 0;
+    for (const WildlifeSystem::Nest& n : rot.Wildlife().Nests()) {
+        const bool matches = t2.Assignment()[static_cast<std::size_t>(n.region)] == rot.Wildlife().Species(n.species)->biome;
+        if (!n.retired) nestsMatch = nestsMatch && matches;
+    }
+    for (const Unit& u : rot.Units().Units()) {
+        if (u.kind != UnitKind::Wild || !u.alive || u.nest < 0) continue;
+        const WildlifeSystem::Nest& n = rot.Wildlife().Nests()[static_cast<std::size_t>(u.nest)];
+        if (n.retired && u.wildState != WildState::Leaving && u.wildState != WildState::Chase && u.wildState != WildState::Attack) ++strays;
+    }
+    Check(nestsMatch, "after a shift every active nest matches its region's new biome");
+    Check(strays == 0, "animals of a biome that moved away are leaving (or finishing a fight)");
+    Run(rot, world2, idle, 3.0f);
+    int leftovers = 0;
+    for (const Unit& u : rot.Units().Units()) {
+        if (u.kind == UnitKind::Wild && u.alive && u.nest >= 0 && rot.Wildlife().Nests()[static_cast<std::size_t>(u.nest)].retired) ++leftovers;
+    }
+    Check(leftovers == 0, "...and are gone a few seconds later (out of sight or a soft poof)");
+    Run(rot, world2, idle, 32.0f);
+    int newcomers = 0;
+    for (const Unit& u : rot.Units().Units()) newcomers += (u.kind == UnitKind::Wild && u.alive) ? 1 : 0;
+    Check(newcomers >= 30, "the biome's new home fills up out of sight (" + std::to_string(newcomers) + " animals)");
+}
+
 int main() {
     TestHexColor();
     TestMoveInput();
@@ -2143,6 +2421,7 @@ int main() {
     TestEnvironmentAudio();
     TestBiomes();
     TestBiomeRotation();
+    TestWildlife(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

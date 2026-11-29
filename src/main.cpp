@@ -121,6 +121,10 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.galleryGray = true;
         } else if (arg == "--gallery-pet" && hasValue) {
             options.galleryPet = std::atoi(argv[++i]);
+        } else if (arg == "--spawn-wild" && hasValue) {
+            options.spawnWild = argv[++i];
+        } else if (arg == "--die-at-frame" && hasValue) {
+            options.dieAtFrame = std::atoi(argv[++i]);
         } else if (arg == "--open-map") {
             options.openMap = true;
         } else if (arg == "--rotation-interval" && hasValue) {

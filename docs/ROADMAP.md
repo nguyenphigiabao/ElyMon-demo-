@@ -8,8 +8,8 @@ Cập nhật: 2026-11-29.
 | 1–3 | Core engine, tài nguyên & trang bị, 6 starter pet | Xong |
 | 3.5 | Visual overhaul: pet SVG, icon, VFX/SFX + Ultimate, đồng bộ combat, QA D7 | Xong (commit `6f462b9`) |
 | **4** | **World Expansion, Survival, Building & Pet Taming** (thay Phase 4/6/7 + phần Save của Phase 8 cũ) | Đang làm |
-| 4A | 6 biome, địa hình, World Map; **Dynamic Biome Rotation (nền tảng)** | 4A-1 Verdant ✔ duyệt; 4A-2 đã làm (§13); rotation ✔ duyệt (§16); chưa commit |
-| 4B | Wildlife + AI + phần thưởng; wildlife theo biome xoay; **Player Death & Respawn + Death Screen** | Chưa bắt đầu |
+| 4A | 6 biome, địa hình, World Map; **Dynamic Biome Rotation (nền tảng)** | Xong, duyệt, commit `32adebb` |
+| 4B | Wildlife + AI + phần thưởng; wildlife theo biome xoay; **Player Death & Respawn + Death Screen** | 4B-1 (hệ thống + 5 loài Verdant + chết/hồi sinh) đã làm, chờ duyệt (§17); 4B-2 (19 loài còn lại) chưa làm |
 | 4C | Item/Inventory/Hotbar, Bow, Building (Spike, Wall, Windmill, Chest); **Building Protection + Save Foundation** | Chưa bắt đầu |
 | 4D | Gold economy & Shop (+ save; Windmill khi xoay biome) | Chưa bắt đầu |
 | 4E | Pet Taming, Elemental Bond (+ save; tương tác thuần hoá khi xoay) | Chưa bắt đầu |

@@ -9,6 +9,7 @@
 #include "core/AssetManager.h"
 #include "core/Config.h"
 #include "core/GameTypes.h"
+#include "entities/Pet.h"
 #include "gfx/PetRig.h"
 #include "render/TerrainRenderer.h"
 #include "render/VfxAtlas.h"
@@ -25,6 +26,7 @@ class Player;
 class ResourceSystem;
 class StatusEffects;
 struct Unit;
+struct WildSpecies;
 struct Projectile;
 struct GroundZone;
 
@@ -116,6 +118,19 @@ private:
     void DrawIndicators(const GameSession& session, float time);
     void DrawUnits(const GameSession& session, float time);
     void DrawUnit(const Unit& unit, float time);
+    // Phase 4B wild animals: the SVG rig of their species through a proxy Pet (one per unit slot).
+    void DrawWildUnit(const Unit& unit, const WildSpecies& species, float time);
+    void DrawWildTelegraph(const Unit& unit, const WildSpecies& species, float time);
+    struct WildDraw {
+        Pet proxy;
+        PetAnimState anim;
+        int generation = -1;
+        const void* data = nullptr;
+        float windupMax = 0.0f;
+    };
+    std::vector<WildDraw> wild_;
+    Color rigTint_ = WHITE;   // multiplies every rig part (wild animals fading in / out, stone / ice tints)
+    Rectangle view_{0.0f, 0.0f, 0.0f, 0.0f};
     void DrawPet(const Pet& pet, float time, PetAnimState* anim = nullptr, float scaleMul = 1.0f);
     void DrawRiggedPet(const Pet& pet, const PetRig& rig, float time, PetAnimState& state, float scaleMul);
     void DrawPetAura(const Pet& pet, Vector2 ground, float radius, float time);

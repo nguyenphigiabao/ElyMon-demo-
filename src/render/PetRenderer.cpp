@@ -197,6 +197,7 @@ std::string WorldRenderer::PetVariant(const std::string& petId) const {
 }
 
 void WorldRenderer::DrawPetAura(const Pet& pet, Vector2 ground, float R, float time) {
+    if (pet.Data()->element == Element::Neutral) return;  // wild animals (Phase 4B) have no elemental aura
     const Color aura = CombatSystem::ElementAccent(pet.Data()->element);
     for (int i = 0; i < 3; ++i) {
         const float t = std::fmod(time * 0.8f + static_cast<float>(i) / 3.0f, 1.0f);
@@ -327,7 +328,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
             const float step = std::sin(gait + s.phase) * stride;
             const Vector2 at = Add(feet, Rot({(s.at.x + step) * R, s.at.y * R}, body));
             const float lift = 1.0f + 0.14f * std::max(0.0f, std::cos(gait + s.phase)) * moving;
-            DrawSprite(paw, at, R * lift, body * kRadToDeg, WHITE);
+            DrawSprite(paw, at, R * lift, body * kRadToDeg, rigTint_);
         }
     }
 
@@ -347,11 +348,11 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
             segs[i] = st.tail[i].x;
             prev = st.tail[i].x;
         }
-        DrawSpriteBent(assets_->Get(assets_->Find(rig.tail.sprite)), B(rig.tail.pivot), R, body, segs, n, WHITE);
+        DrawSpriteBent(assets_->Get(assets_->Find(rig.tail.sprite)), B(rig.tail.pivot), R, body, segs, n, rigTint_);
     }
 
     // --- body
-    DrawSpriteEx(assets_->Get(assets_->Find(rig.body.sprite)), B(rig.body.pivot), R, body * kRadToDeg, WHITE, sx, sy);
+    DrawSpriteEx(assets_->Get(assets_->Find(rig.body.sprite)), B(rig.body.pivot), R, body * kRadToDeg, rigTint_, sx, sy);
 
     // --- wings: folded and breathing at rest, flapping while moving, spread when casting
     if (rig.wing.Valid()) {
@@ -360,8 +361,8 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
         if (pet.Data()->id == "snowy_owl") open += st.windup;  // wings spread through the charge
         open += moving * mo.wingFlapDeg * kDegToRad * (0.45f + 0.55f * std::sin(pet.animTime * (12.0f + 5.0f * moving)));
         open += (0.9f * cast + 0.4f * strike);
-        DrawSpriteEx(wing, B(rig.wing.pivot), R, (body + open) * kRadToDeg, WHITE, 1.0f, 1.0f, false);
-        DrawSpriteEx(wing, B({rig.wing.pivot.x, -rig.wing.pivot.y}), R, (body - open) * kRadToDeg, WHITE, 1.0f, 1.0f, true);
+        DrawSpriteEx(wing, B(rig.wing.pivot), R, (body + open) * kRadToDeg, rigTint_, 1.0f, 1.0f, false);
+        DrawSpriteEx(wing, B({rig.wing.pivot.x, -rig.wing.pivot.y}), R, (body - open) * kRadToDeg, rigTint_, 1.0f, 1.0f, true);
     }
 
     // --- head: leads the turn, looks around, bobs a beat after the hop, reaches on attacks
@@ -389,18 +390,22 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
         st.earR.Step(fold + perk - turnLag + twitchR, mo.earSpring, 10.0f, dt);
         // Left ear (art side -Y) points back-out: a negative rotation folds it back along the
         // skull, a positive one perks it forward. The right ear is the mirror image.
-        DrawSpriteEx(ear, H(rig.ear.pivot), R, (headAngle - st.earL.x) * kRadToDeg, WHITE, 1.0f, 1.0f, false);
-        DrawSpriteEx(ear, H({rig.ear.pivot.x, -rig.ear.pivot.y}), R, (headAngle + st.earR.x) * kRadToDeg, WHITE, 1.0f,
+        DrawSpriteEx(ear, H(rig.ear.pivot), R, (headAngle - st.earL.x) * kRadToDeg, rigTint_, 1.0f, 1.0f, false);
+        DrawSpriteEx(ear, H({rig.ear.pivot.x, -rig.ear.pivot.y}), R, (headAngle + st.earR.x) * kRadToDeg, rigTint_, 1.0f,
                      1.0f, true);
     }
 
-    DrawSprite(assets_->Get(assets_->Find(rig.head.sprite)), neck, R * hood, headAngle * kRadToDeg, WHITE);
+    DrawSprite(assets_->Get(assets_->Find(rig.head.sprite)), neck, R * hood, headAngle * kRadToDeg, rigTint_);
 
     if (rig.crest.Valid() && mo.crestMode == 0) {
         const float flicker = 1.0f + 0.07f * std::sin(time * 13.0f) + 0.04f * std::sin(time * 23.0f + 1.3f);
         const float lean = (std::sin(time * 3.1f) * 6.0f - st.turnRate * 4.0f - moving * 10.0f) * kDegToRad;
         DrawSpriteEx(assets_->Get(assets_->Find(rig.crest.sprite)), H(rig.crest.pivot), R,
-                     (headAngle + lean) * kRadToDeg, WHITE, flicker, 1.0f / std::sqrt(flicker));
+                     (headAngle + lean) * kRadToDeg, rigTint_, flicker, 1.0f / std::sqrt(flicker));
+    } else if (rig.crest.Valid() && mo.crestMode == 2) {
+        // Static crest (antlers): turns with the head, no flicker.
+        DrawSpriteEx(assets_->Get(assets_->Find(rig.crest.sprite)), H(rig.crest.pivot), R * hood, headAngle * kRadToDeg, rigTint_,
+                     1.0f, 1.0f);
     } else if (rig.crest.Valid() && mo.crestMode == 1) {
         // Tongue flick: shoots out and back every couple of seconds, faster when attacking.
         const float period = rear > 0.0f ? 0.32f : (pet.attackAnim > 0.0f ? 0.6f : 2.3f);
@@ -409,7 +414,7 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
         if (ext > 0.05f) {
             const float flick = std::sin(time * 40.0f) * 8.0f * kDegToRad;
             DrawSpriteEx(assets_->Get(assets_->Find(rig.crest.sprite)), H(rig.crest.pivot), R * hood,
-                         (headAngle + flick) * kRadToDeg, WHITE, ext, 1.0f);
+                         (headAngle + flick) * kRadToDeg, rigTint_, ext, 1.0f);
         }
     }
 
@@ -429,8 +434,8 @@ void WorldRenderer::DrawRiggedPet(const Pet& pet, const PetRig& rig, float time,
         if (expr == PetExpression::Happy && rig.eyeHappy.Valid()) eye = &rig.eyeHappy;
         if (expr == PetExpression::Focus && rig.eyeFocus.Valid()) eye = &rig.eyeFocus;
         const Sprite& eyeSprite = assets_->Get(assets_->Find(eye->sprite));
-        DrawSpriteEx(eyeSprite, H(rig.eyeOpen.pivot), R * hood, headAngle * kRadToDeg, WHITE, 1.0f, 1.0f, false);
-        DrawSpriteEx(eyeSprite, H({rig.eyeOpen.pivot.x, -rig.eyeOpen.pivot.y}), R * hood, headAngle * kRadToDeg, WHITE, 1.0f,
+        DrawSpriteEx(eyeSprite, H(rig.eyeOpen.pivot), R * hood, headAngle * kRadToDeg, rigTint_, 1.0f, 1.0f, false);
+        DrawSpriteEx(eyeSprite, H({rig.eyeOpen.pivot.x, -rig.eyeOpen.pivot.y}), R * hood, headAngle * kRadToDeg, rigTint_, 1.0f,
                      1.0f, true);
     }
 

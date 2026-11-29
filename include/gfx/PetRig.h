@@ -39,7 +39,7 @@ struct RigMotion {
     float wingRestDeg = 0.0f;    // wings: folded pose offset
     float wingFlapDeg = 34.0f;   // wings: flap amplitude while moving
     bool slither = false;        // snakes sway the whole body instead of hopping
-    int crestMode = 0;           // 0 = flame flicker, 1 = tongue flick
+    int crestMode = 0;           // 0 = flame flicker, 1 = tongue flick, 2 = static (antlers)
 };
 
 struct PetRig {

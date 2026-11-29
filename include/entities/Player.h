@@ -41,8 +41,11 @@ public:
     bool IsFullHealth() const { return hp_ >= MaxHp() - 0.01f; }
     // Returns the HP actually restored (never above Max HP; Decay reduces healing).
     float Heal(float amount);
-    // Applies Defense and shields. Until the Death system (Phase 8) HP stops at 1.
-    float TakeDamage(float rawDamage);
+    // Applies Defense and shields. Non-lethal damage (the sparring dummy) stops at 1 HP; lethal
+    // damage (wild animals, Phase 4B) can bring HP to 0, which GameSession turns into death.
+    float TakeDamage(float rawDamage, bool lethal = false);
+    bool IsDead() const { return hp_ <= 0.0f; }
+    void Revive();  // full HP, statuses cleared (respawn)
     StatusEffects& Status() { return status_; }
     const StatusEffects& Status() const { return status_; }
     float AttackBonus() const;                   // level bonus added to the tool's damage

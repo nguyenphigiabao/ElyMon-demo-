@@ -53,6 +53,12 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     notifications_.Clear();
     combat_.Clear();
     units_.SpawnTrainingGround(world, config_.world.training);
+    dead_ = false;
+    death_ = DeathReport{};
+    deaths_ = 0;
+    protection_ = 0.0f;
+    lastKiller_ = -1;
+    lastPetSupport_ = -1000.0f;
     lastCollision_ = CollisionResult{};
     denyCooldown_ = 0.0f;
     aimingSlot_ = -1;
@@ -63,6 +69,7 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     waterRegenFx_ = 0.0f;
     // A new game starts from the world's first biome layout with a full rotation interval.
     ResetRotation(world);
+    wildlife_.Reset(world, units_);  // Phase 4B: nests of the first layout, all full
     // Exploration starts over: only the camp surroundings are known.
     exploreCols_ = static_cast<int>(std::ceil(world.Bounds().width / kExploreCell));
     exploreRows_ = static_cast<int>(std::ceil(world.Bounds().height / kExploreCell));
@@ -83,9 +90,11 @@ void GameSession::Play(SoundId sound, float volume) {
     if (audio_ != nullptr) audio_->Play(sound, volume);
 }
 
-void GameSession::PlaySfx(const std::string& name, Vector2 where, SoundPriority priority, float volume, float minInterval) {
+void GameSession::PlaySfx(const std::string& name, Vector2 where, SoundPriority priority, float volume, float minInterval,
+                          float pitch) {
     if (audio_ == nullptr) return;
     SoundParams p;
+    p.pitch = pitch;
     p.volume = volume;
     p.priority = priority;
     p.minInterval = minInterval;
@@ -104,6 +113,47 @@ void GameSession::DevPrepareLab(int petLevel, Vector2 where, World& world) {
     player_.SetPosition(where);
     petController_.PlaceNear(pet_, player_, world);
     pet_.Heal(pet_.MaxHp());
+}
+
+void GameSession::RebuildWildlife(World& world) {
+    for (Unit& u : units_.MutableUnits()) {
+        if (u.kind != UnitKind::Wild) continue;
+        u.alive = false;
+        u.slotFree = true;
+    }
+    wildlife_.Reset(world, units_);
+}
+
+int GameSession::DevSpawnWild(const std::string& speciesId, Vector2 at) {
+    return wildlife_.Spawn(wildlife_.SpeciesIndex(speciesId), at, units_);
+}
+
+void GameSession::DevDamageWild(int unitId, float damage, bool byPlayer) {
+    units_.Damage(unitId, damage, WHITE, effects_, false, byPlayer ? DamageSource::Player : DamageSource::Pet);
+    HandleWildDeaths();
+}
+
+void GameSession::DevClearWildlife() {
+    for (Unit& u : units_.MutableUnits()) {
+        if (u.kind != UnitKind::Wild) continue;
+        u.alive = false;
+        u.slotFree = true;
+    }
+    wildlife_.ClearNests();
+}
+
+void GameSession::DevKillPlayer(bool sample) {
+    if (dead_) return;
+    if (sample) {
+        DevGrantResources(60);
+        equipment_.Craft(ToolKind::Axe, player_.Items());
+        equipment_.Craft(ToolKind::Pickaxe, player_.Items());
+        player_.SetLevel(8);
+        player_.AddExperience(140);
+        lastKiller_ = wildlife_.SpeciesIndex("wolf");
+    }
+    player_.TakeDamage(1.0e6f, true);
+    Die();
 }
 
 void GameSession::DevTeleport(Vector2 where, World& world) {
@@ -273,6 +323,8 @@ void GameSession::UpdateRotation(float dt, World& world) {
             notifications_.Push(std::string("Entering ") + BiomeDisplayName(here), Color{170, 230, 255, 255}, 4.0f);
             // A biome reached by a shift counts as discovered too.
             if (!Discovered(here)) discovered_ |= 1u << static_cast<int>(here);
+            // Phase 4B: animals of biomes that left a region go away safely, the new ones settle in.
+            wildlife_.OnShiftEnd(world, units_, player_.Position());
         }
         return;
     }
@@ -322,6 +374,7 @@ void GameSession::DevJumpRotation(World& world, int index) {
     rotationIndex_ = index;
     shiftPhase_ = ShiftPhase::Calm;
     shiftTimer_ = config_.world.rotation.intervalSeconds;
+    RebuildWildlife(world);
 }
 
 void GameSession::SilenceWorld() {
@@ -339,6 +392,8 @@ void GameSession::Deny(const std::string& message, float cooldown) {
 }
 
 void GameSession::Update(float dt, const FrameInput& input, World& world) {
+    if (dead_) return;  // the Death Screen holds the world still until Respawn
+    protection_ = std::max(0.0f, protection_ - dt);
     if (input.selectItem >= 0 && input.selectItem < kHotbarSlotCount) SelectItem(static_cast<HeldItem>(input.selectItem));
 
     player_.Update(dt, input.move, input.aimWorld);
@@ -370,9 +425,39 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
             Deny(pet_.Data()->name + "'s Ultimate was interrupted.", 1.0f);
         }
     }
+    if (wildlife_.Enabled()) {
+        WildlifeSystem::Context wc;
+        wc.world = &world;
+        wc.collision = &collision_;
+        wc.units = &units_;
+        wc.effects = &effects_;
+        wc.player = &player_;
+        wc.pet = pet_.Valid() ? &pet_ : nullptr;
+        wc.playerProtected = protection_ > 0.0f;
+        const bool petUp = pet_.Valid() && !pet_.IsKnockedOut();
+        const WildlifeSystem::Report report = wildlife_.Update(dt, wc);
+        if (report.lastAttacker >= 0) lastKiller_ = report.lastAttacker;
+        if (petUp && pet_.IsKnockedOut()) {
+            notifications_.Push(pet_.Data()->name + " was knocked out!", kWarnText, 3.0f);
+        }
+    }
     units_.Update(dt, world, collision_, player_, effects_);
     const CombatEvents events = combat_.Update(dt, world, units_, pet_.Valid() ? &pet_ : nullptr, effects_);
     for (int i = 0; i < events.applesDelivered; ++i) FeedPet();
+    // Phase 4B: the pet supporting the player (heal, shield, buff) counts towards kill assists.
+    {
+        const StatusEffects& st = player_.Status();
+        if (pet_.Valid() && (st.Has(StatusType::Shield) || st.Has(StatusType::Regeneration) || st.Has(StatusType::Fortify) ||
+                             st.Has(StatusType::Haste) || st.Has(StatusType::Overcharge))) {
+            lastPetSupport_ = units_.Clock();
+        }
+    }
+    HandleWildDeaths();
+    if (player_.IsDead() && !dead_) {
+        Die();
+        effects_.Update(dt);
+        return;
+    }
 
     resources_.Update(dt, world, player_.Position(), player_.Radius());
     if (pet_.Valid()) {
@@ -411,7 +496,7 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
             if (handle != 0) soundLoops_.push_back(SoundLoop{handle, cue.loopSeconds});
             continue;
         }
-        PlaySfx(cue.name, cue.position, static_cast<SoundPriority>(cue.priority), cue.volume, cue.minInterval);
+        PlaySfx(cue.name, cue.position, static_cast<SoundPriority>(cue.priority), cue.volume, cue.minInterval, cue.pitch);
     }
     UpdateSoundLoops(dt);
     notifications_.Update(dt);
@@ -617,8 +702,9 @@ void GameSession::PerformImpact(World& world) {
     const ToolStats stats = SelectedToolStats();
     const Vector2 forward = FromAngle(player_.Facing());
     const Vector2 hitCenter = Add(player_.Position(), Scale(forward, player_.Radius() + stats.reach));
+    if (HitWildAnimal(hitCenter, stats)) return;  // Phase 4B: animals before resources
     const int target = resources_.FindTarget(world, hitCenter, stats.hitRadius);
-    if (target < 0) return;  // swinging at the air (monsters arrive in Phase 4)
+    if (target < 0) return;  // swinging at the air
 
     const GatherResult hit = resources_.Gather(world, target, stats, hitCenter);
     if (!hit.hitNode) return;
@@ -708,6 +794,146 @@ void GameSession::PerformImpact(World& world) {
     const int previousTier = CurrentTier();
     const int gained = player_.AddExperience(hit.experience);
     if (gained > 0) OnLevelsGained(gained, previousTier);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 4B: fighting wild animals, rewards, death and respawn
+// ---------------------------------------------------------------------------------------------
+bool GameSession::HitWildAnimal(Vector2 hitCenter, const ToolStats& stats) {
+    int best = -1;
+    float bestDist = 1e9f;
+    for (const Unit& u : units_.Units()) {
+        if (u.kind != UnitKind::Wild || !u.alive || u.wildState == WildState::Leaving) continue;
+        const float d = Distance(u.position, hitCenter) - u.radius;
+        if (d <= stats.hitRadius && d < bestDist) {
+            bestDist = d;
+            best = u.id;
+        }
+    }
+    if (best < 0) return false;
+    Unit* u = units_.Get(best);
+    const float damage = stats.damage + player_.AttackBonus();
+    const Vector2 dir = Normalize(Sub(u->position, player_.Position()));
+    units_.Damage(best, damage, Color{255, 236, 200, 255}, effects_, false, DamageSource::Player);
+    if (u->alive) u->knockVelocity = Add(u->knockVelocity, Scale(dir, 260.0f * Clamp(24.0f / u->radius, 0.5f, 1.4f)));
+    BurstStyle tufts;
+    tufts.colorA = Color{255, 244, 222, 255};
+    tufts.colorB = Color{196, 170, 130, 255};
+    tufts.direction = std::atan2(dir.y, dir.x);
+    tufts.spread = 1.4f;
+    tufts.speedMin = 60.0f;
+    tufts.speedMax = 170.0f;
+    tufts.sizeMin = 2.0f;
+    tufts.sizeMax = 4.5f;
+    tufts.life = 0.4f;
+    effects_.Burst(Add(u->position, Scale(dir, -u->radius * 0.6f)), 8, tufts);
+    PlaySfx("wild/hit", u->position, SoundPriority::Impact, 0.85f, 0.04f);
+    return true;
+}
+
+void GameSession::HandleWildDeaths() {
+    for (const UnitSystem::Death& d : units_.TakeDeaths()) {
+        wildlife_.OnDeath(d, units_);
+        RewardKill(d);
+    }
+}
+
+void GameSession::RewardKill(const UnitSystem::Death& death) {
+    const WildSpecies* s = wildlife_.Species(death.species);
+    if (s == nullptr) return;
+    const Vector2 p = death.position;
+    Inventory& items = player_.Items();
+    PlaySfx("wild/die", p, SoundPriority::Impact, 0.8f, 0.0f, s->pitch);
+    // Gold and the rare Elemental Shard.
+    if (s->gold > 0) {
+        items.gold += s->gold;
+        effects_.Text({p.x, p.y - 8.0f}, "+" + std::to_string(s->gold) + " Gold", kGoldText, 22.0f, 1.3f);
+        PlaySfx("ui/coin", p, SoundPriority::Ui, 0.6f, 0.08f);
+    }
+    if (s->shardChance > 0.0f && std::uniform_real_distribution<float>(0.0f, 1.0f)(rng_) < s->shardChance) {
+        ++items.elementalShards;
+        effects_.Text({p.x, p.y - 58.0f}, "+1 Elemental Shard", Color{170, 220, 255, 255}, 22.0f, 1.6f);
+    }
+    // Player EXP for every animal the team defeats.
+    effects_.Text({p.x, p.y - 34.0f}, "+" + std::to_string(s->exp) + " EXP", kExpText, 22.0f, 1.3f);
+    const int previousTier = CurrentTier();
+    const int gained = player_.AddExperience(s->exp);
+    if (gained > 0) OnLevelsGained(gained, previousTier);
+    // Pet EXP: 100 % for its own kill, 60 % as an assist (damage, crowd control or support within the
+    // assist window). Never both for one animal.
+    if (!pet_.Valid() || pet_.IsKnockedOut()) return;
+    const float window = wildlife_.Database() != nullptr ? wildlife_.Database()->Rules().assistWindow : 10.0f;
+    const bool petKill = death.killer == DamageSource::Pet;
+    const bool assist = !petKill && (death.petHelped || units_.Clock() - lastPetSupport_ <= window);
+    if (!petKill && !assist) return;
+    const int amount = petKill ? s->exp : static_cast<int>(std::lround(static_cast<float>(s->exp) * 0.6f));
+    const Vector2 q = pet_.position;
+    effects_.Text({q.x, q.y - 70.0f}, "+" + std::to_string(amount) + (petKill ? " EXP" : " ASSIST EXP"), kExpText, 20.0f, 1.3f);
+    const int points = pet_.AvailableSkillPoints();
+    const int petGained = pet_.AddExperience(amount);
+    if (petGained > 0) OnPetLevelsGained(petGained, points);
+}
+
+void GameSession::Die() {
+    // The penalty is applied exactly once, here (PHASE_4_PLAN 14.1): Level 1 / EXP 0, the whole
+    // inventory and hotbar, crafted tools, Gold 0. Pets, the world and the rotation timer stay.
+    dead_ = true;
+    ++deaths_;
+    death_ = DeathReport{};
+    death_.level = player_.Level();
+    death_.experience = player_.Experience();
+    death_.items = player_.Items();
+    for (ToolKind kind : {ToolKind::Sword, ToolKind::Axe, ToolKind::Pickaxe}) {
+        if (equipment_.Owns(kind)) death_.tools.push_back(equipment_.ToolName(kind, player_.Level()));
+    }
+    const WildSpecies* killer = wildlife_.Species(lastKiller_);
+    death_.killer = killer != nullptr ? killer->name : "the wild";
+    if (pet_.Valid()) {
+        death_.petName = pet_.Data()->name;
+        death_.petLevel = pet_.Level();
+        death_.petKnockedOut = pet_.IsKnockedOut();
+    }
+    for (int b = 0; b < static_cast<int>(Biome::Count); ++b) death_.discoveredBiomes += Discovered(static_cast<Biome>(b)) ? 1 : 0;
+
+    player_.SetLevel(1);
+    player_.TakeDamage(1.0e6f, true);  // SetLevel keeps at least 1 HP: the HUD behind the Death Screen shows 0
+    player_.Items() = Inventory{};
+    equipment_.Reset();
+    aimingSlot_ = -1;
+    appleCooldown_ = feederCooldown_ = 0.0f;
+    wildlife_.ForgetPlayer(units_);
+    const Vector2 p = player_.Position();
+    BurstStyle wisp;
+    wisp.colorA = Color{236, 232, 255, 255};
+    wisp.colorB = Color{170, 160, 210, 255};
+    wisp.speedMin = 30.0f;
+    wisp.speedMax = 110.0f;
+    wisp.sizeMin = 4.0f;
+    wisp.sizeMax = 9.0f;
+    wisp.life = 1.2f;
+    effects_.Burst(p, 22, wisp);
+}
+
+void GameSession::Respawn(World& world) {
+    if (!dead_) return;
+    dead_ = false;
+    player_.Revive();
+    Vector2 at = world.SpawnPoint();
+    collision_.ResolveCircle(world, at, player_.Radius(), 8);
+    player_.SetPosition(at);
+    // The pet comes along with the HP and knock-out timer it had (no free heal).
+    if (pet_.Valid()) petController_.PlaceNear(pet_, player_, world);
+    protection_ = wildlife_.Database() != nullptr ? wildlife_.Database()->Rules().respawnProtection : 5.0f;
+    wildlife_.ForgetPlayer(units_);
+    effects_.Ring(at, 110.0f, Color{255, 240, 200, 255}, 0.8f);
+    BurstStyle glow;
+    glow.colorA = Color{255, 244, 210, 255};
+    glow.colorB = Color{255, 214, 120, 255};
+    glow.speedMin = 40.0f;
+    glow.speedMax = 140.0f;
+    glow.life = 0.9f;
+    effects_.Burst(at, 18, glow);
+    notifications_.Push("You wake up at the camp.", kGoodText, 3.5f);
 }
 
 void GameSession::OnLevelsGained(int gained, int previousTier) {

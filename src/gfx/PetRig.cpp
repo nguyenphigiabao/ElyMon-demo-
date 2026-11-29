@@ -138,6 +138,66 @@ std::vector<VariantInfo> Variants() {
         list.push_back({"cobra", "a", "Cobra - Venom Spirit", "Coiled violet cobra, glowing hood eyespots",
                         {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 3});
     }
+    // Phase 4B wildlife (natural animals, tools/gen_wildlife_svg.py). Same rig, own motion personality.
+    {
+        RigMotion m;  // Wild Fox: the Red Fox C silhouette, a little warier
+        m.earRestDeg = 6.0f;
+        m.earSpring = 120.0f;
+        m.tailSwayDeg = 9.0f;
+        m.tailLag = 0.12f;
+        m.hop = 0.05f;
+        m.lookDeg = 34.0f;
+        list.push_back({"wild_fox", "a", "Wild Fox", "Red Fox C silhouette in a natural coat",
+                        {0.22f, 0.46f}, {-0.66f, 0.43f}, 0.15f, 0.17f, m, true});
+    }
+    {
+        RigMotion m;  // Rabbit: springy hops, twitchy ears
+        m.earRestDeg = 0.0f;
+        m.earSpring = 190.0f;
+        m.earFlattenDeg = 10.0f;
+        m.tailSwayDeg = 3.0f;
+        m.hop = 0.16f;
+        m.breathe = 0.04f;
+        m.lookDeg = 28.0f;
+        list.push_back({"wild_rabbit", "a", "Rabbit", "Round brown hare, long ears laid back",
+                        {0.10f, 0.34f}, {-0.70f, 0.38f}, 0.12f, 0.20f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Deer: long, graceful strides, calm head
+        m.earSpring = 120.0f;
+        m.tailSwayDeg = 6.0f;
+        m.hop = 0.05f;
+        m.headBob = 0.03f;
+        m.lookDeg = 24.0f;
+        m.crestMode = 2;
+        list.push_back({"wild_deer", "a", "Deer", "Tan deer, white rump, branching antlers",
+                        {0.16f, 0.30f}, {-1.12f, 0.30f}, 0.10f, 0.24f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Wild Boar: stocky trot, heavy head
+        m.earSpring = 90.0f;
+        m.tailSwayDeg = 14.0f;
+        m.tailSpring = 80.0f;
+        m.hop = 0.04f;
+        m.headBob = 0.04f;
+        m.lookDeg = 14.0f;
+        m.lungeHead = 0.22f;
+        list.push_back({"wild_boar", "a", "Wild Boar", "Dark barrel body, bristle ridge, tusks",
+                        {0.20f, 0.46f}, {-0.88f, 0.46f}, 0.12f, 0.14f, m, true, 2});
+    }
+    {
+        RigMotion m;  // Wolf: loping run, low head when hunting
+        m.earRestDeg = 2.0f;
+        m.earSpring = 150.0f;
+        m.tailSwayDeg = 7.0f;
+        m.tailRunDeg = 4.0f;
+        m.tailLag = 0.15f;
+        m.hop = 0.07f;
+        m.lookDeg = 22.0f;
+        m.lungeHead = 0.28f;
+        list.push_back({"wild_wolf", "a", "Wolf", "Lean grey wolf, scalloped ruff, dark tail tip",
+                        {0.22f, 0.38f}, {-0.94f, 0.36f}, 0.13f, 0.22f, m, true, 5});
+    }
     return list;
 }
 
