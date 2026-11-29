@@ -33,7 +33,9 @@ public:
     Action Update(float dt, const InputManager& input);
     void Draw(ui::Context& ctx, WorldRenderer& renderer, float time, float dt);
 
-    static constexpr int kPageCount = 6;
+    static constexpr int kPageCount = 7;
+    // Phase 4A: the Biomes page shows real terrain from the generated world.
+    void SetWorld(const World* world) { world_ = world; }
 
 private:
     void DrawCharacters(WorldRenderer& renderer, float time);
@@ -42,9 +44,11 @@ private:
     void DrawPetVariants(WorldRenderer& renderer, float time);
     void DrawSkillIcons(ui::Context& ctx);  // page 6, screen space: every skill icon + HUD slot states
     void DrawGround(Rectangle view);
+    void DrawBiomes(WorldRenderer& renderer, float time);  // page 7: Verdant Forest terrain + new props
     void Label(const std::string& text, Vector2 worldPos, float size = 18.0f);
 
     const AssetManager* assets_ = nullptr;
+    const World* world_ = nullptr;
     const PetDatabase* db_ = nullptr;
     bool iconsGray_ = false;  // G: grayscale test on the Skill Icons page
     int iconPet_ = 0;         // Skill Icons page at zoom 2x/3x: one pet's icons at review size (keys 1-6)

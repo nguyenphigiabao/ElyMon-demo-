@@ -88,6 +88,29 @@ Mắt pet tối thiểu ~4 px bán kính trên màn hình.
 - Lớp vẽ: ground → bóng → object (đá, bụi, thân cây, gỗ) → thực thể → tán cây (mờ đi khi player đứng dưới) → thanh máu/chữ nổi.
 - Không dùng tileset ô vuông.
 
+### 8c. Năm biome ngoài (Phase 4A-2, chờ duyệt)
+
+- Mỗi biome có nền 2–3 tông riêng, chất lỏng riêng (băng, đầm lầy, biển, dung nham) và tông ánh sáng nhẹ; chuyển tiếp là trộn
+  mềm theo trọng số, không có đường ranh thẳng. Bảng chi tiết: `docs/WORLD_BIOME_DESIGN.md` §9.
+- Prop ngoài Verdant vẽ trong `src/gfx/BiomeArt.inc` theo cùng quy tắc: ánh sáng trên-trái (đá, tinh thể, xương rồng không xoay),
+  cel shading 2–3 tông, ink theo vật liệu (xanh đen cho thông/băng, tím đen cho rừng tối/obsidian, nâu đỏ cho sa thạch, đen cho
+  bazan/cây cháy). Vật phát sáng (tinh thể, nấm, khe dung nham) dùng glow cộng màu nhẹ, nhấp nháy chậm.
+- Silhouette khác nhau giữa biome: thông = sao nhiều tầng, cây cổ thụ = cụm tán tối có rêu và bào tử, nấm khổng lồ = mũ đốm,
+  cọ = lá xẻ toả tròn, xương rồng = khối có gân + gai.
+
+### 8b. Môi trường Phase 4A (Verdant Forest mẫu, đã duyệt 2026-11-29)
+
+- **Nền** vẽ bằng shader từ trường khoảng cách (`render/TerrainRenderer`): mỗi ranh giới là bước khử răng cưa
+  → mảng màu phẳng, mép mềm 1 px, không gradient nhoè. Tối đa 3 tông cho mỗi lớp (cỏ sáng/thường/tối, nền rừng
+  cụm). Màu ở `balance.json → world.terrain` (`meadow*`, `groveFloor`, `dirt*`, `shore`, `water*`, `foam`, `frontier`).
+- **Nước** thuộc nhóm chất lỏng: 3 tông theo độ sâu, vệt sáng trôi, gợn sóng loang từ bờ, đường bọt trắng ngà,
+  viền teal tối mảnh thay cho ink. Bờ là dải cát/bùn có vệt ướt.
+- **Đường mòn**: viền nâu tối, lõi sáng, đốm nhỏ, cỏ bị giẫm hơi ngả màu đất; bãi trại quanh spawn.
+- **Ngoài biên chơi được**: nền tối + tán rừng rậm (prop `WallTree` tối màu hơn, chỉ sồi/bạch dương), xa hơn là
+  tán cây do shader vẽ (khối lá tròn, sáng trên-trái). Không có tường thẳng hay khung chữ nhật.
+- Prop mới giữ quy tắc §1/§3: ánh sáng trên-trái, không xoay (sậy chỉ lắc nhẹ), ink theo vật liệu
+  (`#1E3A2E` sậy/lá súng, ink chung cho quả/bướm). Bạch dương: tán sáng nhiều cụm nhỏ + lá vàng; thân trắng có vết.
+
 ## 9. Phong cách UI
 
 - Panel tối bo góc (`ui::theme::kPanel`), viền vàng `kBorder`, chữ kem `kText` có viền ink.

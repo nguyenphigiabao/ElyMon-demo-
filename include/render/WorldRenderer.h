@@ -10,6 +10,7 @@
 #include "core/Config.h"
 #include "core/GameTypes.h"
 #include "gfx/PetRig.h"
+#include "render/TerrainRenderer.h"
 #include "render/VfxAtlas.h"
 #include "systems/EffectsSystem.h"
 #include "world/World.h"
@@ -67,6 +68,11 @@ public:
     void PreviewUnit(const Unit& unit, float time);
     void PreviewShadow(Vector2 position, float radius, float alpha) { DrawShadow(position, radius, alpha); }
 
+    // Phase 4A: ground shader for the generated terrain (call once after World::Generate).
+    void InitTerrain(const World& world, const TerrainConfig& config) { ground_.Init(world.GetTerrain(), config); }
+    void UnloadTerrain() { ground_.Unload(); }
+    const TerrainRenderer& Ground() const { return ground_; }
+
 private:
     void DrawGroundProp(const WorldProp& prop, float time);
     void DrawShadow(Vector2 position, float radius, float alpha);
@@ -122,11 +128,14 @@ private:
 
     const AssetManager* assets_ = nullptr;
     GreenForestConfig forest_;
-    std::array<std::array<SpriteHandle, 3>, static_cast<std::size_t>(PropKind::Count)> propSprites_{};
+    std::array<std::array<SpriteHandle, 4>, static_cast<std::size_t>(PropKind::Count)> propSprites_{};
     std::array<std::array<SpriteHandle, kTierCount>, 3> toolSprites_{};
     SpriteHandle shadow_ = kInvalidSprite;
     SpriteHandle softGlow_ = kInvalidSprite;
     SpriteHandle trunk_ = kInvalidSprite;
+    SpriteHandle birchTrunk_ = kInvalidSprite;
+    std::array<SpriteHandle, 2> fallingLeaf_{};
+    std::array<SpriteHandle, 3> butterflyWing_{};
     SpriteHandle playerBody_ = kInvalidSprite;
     SpriteHandle playerHandLeft_ = kInvalidSprite;
     SpriteHandle playerHandRight_ = kInvalidSprite;
@@ -145,6 +154,53 @@ private:
     std::unordered_map<std::string, PetSprites> petSprites_;
     std::unordered_map<std::string, std::string> petVariants_;
     PetAnimState sessionPetAnim_;
+
+    // Phase 4A ambient life (visual only, own RNG): leaves drifting down from canopies and
+    // butterflies over the meadows. Spawned around the camera, never stored in the world.
+    struct FallingLeaf {
+        Vector2 position{0.0f, 0.0f};
+        Vector2 drift{0.0f, 0.0f};
+        float life = 0.0f, maxLife = 1.0f, spin = 0.0f, angle = 0.0f, size = 8.0f;
+        int variant = 0;
+    };
+    struct Butterfly {
+        Vector2 position{0.0f, 0.0f};
+        Vector2 velocity{0.0f, 0.0f};
+        float life = 0.0f, maxLife = 1.0f, phase = 0.0f, turn = 0.0f;
+        int variant = 0;
+    };
+    // Phase 4A-2: outer-biome scenery (data-driven, world/Scenery) and biome ambient motes.
+    struct ScenerySprites {
+        std::array<SpriteHandle, 4> variants{};
+        SpriteHandle trunk = kInvalidSprite;
+    };
+    std::vector<ScenerySprites> scenery_;
+    SpriteHandle snowflake_ = kInvalidSprite;
+    SpriteHandle seagull_ = kInvalidSprite;
+    void DrawScenery(const WorldProp& p, float time, SceneryLayer layer, float alpha = 1.0f, bool depleted = false);
+    void DrawSceneryGlow(const WorldProp& p, float time);
+    enum class MoteKind : std::uint8_t { Snow, Firefly, Sand, Ember, Ash, Spore, Gull };
+    struct Mote {
+        Vector2 position{0.0f, 0.0f};
+        Vector2 velocity{0.0f, 0.0f};
+        float life = 0.0f, maxLife = 1.0f, size = 4.0f, phase = 0.0f;
+        MoteKind kind = MoteKind::Snow;
+    };
+    std::vector<Mote> motes_;
+    float drawAlpha_ = 1.0f;  // biome shift: fade of the prop being drawn (multiplies its alpha)
+    float moteSpawn_ = 0.0f;
+    void UpdateMotes(const World& world, Rectangle view, float dt);
+    void DrawMotes(float time);
+    void DrawAtmosphere(const World& world, const CameraController& camera);
+    void UpdateAmbient(const World& world, Rectangle view, float dt);
+    void DrawLeaves();
+    void DrawButterflies(float time);
+    std::vector<FallingLeaf> leaves_;
+    std::vector<Butterfly> butterflies_;
+    float leafSpawn_ = 0.0f;
+    float butterflySpawn_ = 0.0f;
+    std::uint32_t ambientRng_ = 0x5EEDu;
+    TerrainRenderer ground_;
 
     std::vector<int> visible_;
     std::vector<float> canopyAlpha_;

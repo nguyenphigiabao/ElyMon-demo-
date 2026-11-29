@@ -12,8 +12,10 @@ using namespace elymon::math;
 CollisionResult CollisionSystem::ResolveCircle(const World& world, Vector2& position, float radius, int iterations) {
     CollisionResult result;
     for (int iteration = 0; iteration < iterations; ++iteration) {
+        // Terrain first, props last: a trunk standing near a shore wins the final push.
+        bool moved = PushOutOfTerrain(world, position, radius);
+        if (moved) ++result.contacts;
         world.QueryColliders(position, radius, scratch_);
-        bool moved = false;
         for (int id : scratch_) {
             const WorldProp& prop = world.Props()[static_cast<std::size_t>(id)];
             if (!prop.active) continue;
@@ -35,7 +37,25 @@ CollisionResult CollisionSystem::ResolveCircle(const World& world, Vector2& posi
     return result;
 }
 
+bool CollisionSystem::PushOutOfTerrain(const World& world, Vector2& position, float radius) {
+    // Deep water and the edge of the playable forest (Phase 4A): the terrain stores the distance
+    // to the nearest blocking ground, so the circle slides along shores like along a trunk.
+    const Terrain& terrain = world.GetTerrain();
+    if (!terrain.Valid()) return false;
+    bool moved = false;
+    for (int step = 0; step < 3; ++step) {
+        const float free = terrain.Free(position);
+        if (free >= radius) break;
+        const Vector2 away = terrain.FreeGradient(position);
+        if (LengthSq(away) < 1e-6f) break;
+        position = Add(position, Scale(away, radius - free + 0.25f));
+        moved = true;
+    }
+    return moved;
+}
+
 bool CollisionSystem::Overlaps(const World& world, Vector2 position, float radius, float tolerance) {
+    if (world.GetTerrain().Valid() && world.GetTerrain().Free(position) < radius - tolerance) return true;
     world.QueryColliders(position, radius, scratch_);
     for (int id : scratch_) {
         const WorldProp& prop = world.Props()[static_cast<std::size_t>(id)];

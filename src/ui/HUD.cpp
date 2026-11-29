@@ -303,10 +303,44 @@ void HUD::DrawResources(ui::Context& ctx, const GameSession& session, const HudI
     const Rectangle r{W - ctx.S(18.0f) - m.x - ctx.S(56.0f), y, m.x + ctx.S(56.0f), ctx.S(36.0f)};
     ui::DrawPanel(r, ctx.S(10.0f), ctx.S(1.5f));
     const Vector2 ic{r.x + ctx.S(21.0f), r.y + r.height * 0.5f};
-    gfx::FillCircleOutlined(ic, ctx.S(9.0f), ctx.S(2.5f), palette::kTreeFill[0], theme::kOutline);
-    DrawCircleV({ic.x - ctx.S(2.5f), ic.y - ctx.S(2.5f)}, ctx.S(3.5f), palette::kTreeCenter);
+    // Region colour (Phase 4A-2): one tone per biome.
+    static const Color kBiomeTone[6] = {{110, 186, 72, 255}, {170, 220, 250, 255}, {150, 104, 220, 255},
+                                        {236, 190, 104, 255}, {64, 200, 214, 255}, {255, 122, 48, 255}};
+    const Color tone = kBiomeTone[std::min<int>(static_cast<int>(info.biome), 5)];
+    gfx::FillCircleOutlined(ic, ctx.S(9.0f), ctx.S(2.5f), tone, theme::kOutline);
+    DrawCircleV({ic.x - ctx.S(2.5f), ic.y - ctx.S(2.5f)}, ctx.S(3.5f), gfx::LightTone(tone, 0.6f));
     ui::DrawTextOutlined(*ctx.font, region, {r.x + ctx.S(38.0f), r.y + (r.height - m.y) * 0.5f}, ctx.S(20.0f),
                          theme::kText, theme::kOutline, ctx.S(1.5f));
+
+    // Phase 4A: Dynamic Biome Rotation countdown (never says which biome comes next).
+    if (!info.rotationEnabled) return;
+    const GameSession::ShiftPhase phase = session.RotationPhase();
+    std::string text;
+    if (phase == GameSession::ShiftPhase::Shifting) {
+        text = "The world is shifting...";
+    } else {
+        const int s = std::max(0, static_cast<int>(std::ceil(session.SecondsToShift())));
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "Next Biome Shift  %02d:%02d", s / 60, s % 60);
+        text = buf;
+    }
+    const bool warn = phase == GameSession::ShiftPhase::Warning;
+    const float pulse = warn ? 0.5f + 0.5f * std::sin(ctx.time * 6.0f) : 0.0f;
+    const Vector2 tm = ui::MeasureText(*ctx.font, text, ctx.S(18.0f));
+    const Rectangle t{W - ctx.S(18.0f) - tm.x - ctx.S(52.0f), r.y + r.height + ctx.S(8.0f), tm.x + ctx.S(52.0f), ctx.S(34.0f)};
+    const Color border = warn ? gfx::Mix(theme::kBorder, Color{255, 120, 60, 255}, pulse) : theme::kBorder;
+    ui::DrawPanel(t, ctx.S(10.0f), ctx.S(warn ? 2.5f : 1.5f), theme::kPanel, border);
+    // Hourglass-like swirl icon: two arcs turning faster while the world shifts.
+    const Vector2 c{t.x + ctx.S(20.0f), t.y + t.height * 0.5f};
+    const float spin = ctx.time * (phase == GameSession::ShiftPhase::Shifting ? 360.0f : warn ? 180.0f : 40.0f);
+    DrawRing(c, ctx.S(6.0f), ctx.S(9.0f), spin, spin + 150.0f, 16, warn ? Color{255, 170, 90, 255} : Color{170, 230, 255, 255});
+    DrawRing(c, ctx.S(6.0f), ctx.S(9.0f), spin + 180.0f, spin + 330.0f, 16, theme::kGold);
+    if (phase == GameSession::ShiftPhase::Shifting) {
+        const Rectangle bar{t.x + ctx.S(36.0f), t.y + t.height - ctx.S(7.0f), (t.width - ctx.S(46.0f)) * session.ShiftProgress(), ctx.S(3.0f)};
+        DrawRectangleRec(bar, Color{170, 230, 255, 220});
+    }
+    ui::DrawTextOutlined(*ctx.font, text, {t.x + ctx.S(36.0f), t.y + (t.height - tm.y) * 0.5f - ctx.S(1.0f)}, ctx.S(18.0f),
+                         warn ? gfx::Mix(theme::kText, Color{255, 190, 120, 255}, pulse) : theme::kText, theme::kOutline, ctx.S(1.5f));
 }
 
 void HUD::DrawExperienceBar(ui::Context& ctx, const GameSession& session) {
@@ -835,7 +869,7 @@ void HUD::DrawNotifications(ui::Context& ctx, const GameSession& session, float 
 void HUD::DrawControlsHint(ui::Context& ctx, float alpha) {
     const char* hint =
         "WASD Move   LMB Use   1-6 Items   RMB Command Pet   Space Recall   Q/E/F Skills   Ctrl+Q/E/F Rank Up   "
-        "C Crafting   TAB Stats";
+        "C Crafting   M Map   TAB Stats";
     const float W = static_cast<float>(ctx.screenWidth);
     float size = ctx.S(20.0f);
     Vector2 m = ui::MeasureText(*ctx.font, hint, size);
@@ -952,12 +986,14 @@ void HUD::DrawDebug(ui::Context& ctx, const GameSession& session, const HudInfo&
 
     const float size = ctx.S(19.0f);
     const float lineH = size * 1.25f;
-    const Rectangle r{ctx.S(18.0f), ctx.S(session.HasPet() ? kPetPanelY + kPetPanelH + 10.0f : 144.0f), ctx.S(360.0f),
-                      lineH * 8.0f + ctx.S(24.0f)};
+    const int rows = 11;  // + biome rotation (Phase 4A dev overlay)
+    const Rectangle r{ctx.S(18.0f), ctx.S(session.HasPet() ? kPetPanelY + kPetPanelH + 10.0f : 144.0f), ctx.S(470.0f),
+                      lineH * static_cast<float>(rows) + ctx.S(24.0f)};
     ui::DrawPanel(r, ctx.S(10.0f), ctx.S(1.5f), Color{10, 12, 16, 210}, Color{120, 200, 255, 255});
-    for (int i = 0; i < 8; ++i) {
-        ui::DrawTextOutlined(*ctx.font, lines[i], {r.x + ctx.S(14.0f), r.y + ctx.S(12.0f) + lineH * static_cast<float>(i)},
-                             size, Color{200, 230, 255, 255}, theme::kOutline, 0.0f);
+    for (int i = 0; i < rows; ++i) {
+        const char* line = i < 8 ? lines[i] : info.rotationDebug[i - 8].c_str();
+        ui::DrawTextOutlined(*ctx.font, line, {r.x + ctx.S(14.0f), r.y + ctx.S(12.0f) + lineH * static_cast<float>(i)},
+                             size, i < 8 ? Color{200, 230, 255, 255} : Color{255, 226, 150, 255}, theme::kOutline, 0.0f);
     }
 }
 

@@ -1,6 +1,7 @@
 // Unit tests for the window-independent parts of the engine.
 // Run with: ctest --preset debug   (or execute elymon_tests directly)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -26,6 +27,7 @@
 #include "entities/Player.h"
 #include "systems/EquipmentSystem.h"
 #include "systems/ResourceSystem.h"
+#include "systems/AmbientAudio.h"
 #include "systems/SkillAudio.h"
 #include "world/World.h"
 
@@ -293,9 +295,10 @@ void TestGathering() {
     ResourcesConfig rc;
     ResourceSystem res;
     res.Init(world, rc);
-    Check(static_cast<int>(res.Nodes().size()) ==
-              world.CountOf(PropKind::Tree) + world.CountOf(PropKind::Log) + world.CountOf(PropKind::Rock),
-          "every tree, log and rock is a resource node");
+    const int resourceProps = static_cast<int>(std::count_if(world.Props().begin(), world.Props().end(), IsResourceProp));
+    Check(static_cast<int>(res.Nodes().size()) == resourceProps &&
+              resourceProps > world.CountOf(PropKind::Tree) + world.CountOf(PropKind::Log) + world.CountOf(PropKind::Rock),
+          "every tree, log and rock is a resource node (biome trees / rocks too, R3)");
 
     EquipmentSystem eq;
     eq.Init(EquipmentConfig::Defaults());
@@ -1693,6 +1696,418 @@ void TestD7Regression(const PetDatabase& db) {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Phase 4A-1: terrain, Verdant Forest placement, terrain collision, environment sound.
+// ---------------------------------------------------------------------------------------------
+void TestTerrain() {
+    std::printf("[Phase 4A terrain]\n");
+    GameConfig cfg;
+    Check(LoadGameConfig(Paths::Data("balance.json"), cfg), "balance.json loads with the terrain block");
+    Check(cfg.world.width == 14400.0f && cfg.world.height == 14400.0f, "world is 14400 x 14400 (approved Q4)");
+    World a;
+    World b;
+    a.Generate(cfg.world);
+    b.Generate(cfg.world);
+    const Terrain& t = a.GetTerrain();
+    Check(t.Valid() && t.Columns() == 451 && t.Rows() == 451, "terrain grid covers the map (451 x 451 samples)");
+    Check(t.WaterGrid() == b.GetTerrain().WaterGrid() && t.EdgeGrid() == b.GetTerrain().EdgeGrid() &&
+              t.PathGrid() == b.GetTerrain().PathGrid() && t.FreeGrid() == b.GetTerrain().FreeGrid(),
+          "same seed gives the same terrain");
+    bool samePropsAB = a.Props().size() == b.Props().size();
+    for (std::size_t i = 0; samePropsAB && i < a.Props().size(); ++i) {
+        samePropsAB = a.Props()[i].kind == b.Props()[i].kind && a.Props()[i].position.x == b.Props()[i].position.x &&
+                      a.Props()[i].position.y == b.Props()[i].position.y;
+    }
+    Check(samePropsAB, "same seed gives the same props");
+    WorldConfig other = cfg.world;
+    other.seed += 1;
+    World c;
+    c.Generate(other);
+    Check(c.GetTerrain().WaterGrid() != t.WaterGrid(), "another seed gives another layout");
+
+    // Spawn and Training Ground: dry, open, far from the edge.
+    const Vector2 spawn = a.SpawnPoint();
+    Check(t.Free(spawn) > 400.0f && t.Water(spawn) < -400.0f && t.Edge(spawn) > 2500.0f, "spawn is dry, open and central");
+    Check(t.Free(a.TrainingCenter()) > cfg.world.training.radius && t.Water(a.TrainingCenter()) < -cfg.world.training.radius,
+          "Training Ground stays dry and walkable");
+    Check(a.BiomeAt(spawn) == Biome::VerdantForest, "spawn is in the Verdant Forest");
+
+    // Map layout: the five other biomes around the forest (Phase 4A-2 builds them).
+    const float out = cfg.world.terrain.verdantRadius * 1.45f;
+    Check(a.BiomeAt(Add(spawn, {0.0f, -out})) == Biome::FrozenTundra, "north is Frozen Tundra");
+    Check(a.BiomeAt(Add(spawn, {out, 0.0f})) == Biome::GoldenDunes, "east is Golden Dunes");
+    Check(a.BiomeAt(Add(spawn, {-out, 0.0f})) == Biome::ShadowWoods, "west is Shadow Woods");
+    Check(a.BiomeAt(Add(spawn, Scale(FromAngle(0.85f), out))) == Biome::AzureCoast, "south-east is Azure Coast");
+    Check(a.BiomeAt(Add(spawn, Scale(FromAngle(2.45f), out))) == Biome::InfernoHighlands, "south-west is Inferno Highlands");
+
+    // Water features.
+    int verdantLakes = 0;
+    for (const Terrain::Lake& l : t.Lakes()) verdantLakes += l.biome == Biome::VerdantForest ? 1 : 0;
+    Check(verdantLakes == cfg.world.terrain.lakeCount, "every Verdant lake found a place");
+    Check(t.River().size() > 40, "the river is a long, smooth line");
+    Check(static_cast<int>(t.Fords().size()) >= cfg.world.terrain.fordCount, "the river has its fords");
+    bool fordsWalkable = true;
+    for (const Terrain::Ford& f : t.Fords()) fordsWalkable = fordsWalkable && t.Free(f.center) > 40.0f;
+    Check(fordsWalkable, "every ford can be walked across");
+    for (const Terrain::Lake& l : t.Lakes()) {
+        if (l.biome == Biome::VerdantForest) Check(t.Free(l.center) < 0.0f && t.Water(l.center) > 60.0f, "lake centres are deep water");
+    }
+    Check(Distance(spawn, t.Lakes()[0].center) < cfg.world.terrain.lakeMinSpawnDistance + 650.0f + 1.0f,
+          "the first lake is close to the camp");
+
+    // Props respect the terrain.
+    int wetSolids = 0, outsideSolids = 0, wallInside = 0, onTrail = 0;
+    for (const WorldProp& p : a.Props()) {
+        if (IsSolidPlacement(p.kind)) {
+            if (t.Water(p.position) > 0.0f) ++wetSolids;
+            if (t.Edge(p.position) < 0.0f) ++outsideSolids;
+            if (p.colliderRadius > 0.0f && p.kind != PropKind::Tree && t.Path(p.position) < 0.0f) ++onTrail;
+        }
+        if (p.kind == PropKind::WallTree && (t.Edge(p.position) > 41.0f || p.colliderRadius > 0.0f)) ++wallInside;
+    }
+    Check(wetSolids == 0, "no tree, rock, log or bush stands in water");
+    Check(outsideSolids == 0, "no solid prop in the world border");
+    Check(onTrail == 0, "rocks and logs stay off the trails");
+    Check(wallInside == 0, "deep-forest canopies sit on the world border and have no collider");
+    Check(a.CountOf(PropKind::WallTree) > 60, "the Shadow Woods border is lined with deep forest");
+    Check(a.CountOf(PropKind::Reed) > 100 && a.CountOf(PropKind::LilyPad) > 30, "shores have reeds and lily pads");
+    int nearWood = 0, nearStone = 0;
+    for (const WorldProp& p : a.Props()) {
+        const float d = Distance(p.position, spawn);
+        if ((p.kind == PropKind::Tree || p.kind == PropKind::Log) && d < 1500.0f) ++nearWood;
+        if (p.kind == PropKind::Rock && d < 1800.0f) ++nearStone;
+    }
+    Check(nearWood >= 12 && nearStone >= 5, "Wood and Stone near the camp (" + std::to_string(nearWood) + " / " +
+                                                std::to_string(nearStone) + ")");
+    Check(a.CountOf(PropKind::Tree) >= cfg.world.greenForest.trees.count * 9 / 10 &&
+              a.CountOf(PropKind::Rock) >= cfg.world.greenForest.rocks.count * 9 / 10,
+          "resource node counts kept (>= 90% of balance.json)");
+
+    // Reachability: flood fill of the grid where the player fits, from the spawn.
+    const int cols = t.Columns(), rows = t.Rows();
+    const float cell = t.CellSize();
+    const float playerRadius = cfg.player.radius;
+    std::vector<std::uint8_t> seen(static_cast<std::size_t>(cols * rows), 0);
+    std::vector<int> stack{static_cast<int>(spawn.y / cell) * cols + static_cast<int>(spawn.x / cell)};
+    int walkable = 0, reached = 0;
+    for (std::size_t i = 0; i < seen.size(); ++i) walkable += t.FreeGrid()[i] > playerRadius ? 1 : 0;
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        if (seen[static_cast<std::size_t>(i)] || t.FreeGrid()[static_cast<std::size_t>(i)] <= playerRadius) continue;
+        seen[static_cast<std::size_t>(i)] = 1;
+        ++reached;
+        const int x = i % cols, y = i / cols;
+        if (x > 0) stack.push_back(i - 1);
+        if (x + 1 < cols) stack.push_back(i + 1);
+        if (y > 0) stack.push_back(i - cols);
+        if (y + 1 < rows) stack.push_back(i + cols);
+    }
+    std::printf("  walkable cells %d, reached from the camp %d (%.1f%%)\n", walkable, reached,
+                100.0 * reached / std::max(1, walkable));
+    Check(reached >= walkable * 97 / 100, "almost all walkable ground is connected to the camp (fords work)");
+    bool bothBanks = true;
+    for (const Terrain::Ford& f : t.Fords()) {
+        for (float side : {-1.0f, 1.0f}) {
+            const Vector2 bank = Add(f.center, Scale(f.across, side * (f.halfWidth + 120.0f)));
+            const int i = static_cast<int>(bank.y / cell) * cols + static_cast<int>(bank.x / cell);
+            bool any = false;
+            for (int dy = -2; dy <= 2; ++dy)
+                for (int dx = -2; dx <= 2; ++dx) any = any || seen[static_cast<std::size_t>(i + dy * cols + dx)];
+            bothBanks = bothBanks && any;
+        }
+    }
+    Check(bothBanks, "both banks of every ford are reachable");
+
+    // Terrain collision: deep water and the forest edge push the player out.
+    CollisionSystem collision;
+    Vector2 inLake = t.Lakes()[0].center;
+    for (int i = 0; i < 6; ++i) collision.ResolveCircle(a, inLake, playerRadius);
+    Check(t.Free(inLake) >= playerRadius - 1.0f, "a player dropped in a lake ends on the shore");
+    Vector2 outside{spawn.x, 150.0f};  // inside the northern border band
+    for (int i = 0; i < 12; ++i) collision.ResolveCircle(a, outside, playerRadius);
+    Check(t.Free(outside) >= playerRadius - 1.0f, "the world border pushes the player back inside");
+    Check(collision.Overlaps(a, t.Lakes()[0].center, playerRadius), "deep water counts as an obstacle for spawning checks");
+
+    // Walking into the first lake from the camp never sinks into deep water.
+    Vector2 pos = spawn;
+    const Vector2 dir = Normalize(Sub(t.Lakes()[0].center, spawn));
+    float worst = 0.0f;
+    for (int frame = 0; frame < 60 * 20; ++frame) {
+        pos = Add(pos, Scale(dir, 280.0f / 60.0f));
+        collision.ResolveCircle(a, pos, playerRadius);
+        worst = std::max(worst, playerRadius - t.Free(pos));
+    }
+    Check(worst < 1.5f, "walking into the lake slides along the shore");
+}
+
+void TestEnvironmentAudio() {
+    std::printf("[Phase 4A environment sound]\n");
+    const auto recipes = EnvironmentSoundRecipes();
+    Check(recipes.size() == 14, "Verdant + biome beds, calls, discovery and biome-shift sounds");
+    for (const auto& recipe : recipes) {
+        for (int v = 0; v < recipe.variations; ++v) {
+            sfx::Rng rng(static_cast<std::uint32_t>(std::hash<std::string>{}(recipe.name)) + 7919u * static_cast<unsigned>(v + 1));
+            const auto samples = recipe.render(rng, v);
+            bool finite = !samples.empty();
+            double energy = 0.0;
+            float peak = 0.0f;
+            for (float sample : samples) {
+                finite = finite && std::isfinite(sample);
+                energy += static_cast<double>(sample) * sample;
+                peak = std::max(peak, std::fabs(sample));
+            }
+            const double rms = std::sqrt(energy / std::max<std::size_t>(1, samples.size()));
+            Check(finite && peak <= 0.96f && rms >= 0.01, std::string(recipe.name) + " variant " + std::to_string(v) +
+                                                              " finite, unclipped, non-silent");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 4A-2: the five outer biomes, their water, scenery, the world border and exploration.
+// ---------------------------------------------------------------------------------------------
+void TestBiomes() {
+    std::printf("[Phase 4A-2 biomes]\n");
+    GameConfig cfg;
+    Check(LoadGameConfig(Paths::Data("balance.json"), cfg), "balance.json loads");
+    World world;
+    world.Generate(cfg.world);
+    const Terrain& t = world.GetTerrain();
+
+    // Weights: every sample sums to 1; each biome owns a real share of the map.
+    double share[6] = {0, 0, 0, 0, 0, 0};
+    bool sums = true;
+    for (std::size_t i = 0; i < t.FreeGrid().size(); i += 37) {
+        float sum = 0.0f;
+        for (int b = 0; b < 6; ++b) {
+            const float w = t.RegionGrid(b)[i];
+            sum += w;
+            share[b] += w;
+        }
+        sums = sums && std::fabs(sum - 1.0f) < 0.01f;
+    }
+    Check(sums, "biome weights sum to 1 everywhere (smooth transitions)");
+    for (int b = 0; b < 6; ++b) {
+        Check(share[b] > 0.05 * (static_cast<double>(t.FreeGrid().size()) / 37.0),
+              std::string(BiomeDisplayName(static_cast<Biome>(b))) + " covers at least 5% of the map");
+    }
+
+    // Landmarks: dry, open, inside their biome, at the end of a trail.
+    for (int b = 1; b < 6; ++b) {
+        const Biome biome = static_cast<Biome>(b);
+        const Vector2 l = t.Landmark(biome);
+        Check(t.BiomeWeight(l, biome) > 0.8f && t.Free(l) > 120.0f && t.Water(l) < -100.0f,
+              std::string(BiomeDisplayName(biome)) + " landmark is dry open ground in its biome");
+        Check(t.Path(l) < 10.0f, std::string(BiomeDisplayName(biome)) + " has a trail from the camp");
+    }
+
+    // Water of each biome behaves as designed.
+    int frozen = 0, lava = 0, swamp = 0, oasis = 0;
+    for (const Terrain::Lake& l : t.Lakes()) {
+        switch (l.biome) {
+            case Biome::FrozenTundra:
+                ++frozen;
+                Check(t.LiquidAt(l.center) == Terrain::Liquid::Ice && t.Free(l.center) < 0.0f,
+                      "frozen lakes look like ice but block like water (R2: collision never changes on a shift)");
+                break;
+            case Biome::InfernoHighlands:
+                ++lava;
+                Check(t.LiquidAt(l.center) == Terrain::Liquid::Lava && t.Free(l.center) < 0.0f, "lava blocks the way");
+                break;
+            case Biome::ShadowWoods:
+                ++swamp;
+                Check(t.LiquidAt(l.center) == Terrain::Liquid::Swamp, "Shadow Woods pools are swamp water");
+                break;
+            case Biome::GoldenDunes:
+                ++oasis;
+                Check(t.LiquidAt(l.center) == Terrain::Liquid::Water && t.Free(l.center) < 0.0f, "oases are deep water");
+                break;
+            default: break;
+        }
+    }
+    Check(frozen >= 2 && lava >= 3 && swamp >= 3 && oasis >= 1, "every outer biome has its own water");
+    Check(!t.Islands().empty() && t.Islands().size() == t.Sandbars().size(), "the coast has islands, each with a sandbar");
+    for (const Terrain::Lake& island : t.Islands()) {
+        Check(t.Free(island.center) > cfg.player.radius && t.Water(island.center) < 0.0f, "islands are dry land you can walk on");
+        Check(t.LiquidAt(Add(island.center, {island.radius * 2.2f, 0.0f})) == Terrain::Liquid::Sea, "islands sit in the sea");
+    }
+    const Vector2 corner{200.0f, 200.0f};
+    Check(t.Edge(corner) < 0.0f && t.Free(corner) < 0.0f, "the world border closes the map corners");
+
+    // Scenery: only in its own biome, solid pieces never in water, never in the border.
+    int wrongBiome = 0, wet = 0, inBorder = 0;
+    int perBiome[6] = {0, 0, 0, 0, 0, 0};
+    for (const WorldProp& p : world.Props()) {
+        if (p.kind != PropKind::Scenery) continue;
+        const SceneryDef& def = Scenery(p.style);
+        ++perBiome[static_cast<int>(def.biome)];
+        if (t.BiomeWeight(p.position, def.biome) < 0.44f) ++wrongBiome;
+        if (def.water == SceneryWater::Dry && t.Water(p.position) > 0.0f) ++wet;
+        if (p.colliderRadius > 0.0f && t.Edge(p.position) < 0.0f) ++inBorder;
+    }
+    Check(wrongBiome == 0, "scenery grows only in its own biome");
+    Check(wet == 0, "dry-land scenery never stands in water");
+    Check(inBorder == 0, "no solid scenery inside the world border");
+    for (int b = 1; b < 6; ++b) {
+        Check(perBiome[b] > 300, std::string(BiomeDisplayName(static_cast<Biome>(b))) + " is furnished (" + std::to_string(perBiome[b]) + " pieces)");
+    }
+    Check(world.CountOf(PropKind::Tree) == cfg.world.greenForest.trees.count &&
+              world.CountOf(PropKind::Rock) == cfg.world.greenForest.rocks.count,
+          "Verdant resource nodes unchanged by the new biomes");
+
+    // Exploration: new run knows only the camp; walking into a biome discovers it.
+    GameSession session;
+    session.Init(cfg, EquipmentConfig::Defaults(), nullptr, world, nullptr);
+    session.StartNewRun(world);
+    Check(session.Discovered(Biome::VerdantForest) && !session.Discovered(Biome::FrozenTundra), "a new run knows only the Verdant Forest");
+    const int revision = session.ExploredRevision();
+    session.DevTeleport(t.Landmark(Biome::FrozenTundra), world);
+    GameSession::FrameInput in;
+    session.Update(1.0f / 60.0f, in, world);
+    Check(session.Discovered(Biome::FrozenTundra), "reaching the Tundra discovers it");
+    Check(session.ExploredRevision() > revision, "walking reveals the map");
+    bool banner = false;
+    for (const auto& n : session.Notifications().Items()) banner = banner || n.text.find("Frozen Tundra") != std::string::npos;
+    Check(banner, "a discovery banner names the biome");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 4A: Dynamic Biome Rotation (owner decisions R1-R8, 2026-11-29).
+// ---------------------------------------------------------------------------------------------
+void TestBiomeRotation() {
+    std::printf("[Phase 4A biome rotation]\n");
+    GameConfig cfg;
+    Check(LoadGameConfig(Paths::Data("balance.json"), cfg), "balance.json loads with biomeRotation");
+    Check(cfg.world.rotation.intervalSeconds == 720.0f && cfg.world.rotation.warningSeconds == 60.0f &&
+              cfg.world.rotation.transitionSeconds >= 5.0f && cfg.world.rotation.transitionSeconds <= 8.0f,
+          "default rotation: 12 min, 60 s warning, 5-8 s transition");
+    World world;
+    world.Generate(cfg.world);
+    World twin;
+    twin.Generate(cfg.world);
+    const Terrain& t = world.GetTerrain();
+
+    // Layouts: always all six biomes, Coast pinned to the sea, every other biome moves each shift.
+    bool permutation = true, coastPinned = true, everyoneMoves = true, deterministic = true;
+    Check(world.AssignmentFor(0) == IdentityAssignment(), "layout 0 is the original map");
+    for (int k = 1; k <= 24; ++k) {
+        const BiomeAssignment a = world.AssignmentFor(k);
+        const BiomeAssignment prev = world.AssignmentFor(k - 1);
+        int seen[6] = {0, 0, 0, 0, 0, 0};
+        for (Biome b : a) ++seen[static_cast<int>(b)];
+        for (int c : seen) permutation = permutation && c == 1;
+        coastPinned = coastPinned && a[kCoastRegion] == Biome::AzureCoast;
+        for (int r = 0; r < kRegionCount; ++r) {
+            if (r != kCoastRegion) everyoneMoves = everyoneMoves && a[static_cast<std::size_t>(r)] != prev[static_cast<std::size_t>(r)];
+        }
+        deterministic = deterministic && a == twin.AssignmentFor(k);
+    }
+    Check(permutation, "every layout keeps all six biomes (no biome ever disappears)");
+    Check(coastPinned, "Azure Coast stays with the sea (R1)");
+    Check(everyoneMoves, "each shift moves every other biome to another region (R4)");
+    Check(deterministic, "layouts follow the world seed");
+
+    // Every layout: ecology in the right biome, protected areas clear, Wood and Stone near the camp.
+    const std::vector<ClearCircle> areas = world.ProtectedAreas();
+    for (int k = 1; k <= 3; ++k) {
+        const BiomeAssignment a = world.AssignmentFor(k);
+        const std::vector<WorldProp> eco =
+            World::BuildEcology(world.Config(), t, world.SpawnPoint(), world.StaticProps(), areas, a, k);
+        int wrong = 0, inProtected = 0, wet = 0, wood = 0, stone = 0;
+        for (const WorldProp& p : eco) {
+            const Biome own = p.kind == PropKind::Scenery    ? Scenery(p.style).biome
+                              : p.kind == PropKind::WallTree ? Biome::ShadowWoods
+                                                             : Biome::VerdantForest;
+            if (t.BiomeWeightFor(p.position, own, a) < 0.44f) ++wrong;
+            if (p.colliderRadius > 0.0f && t.Water(p.position) > 0.0f) ++wet;
+            for (const ClearCircle& c : areas) {
+                if (IsSolidProp(p) && Distance(p.position, c.center) < c.radius + p.radius * 0.5f) ++inProtected;
+            }
+            if (IsResourceProp(p) && Distance(p.position, world.SpawnPoint()) < 2200.0f) {
+                const bool isStone = p.kind == PropKind::Rock || (p.kind == PropKind::Scenery && Scenery(p.style).resource == SceneryResource::Rock);
+                (isStone ? stone : wood) += 1;
+            }
+        }
+        const std::string tag = "layout " + std::to_string(k) + " (camp = " + BiomeDisplayName(a[0]) + ")";
+        Check(wrong == 0, tag + ": every prop grows in its own biome");
+        Check(inProtected == 0, tag + ": camp, Training Ground and landmarks stay clear");
+        Check(wet == 0, tag + ": no obstacle in water");
+        Check(wood >= 8 && stone >= 4, tag + ": Wood and Stone near the camp (" + std::to_string(wood) + " / " + std::to_string(stone) + ", R3)");
+    }
+
+    // A shift never changes collision, keeps old busy nodes, and never drops an obstacle on a player.
+    const std::vector<float> freeBefore = t.FreeGrid();
+    int nodeId = -1;
+    for (int i = world.StaticCount(); i < static_cast<int>(world.Props().size()); ++i) {
+        const WorldProp& p = world.Props()[static_cast<std::size_t>(i)];
+        if (p.kind == PropKind::Tree) {
+            nodeId = i;
+            break;
+        }
+    }
+    Check(nodeId >= 0, "the first layout has trees");
+    const Vector2 nodePos = world.Props()[static_cast<std::size_t>(nodeId)].position;
+    const BiomeAssignment next = world.AssignmentFor(1);
+    world.BeginShift(World::BuildEcology(world.Config(), t, world.SpawnPoint(), world.StaticProps(), areas, next, 1), next);
+    Check(t.Shifting() && t.BiomeWeight(world.SpawnPoint(), next[0]) < 0.01f, "a shift starts from the old layout");
+    // Stand somewhere new obstacles may grow: nothing solid may appear under the player.
+    const Vector2 stand = Add(world.SpawnPoint(), {1400.0f, -900.0f});
+    auto busy = [nodeId](int id) { return id == nodeId; };
+    for (int step = 0; step <= 20; ++step) {
+        world.UpdateShift(static_cast<float>(step) / 20.0f, {{stand, 40.0f}}, nodePos, busy);
+        if (step == 10) Check(t.ShiftProgress() > 0.45f && t.ShiftProgress() < 0.55f, "the shift advances with its progress");
+    }
+    Check(world.Props()[static_cast<std::size_t>(nodeId)].shift == PropShift::Lingering, "a tree being chopped next to the player lingers");
+    std::vector<int> remap = world.EndShift();
+    Check(t.FreeGrid() == freeBefore, "terrain collision is identical before and after a shift (R2)");
+    Check(t.Assignment() == next && !t.Shifting(), "the new layout is in place after the shift");
+    Check(remap.size() > static_cast<std::size_t>(nodeId) && remap[static_cast<std::size_t>(nodeId)] >= 0, "the lingering tree survived the shift");
+    int blocking = 0;
+    for (const WorldProp& p : world.Props()) {
+        if (p.active && p.colliderRadius > 0.0f && Distance(p.position, stand) < p.colliderRadius + 40.0f) ++blocking;
+    }
+    Check(blocking == 0, "no new obstacle appeared on top of the player");
+    const int lingerId = remap[static_cast<std::size_t>(nodeId)];
+    remap = world.SettleShift({}, nodePos, [](int) { return false; });  // the player stopped chopping
+    Check(!remap.empty() && remap[static_cast<std::size_t>(lingerId)] < 0, "the lingering tree goes once it is no longer used");
+    for (int i = 0; i < 5 && !world.Settled(); ++i) world.SettleShift({}, world.SpawnPoint(), [](int) { return false; });
+    Check(world.Settled(), "the world settles after a shift");
+
+    // Full shift through the session: world time only, discovery/notifications, resources rebuilt.
+    GameConfig quick = cfg;
+    quick.world.rotation.intervalSeconds = 30.0f;
+    quick.world.rotation.warningSeconds = 10.0f;
+    quick.world.rotation.transitionSeconds = 2.0f;
+    World w2;
+    w2.Generate(quick.world);
+    GameSession session;
+    session.Init(quick, EquipmentConfig::Defaults(), nullptr, w2, nullptr);
+    session.StartNewRun(w2);
+    GameSession::FrameInput in;
+    const float before = session.SecondsToShift();
+    for (int i = 0; i < 120; ++i) session.Update(0.0f, in, w2);
+    Check(session.SecondsToShift() == before, "the rotation timer only runs on world time");
+    bool sawWarning = false, sawShifting = false, entering = false, warned = false;
+    for (int i = 0; i < 60 * 34; ++i) {
+        session.Update(1.0f / 60.0f, in, w2);
+        sawWarning = sawWarning || session.RotationPhase() == GameSession::ShiftPhase::Warning;
+        sawShifting = sawShifting || session.RotationPhase() == GameSession::ShiftPhase::Shifting;
+        for (const auto& n : session.Notifications().Items()) {
+            entering = entering || n.text.rfind("Entering ", 0) == 0;
+            warned = warned || n.text.find("about to shift") != std::string::npos;
+        }
+    }
+    Check(sawWarning && sawShifting, "calm -> warning -> shifting -> calm");
+    Check(session.RotationIndex() == 1 && session.RotationPhase() == GameSession::ShiftPhase::Calm, "one shift happened");
+    Check(w2.GetTerrain().Assignment() == w2.AssignmentFor(1), "the world shows layout 1");
+    const int resourceProps = static_cast<int>(std::count_if(w2.Props().begin(), w2.Props().end(), IsResourceProp));
+    Check(static_cast<int>(session.Resources().Nodes().size()) == resourceProps, "every resource prop of the new layout has its node");
+    Check(warned && entering, "warning and 'Entering <biome>' banners");
+    session.StartNewRun(w2);
+    Check(session.RotationIndex() == 0 && w2.GetTerrain().Assignment() == IdentityAssignment(), "a new game starts from layout 0");
+}
+
 int main() {
     TestHexColor();
     TestMoveInput();
@@ -1724,6 +2139,10 @@ int main() {
     TestInfernoProjectile(db);
     TestCombatSync(db);
     TestD7Regression(db);
+    TestTerrain();
+    TestEnvironmentAudio();
+    TestBiomes();
+    TestBiomeRotation();
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -429,3 +429,16 @@ Repository khởi tạo ngày 2026-11-27 (trong Claude Code).
 **Review tiếp 2026-11-29:** chủ dự án duyệt các thay đổi ba pet ở §9, yêu cầu khiên liền mạch/bo tròn và R Pangolin choáng lâu hơn một chút. Đã ghép HP/khiên vào cùng silhouette capsule (HUD và thanh trên đầu); tăng Shock R Pangolin lên1/1,2/1,4s (+0,2s/rank). Build Release/Debug và CTest581 checks/bản,0 failures; đã xem ảnh Otter/Pangolin. Chưa commit.
 
 **Chốt review 2026-11-29:** chủ dự án đã duyệt bản cuối và yêu cầu commit. D5-B/C/D (Otter/Pangolin/Cheetah, VFX/SFX/Ultimate), hỗ trợ hồi máu/khiên/DEF, HUD khiên bo tròn liền HP và R Pangolin choáng1/1,2/1,4s được duyệt để ghi Git. Release/Debug581 checks/bản,0 failures. Các dòng chờ review/chưa commit phía dưới là lịch sử; không tự mở D6/D7.
+
+## 2026-11-29 — Phase 4A-1: hạ tầng world v2 + Verdant Forest mẫu
+
+Kế hoạch Phase 4 được duyệt theo đề xuất; nhánh `phase-4a-world-biomes`. Thêm `world/Terrain` (lưới khoảng cách
+có dấu sinh từ seed), shader nền, prop/ambient/âm môi trường, minimap tạm, trang Biomes, `--view`, test địa hình.
+Giữ số liệu gameplay; nước sâu và biên rừng chặn đường. Release/Debug 762 checks/bản. Chi tiết:
+`docs/PHASE_4_PLAN.md` §12, `docs/WORLD_BIOME_DESIGN.md`. Chưa commit, chờ duyệt.
+
+## 2026-11-29 — Phase 4A-2: năm biome còn lại + World Map
+
+Chủ dự án duyệt 4A-1 (suối nhỏ hơn) và yêu cầu làm tiếp. Terrain v2 (trọng số biome, biên thế giới, nước theo biome, đảo + bãi cạn,
+sông nối biển, landmark), shader nền 6 biome, 26 loại scenery dữ liệu hoá + art, hạt/ánh sáng/âm theo biome, World Map + khám phá.
+Release/Debug 832 checks/bản. Chi tiết `docs/PHASE_4_PLAN.md` §13. Chưa commit, chờ duyệt.

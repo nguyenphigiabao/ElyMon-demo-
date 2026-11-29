@@ -121,6 +121,18 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.galleryGray = true;
         } else if (arg == "--gallery-pet" && hasValue) {
             options.galleryPet = std::atoi(argv[++i]);
+        } else if (arg == "--open-map") {
+            options.openMap = true;
+        } else if (arg == "--rotation-interval" && hasValue) {
+            options.rotationInterval = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--rotation-index" && hasValue) {
+            options.rotationIndex = std::atoi(argv[++i]);
+        } else if (arg == "--rotate-at-frame" && hasValue) {
+            options.rotateAtFrame = std::atoi(argv[++i]);
+        } else if (arg == "--rotation-freeze" && hasValue) {
+            options.rotationFreeze = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--view" && hasValue) {
+            options.viewSpot = argv[++i];
         } else if (arg == "--hud-demo" && hasValue) {
             options.hudDemo = std::atoi(argv[++i]);
         } else if (arg == "--ui-mouse" && i + 2 < argc) {

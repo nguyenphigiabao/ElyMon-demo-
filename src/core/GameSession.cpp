@@ -61,6 +61,16 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
 
     elementPetBuff_ = elementPlayerBuff_ = false;
     waterRegenFx_ = 0.0f;
+    // A new game starts from the world's first biome layout with a full rotation interval.
+    ResetRotation(world);
+    // Exploration starts over: only the camp surroundings are known.
+    exploreCols_ = static_cast<int>(std::ceil(world.Bounds().width / kExploreCell));
+    exploreRows_ = static_cast<int>(std::ceil(world.Bounds().height / kExploreCell));
+    explored_.assign(static_cast<std::size_t>(exploreCols_ * exploreRows_), 0);
+    discovered_ = 1u << static_cast<int>(Biome::VerdantForest);
+    lastExploreCell_ = -1;
+    ++exploreRevision_;
+    UpdateExploration(world);
     pet_ = Pet{};
     const PetData* data = (petDb_ != nullptr && !starterPetId.empty()) ? petDb_->Pet(starterPetId) : nullptr;
     if (data != nullptr) {
@@ -94,6 +104,13 @@ void GameSession::DevPrepareLab(int petLevel, Vector2 where, World& world) {
     player_.SetPosition(where);
     petController_.PlaceNear(pet_, player_, world);
     pet_.Heal(pet_.MaxHp());
+}
+
+void GameSession::DevTeleport(Vector2 where, World& world) {
+    Vector2 p = where;
+    collision_.ResolveCircle(world, p, player_.Radius(), 8);
+    player_.SetPosition(p);
+    if (pet_.Valid()) petController_.PlaceNear(pet_, player_, world);
 }
 
 void GameSession::DevLabTick() {
@@ -134,6 +151,179 @@ void GameSession::UpdateSoundLoops(float dt) {
                       soundLoops_.end());
 }
 
+void GameSession::UpdateExploration(const World& world) {
+    if (exploreCols_ <= 0) return;
+    const Vector2 p = player_.Position();
+    const int cx = static_cast<int>(p.x / kExploreCell);
+    const int cy = static_cast<int>(p.y / kExploreCell);
+    const int cell = cy * exploreCols_ + cx;
+    if (cell != lastExploreCell_) {
+        lastExploreCell_ = cell;
+        const int r = static_cast<int>(std::ceil(kExploreRadius / kExploreCell));
+        bool changed = false;
+        for (int y = std::max(0, cy - r); y <= std::min(exploreRows_ - 1, cy + r); ++y) {
+            for (int x = std::max(0, cx - r); x <= std::min(exploreCols_ - 1, cx + r); ++x) {
+                const float dx = (static_cast<float>(x) + 0.5f) * kExploreCell - p.x;
+                const float dy = (static_cast<float>(y) + 0.5f) * kExploreCell - p.y;
+                std::uint8_t& v = explored_[static_cast<std::size_t>(y * exploreCols_ + x)];
+                if (v == 0 && dx * dx + dy * dy < kExploreRadius * kExploreRadius) {
+                    v = 1;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) ++exploreRevision_;
+    }
+    // First steps into a new biome: a discovery banner and chime.
+    const Biome here = world.BiomeAt(p);
+    if (!Discovered(here) && world.GetTerrain().BiomeWeight(p, here) > 0.7f) {
+        discovered_ |= 1u << static_cast<int>(here);
+        notifications_.Push(std::string("Discovered: ") + BiomeDisplayName(here), Color{255, 226, 140, 255}, 4.0f);
+        PlaySfx("ui/discover", p, SoundPriority::Ui, 0.8f);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 4A: Dynamic Biome Rotation. Runs on world time inside Update (so menus, pause and a
+// minimized window stop it). The next layout is prepared on a worker thread during the warning
+// minute; the shift itself only swaps prepared data, so it never stalls a frame.
+// ---------------------------------------------------------------------------------------------
+void GameSession::ResetRotation(World& world) {
+    if (preparing_.valid()) preparing_.wait();
+    preparing_ = {};
+    prepared_.clear();
+    preparedReady_ = false;
+    preparedIndex_ = -1;
+    shiftPhase_ = ShiftPhase::Calm;
+    shiftProgress_ = 0.0f;
+    shiftTimer_ = config_.world.rotation.intervalSeconds;
+    if (rotationIndex_ != 0 || world.GetTerrain().Shifting() || !world.Settled() ||
+        world.GetTerrain().Assignment() != world.AssignmentFor(0)) {
+        rotationIndex_ = 0;
+        const BiomeAssignment first = world.AssignmentFor(0);
+        world.SetEcology(World::BuildEcology(world.Config(), world.GetTerrain(), world.SpawnPoint(), world.StaticProps(),
+                                             world.ProtectedAreas(), first, 0),
+                         first);
+        resources_.Init(world, config_.resources);
+        combat_.Clear();
+    }
+    rotationIndex_ = 0;
+}
+
+void GameSession::StartPreparing(const World& world, int index) {
+    if (preparing_.valid() || (preparedReady_ && preparedIndex_ == index)) return;
+    pendingAssignment_ = world.AssignmentFor(index);
+    preparedIndex_ = index;
+    preparedReady_ = false;
+    // Everything the builder reads is copied or immutable (terrain grids never change after generation).
+    preparing_ = std::async(std::launch::async,
+                            [config = world.Config(), terrain = &world.GetTerrain(), spawn = world.SpawnPoint(),
+                             statics = world.StaticProps(), areas = world.ProtectedAreas(), assignment = pendingAssignment_, index]() {
+                                return World::BuildEcology(config, *terrain, spawn, statics, areas, assignment, index);
+                            });
+}
+
+bool GameSession::CollectPrepared(bool wait) {
+    if (preparedReady_) return true;
+    if (!preparing_.valid()) return false;
+    if (!wait && preparing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+    prepared_ = preparing_.get();
+    preparedReady_ = true;
+    return true;
+}
+
+std::vector<ClearCircle> GameSession::Occupied() const {
+    std::vector<ClearCircle> out{{player_.Position(), player_.Radius() + 8.0f}};
+    if (pet_.Valid() && !pet_.IsKnockedOut()) out.push_back({pet_.position, pet_.Radius() + 8.0f});
+    for (const Unit& u : units_.Units()) {
+        if (u.alive) out.push_back({u.position, u.radius + 8.0f});
+    }
+    return out;
+}
+
+void GameSession::ApplyRemap(World& world, const std::vector<int>& remap) {
+    resources_.Rebuild(world, remap);
+    combat_.RemapProps(remap);
+}
+
+void GameSession::BeginShift(World& world) {
+    CollectPrepared(true);  // normally ready long before; waits only if the warning was skipped
+    world.BeginShift(std::move(prepared_), pendingAssignment_);
+    prepared_.clear();
+    preparedReady_ = false;
+    preparedIndex_ = -1;
+    resources_.Rebuild(world, {});  // new resource props get their nodes (ids of old props unchanged)
+    shiftPhase_ = ShiftPhase::Shifting;
+    shiftProgress_ = 0.0f;
+    ++rotationIndex_;
+    PlaySfx("ui/shift", player_.Position(), SoundPriority::Ui, 0.9f);
+}
+
+void GameSession::UpdateRotation(float dt, World& world) {
+    const BiomeRotationConfig& rc = config_.world.rotation;
+    auto busy = [this](int id) { return resources_.Busy(id); };
+    if (shiftPhase_ == ShiftPhase::Shifting) {
+        shiftProgress_ = frozenShift_ >= 0.0f ? frozenShift_ : shiftProgress_ + dt / std::max(0.1f, rc.transitionSeconds);
+        world.UpdateShift(shiftProgress_, Occupied(), player_.Position(), busy);
+        if (shiftProgress_ >= 1.0f) {
+            ApplyRemap(world, world.EndShift());
+            shiftPhase_ = ShiftPhase::Calm;
+            shiftTimer_ = rc.intervalSeconds;
+            const Biome here = world.BiomeAt(player_.Position());
+            notifications_.Push(std::string("Entering ") + BiomeDisplayName(here), Color{170, 230, 255, 255}, 4.0f);
+            // A biome reached by a shift counts as discovered too.
+            if (!Discovered(here)) discovered_ |= 1u << static_cast<int>(here);
+        }
+        return;
+    }
+    // After a shift: reveal new obstacles once their spot is free, drop lingering old nodes when done.
+    if (!world.Settled()) {
+        settleTimer_ -= dt;
+        if (settleTimer_ <= 0.0f) {
+            settleTimer_ = 0.5f;
+            const std::vector<int> remap = world.SettleShift(Occupied(), player_.Position(), busy);
+            if (!remap.empty()) ApplyRemap(world, remap);
+        }
+    }
+    if (!rc.enabled || rotationPaused_) return;
+    shiftTimer_ -= dt;
+    if (shiftPhase_ == ShiftPhase::Calm && shiftTimer_ <= rc.warningSeconds) {
+        shiftPhase_ = ShiftPhase::Warning;
+        StartPreparing(world, rotationIndex_ + 1);
+        notifications_.Push("The world is about to shift!", Color{255, 196, 110, 255}, 5.0f);
+        PlaySfx("ui/shift_warning", player_.Position(), SoundPriority::Ui, 0.85f);
+    }
+    if (shiftPhase_ == ShiftPhase::Warning) {
+        CollectPrepared(false);
+        if (shiftTimer_ <= 0.0f) BeginShift(world);
+    }
+}
+
+void GameSession::DevForceShift(World& world) {
+    if (shiftPhase_ == ShiftPhase::Shifting) return;
+    StartPreparing(world, rotationIndex_ + 1);
+    shiftTimer_ = 0.0f;
+    shiftPhase_ = ShiftPhase::Warning;
+    BeginShift(world);
+}
+
+void GameSession::DevJumpRotation(World& world, int index) {
+    if (preparing_.valid()) preparing_.wait();
+    preparing_ = {};
+    preparedReady_ = false;
+    preparedIndex_ = -1;
+    index = std::max(0, index);
+    const BiomeAssignment a = world.AssignmentFor(index);
+    world.SetEcology(World::BuildEcology(world.Config(), world.GetTerrain(), world.SpawnPoint(), world.StaticProps(),
+                                         world.ProtectedAreas(), a, index),
+                     a);
+    resources_.Init(world, config_.resources);
+    combat_.Clear();
+    rotationIndex_ = index;
+    shiftPhase_ = ShiftPhase::Calm;
+    shiftTimer_ = config_.world.rotation.intervalSeconds;
+}
+
 void GameSession::SilenceWorld() {
     if (audio_ != nullptr) audio_->StopWorld();
     soundLoops_.clear();
@@ -155,6 +345,8 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
     Vector2 position = player_.Position();
     lastCollision_ = collision_.ResolveCircle(world, position, player_.Radius());
     player_.SetPosition(position);
+    UpdateExploration(world);
+    UpdateRotation(dt, world);
 
     // Tools: hold the left mouse button to keep swinging.
     if (IsTool(equipment_.SelectedItem()) && input.useHeld && !player_.IsSwinging()) {

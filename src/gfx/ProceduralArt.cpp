@@ -43,10 +43,11 @@ struct FoliageTone {
     Color ink, shade, base, light;
 };
 
-constexpr FoliageTone kTreeTones[3] = {
+constexpr FoliageTone kTreeTones[4] = {
     {{30, 62, 30, 255}, {76, 138, 52, 255}, {116, 184, 64, 255}, {170, 216, 98, 255}},   // apple tree
     {{28, 60, 34, 255}, {66, 128, 62, 255}, {102, 174, 76, 255}, {152, 208, 108, 255}},  // blossom tree
     {{26, 54, 28, 255}, {58, 112, 50, 255}, {86, 156, 62, 255}, {132, 188, 84, 255}},    // deep oak
+    {{40, 66, 30, 255}, {108, 152, 58, 255}, {154, 198, 84, 255}, {204, 230, 132, 255}}, // birch (Phase 4A)
 };
 
 struct Clump {
@@ -95,6 +96,18 @@ void PaintFoliage(const BakeCanvas& c, const std::vector<Clump>& clumps, const F
 void PaintTree(const BakeCanvas& c, int variant) {
     const float R = sprites::kTreeRadius;
     const FoliageTone& t = kTreeTones[variant];
+    if (variant == 3) {
+        // Birch: an airy crown of many small, sunlit clumps with a few yellow leaves.
+        const auto clumps = CanopyClumps(R, 10, 0.60f, 0.30f, 0.42f, 2.6f);
+        PaintFoliage(c, clumps, t, 5.0f, 4.0f);
+        const Vector2 gold[] = {{-0.48f, -0.30f}, {0.40f, -0.44f}, {0.56f, 0.20f}, {-0.20f, 0.50f}, {0.10f, -0.08f}};
+        for (const Vector2& g : gold) {
+            const auto leaf = MakeLeaf(c.P(g.x * R, g.y * R), -0.8f + g.x * 2.0f, c.S(11.0f), c.S(6.0f), 8);
+            FillFan(Centroid(leaf), Inflate(leaf, Centroid(leaf), c.S(1.6f)), t.ink);
+            FillFan(Centroid(leaf), leaf, Color{238, 206, 84, 255});
+        }
+        return;
+    }
     const int ring = variant == 1 ? 8 : 7;
     const auto clumps = CanopyClumps(R, ring, 0.56f, 0.38f, 0.50f, 0.35f + 0.9f * static_cast<float>(variant));
     PaintFoliage(c, clumps, t, 5.0f, 1.0f + static_cast<float>(variant));
@@ -584,6 +597,154 @@ SpriteDefinition ToolSprite(ToolKind kind, int tier, Color color) {
     return def;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Phase 4A - Verdant Forest decoration (top-left light, one ink per material, 2-3 tones).
+// ---------------------------------------------------------------------------------------------
+
+void PaintBirchTrunk(const BakeCanvas& c) {
+    const float R = sprites::kTrunkRadius;
+    const Vector2 center = c.P(0.0f, 0.0f);
+    const Color ink{58, 52, 48, 255};
+    const auto roots = MakeStar(center, 5, c.S(R * 1.0f), c.S(R * 0.76f), -kPi * 0.5f + 0.9f, 1.6f, 160);
+    InkFill(roots, c.S(4.0f), Color{214, 208, 196, 255}, ink);
+    FillCircleOutlined(center, c.S(R * 0.70f), c.S(3.0f), Color{240, 236, 226, 255}, ink);
+    DrawCircleV(c.P(-R * 0.12f, -R * 0.14f), c.S(R * 0.48f), Color{252, 250, 244, 255});
+    // Dark bark marks of the birch.
+    const Vector2 marks[] = {{0.30f, -0.30f}, {-0.36f, 0.22f}, {0.18f, 0.40f}};
+    for (const Vector2& m : marks) {
+        DrawLineEx(c.P(m.x * R - 5.0f, m.y * R), c.P(m.x * R + 5.0f, m.y * R - 1.0f), c.S(3.0f), Color{70, 62, 56, 255});
+    }
+    DrawCircleV(center, c.S(R * 0.16f), Color{196, 176, 140, 255});
+}
+
+void PaintBerryBush(const BakeCanvas& c, int variant) {
+    const float R = sprites::kBushRadius;
+    const FoliageTone t{{22, 50, 30, 255}, {46, 100, 50, 255}, {72, 140, 62, 255}, {116, 176, 86, 255}};
+    const auto clumps = CanopyClumps(R, 6, 0.50f, 0.42f, 0.50f, 1.4f + static_cast<float>(variant));
+    PaintFoliage(c, clumps, t, 3.5f, 3.0f + static_cast<float>(variant));
+    // Berry clusters: three glossy berries each, red (0) or blue (1).
+    const Color berry = variant == 0 ? Color{214, 44, 64, 255} : Color{82, 96, 214, 255};
+    const Color shine = variant == 0 ? Color{255, 168, 172, 255} : Color{176, 192, 255, 255};
+    const Vector2 clusters[] = {{-0.40f, -0.26f}, {0.36f, -0.34f}, {0.30f, 0.34f}, {-0.30f, 0.38f}, {0.02f, -0.02f}};
+    const Vector2 offs[] = {{0.0f, 0.0f}, {5.6f, 2.4f}, {1.6f, 6.0f}};
+    for (const Vector2& k : clusters) {
+        for (const Vector2& o : offs) DrawCircleV(c.P(k.x * R + o.x, k.y * R + o.y), c.S(4.8f), palette::kInk);
+        for (const Vector2& o : offs) {
+            DrawCircleV(c.P(k.x * R + o.x, k.y * R + o.y), c.S(3.4f), berry);
+            DrawCircleV(c.P(k.x * R + o.x - 1.1f, k.y * R + o.y - 1.2f), c.S(1.2f), shine);
+        }
+    }
+}
+
+void PaintReed(const BakeCanvas& c, int variant) {
+    const float R = sprites::kReedRadius;
+    const Vector2 center = c.P(0.0f, 0.0f);
+    const Color ink{30, 58, 46, 255};
+    const Color blade[3] = {{104, 170, 92, 255}, {136, 194, 104, 255}, {86, 150, 86, 255}};
+    const int blades = 7 + variant;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < blades; ++i) {
+            const float angle = -kPi * 0.5f + (static_cast<float>(i) - static_cast<float>(blades - 1) * 0.5f) * 0.42f +
+                                0.2f * std::sin(static_cast<float>(i) * 1.7f + static_cast<float>(variant));
+            const float length = c.S(R * (0.80f + 0.20f * std::sin(static_cast<float>(i) * 2.9f)));
+            const auto leaf = MakeLeaf(center, angle, length, c.S(R * 0.20f), 10);
+            if (pass == 0) {
+                FillFan(Centroid(leaf), Inflate(leaf, Centroid(leaf), c.S(1.8f)), ink);
+            } else {
+                FillFan(Centroid(leaf), leaf, blade[(i + variant) % 3]);
+            }
+        }
+    }
+    // Cattail heads: brown capsules with a light tip.
+    const int heads = 2 + variant % 2;
+    for (int h = 0; h < heads; ++h) {
+        const float a = -kPi * 0.5f + (static_cast<float>(h) - 0.5f * static_cast<float>(heads - 1)) * 0.55f;
+        const Vector2 at = Add(center, Scale(FromAngle(a), c.S(R * 0.72f)));
+        DrawLineEx(center, at, c.S(2.6f), ink);
+        DrawLineEx(center, at, c.S(1.2f), Color{150, 186, 104, 255});
+        const auto body = MakeEllipse(at, c.S(2.8f), c.S(5.6f), a + kPi * 0.5f, 24);
+        FillFan(at, Inflate(body, at, c.S(1.6f)), Color{58, 38, 26, 255});
+        FillFan(at, body, Color{150, 98, 58, 255});
+        DrawCircleV(Add(at, Scale(FromAngle(a + kPi), c.S(1.8f))), c.S(1.2f), Color{200, 152, 104, 255});
+    }
+}
+
+void PaintLilyPad(const BakeCanvas& c, int variant) {
+    const float R = sprites::kLilyRadius;
+    const Vector2 center = c.P(0.0f, 0.0f);
+    const Color ink{30, 74, 52, 255};
+    const Color base{88, 168, 82, 255};
+    const Color shade{64, 136, 70, 255};
+    const Color light{140, 204, 112, 255};
+    // Round pad with a wedge notch (triangle fan around the centre).
+    std::vector<Vector2> pad;
+    const float notch = 0.42f;
+    for (int i = 0; i <= 48; ++i) {
+        const float a = notch * 0.5f + (kTau - notch) * static_cast<float>(i) / 48.0f;
+        pad.push_back(Add(center, Scale(FromAngle(a), c.S(R * (0.96f + 0.03f * std::sin(a * 5.0f))))));
+    }
+    std::vector<Vector2> outline = Inflate(pad, center, c.S(2.2f));
+    outline.push_back(Add(center, {c.S(-2.0f), 0.0f}));
+    FillFan(center, outline, ink);
+    std::vector<Vector2> fill = pad;
+    fill.push_back(center);
+    FillFan(center, fill, shade);
+    std::vector<Vector2> top = ScaleAbout(pad, c.P(-R * 0.12f, -R * 0.12f), 0.84f);
+    top.push_back(c.P(-R * 0.08f, -R * 0.08f));
+    FillFan(c.P(-R * 0.08f, -R * 0.08f), top, base);
+    DrawCircleV(c.P(-R * 0.40f, -R * 0.40f), c.S(R * 0.18f), light);
+    for (int v = 0; v < 5; ++v) {
+        const float a = notch + 0.5f + static_cast<float>(v) * 1.08f;
+        DrawLineEx(center, Add(center, Scale(FromAngle(a), c.S(R * 0.7f))), c.S(1.2f), shade);
+    }
+    if (variant == 1) {
+        // A small pink water lily on the pad.
+        const Vector2 f = c.P(R * 0.10f, R * 0.18f);
+        for (int layer = 0; layer < 2; ++layer) {
+            const int n = 6;
+            for (int i = 0; i < n; ++i) {
+                const float a = kTau * static_cast<float>(i) / static_cast<float>(n) + static_cast<float>(layer) * 0.5f;
+                const auto petal = MakeLeaf(f, a, c.S(layer == 0 ? 9.5f : 6.5f), c.S(layer == 0 ? 5.6f : 4.4f), 8);
+                FillFan(Centroid(petal), Inflate(petal, Centroid(petal), c.S(1.4f)), Color{120, 54, 82, 255});
+                FillFan(Centroid(petal), petal, layer == 0 ? Color{246, 160, 196, 255} : Color{255, 214, 230, 255});
+            }
+        }
+        DrawCircleV(f, c.S(2.6f), Color{255, 214, 92, 255});
+    }
+}
+
+void PaintFallingLeaf(const BakeCanvas& c, int variant) {
+    const float R = sprites::kFallingLeafRadius;
+    const Color fill = variant == 0 ? Color{132, 190, 78, 255} : Color{222, 196, 82, 255};
+    const Color ink = variant == 0 ? Color{36, 72, 34, 255} : Color{92, 70, 30, 255};
+    const auto leaf = MakeLeaf(c.P(-R * 0.9f, 0.0f), 0.0f, c.S(R * 1.8f), c.S(R * 0.9f), 12);
+    FillFan(Centroid(leaf), Inflate(leaf, Centroid(leaf), c.S(1.8f)), ink);
+    FillFan(Centroid(leaf), leaf, fill);
+    DrawLineEx(c.P(-R * 0.8f, 0.0f), c.P(R * 0.6f, 0.0f), c.S(1.2f), Mix(fill, ink, 0.45f));
+}
+
+// Butterfly wings seen from above: one sprite holds both wings, flapping = squash across the body.
+void PaintButterflyWing(const BakeCanvas& c, int variant) {
+    const Color colors[3] = {{255, 196, 70, 255}, {120, 196, 255, 255}, {255, 150, 196, 255}};
+    const Color fill = colors[variant % 3];
+    for (float side : {-1.0f, 1.0f}) {
+        const auto fore = MakeEllipse(c.P(3.0f, side * 6.5f), c.S(6.0f), c.S(7.0f), side * 0.5f, 32);
+        const auto hind = MakeEllipse(c.P(-4.0f, side * 5.0f), c.S(4.6f), c.S(5.4f), -side * 0.5f, 32);
+        FillFan(Centroid(fore), Inflate(fore, Centroid(fore), c.S(1.6f)), palette::kInk);
+        FillFan(Centroid(hind), Inflate(hind, Centroid(hind), c.S(1.6f)), palette::kInk);
+        FillFan(Centroid(hind), hind, Mix(fill, WHITE, 0.25f));
+        FillFan(Centroid(fore), fore, fill);
+        DrawCircleV(c.P(4.5f, side * 8.0f), c.S(1.8f), WHITE);
+    }
+    Capsule(c, {-6.0f, 0.0f}, {6.0f, 0.0f}, 4.6f, palette::kInk);
+    Capsule(c, {-5.0f, 0.0f}, {5.0f, 0.0f}, 2.2f, Color{90, 66, 52, 255});
+}
+
+void PaintButterflyBody(const BakeCanvas& c) {
+    Capsule(c, {-6.0f, 0.0f}, {6.0f, 0.0f}, 4.6f, palette::kInk);
+    Capsule(c, {-5.0f, 0.0f}, {5.0f, 0.0f}, 2.2f, Color{90, 66, 52, 255});
+}
+
 SpriteDefinition Painted(const std::string& id, float baseRadius, float margin, float supersample,
                          std::function<void(const BakeCanvas&)> painter) {
     SpriteDefinition def;
@@ -608,15 +769,19 @@ SpriteDefinition SoftCircle(const std::string& id, float density) {
     return def;
 }
 
+#include "BiomeArt.inc"
+
 }  // namespace
 
 void RegisterProceduralArt(AssetManager& assets, const GreenForestConfig& forest, const EquipmentConfig& equipment) {
     assets.Register(SoftCircle(sprites::kShadow, 0.35f));
     assets.Register(SoftCircle(sprites::kSoftGlow, 0.0f));
 
-    for (int v = 0; v < 3; ++v) {
+    for (int v = 0; v < 4; ++v) {
         assets.Register(Painted(sprites::Variant(sprites::kTree, v), sprites::kTreeRadius, 10.0f, 2.0f,
                                 [v](const BakeCanvas& c) { PaintTree(c, v); }));
+    }
+    for (int v = 0; v < 3; ++v) {
         assets.Register(Painted(sprites::Variant(sprites::kBush, v), sprites::kBushRadius, 8.0f, 3.0f,
                                 [v](const BakeCanvas& c) { PaintBush(c, v); }));
         assets.Register(Painted(sprites::Variant(sprites::kRock, v), sprites::kRockRadius, 12.0f, 3.0f,
@@ -655,6 +820,27 @@ void RegisterProceduralArt(AssetManager& assets, const GreenForestConfig& forest
     assets.Register(Painted(sprites::kIconGold, sprites::kIconRadius, 4.0f, 4.0f, PaintIconGold));
     assets.Register(Painted(sprites::kIconShard, sprites::kIconRadius, 4.0f, 4.0f, PaintIconShard));
     assets.Register(Painted(sprites::kIconCore, sprites::kIconRadius, 4.0f, 4.0f, PaintIconCore));
+
+    // Phase 4A - Verdant Forest decoration.
+    assets.Register(Painted(sprites::kTreeTrunkBirch, sprites::kTrunkRadius, 12.0f, 3.0f, PaintBirchTrunk));
+    for (int v = 0; v < 2; ++v) {
+        assets.Register(Painted(sprites::Variant(sprites::kBerryBush, v), sprites::kBushRadius, 8.0f, 3.0f,
+                                [v](const BakeCanvas& c) { PaintBerryBush(c, v); }));
+        assets.Register(Painted(sprites::Variant(sprites::kLilyPad, v), sprites::kLilyRadius, 6.0f, 4.0f,
+                                [v](const BakeCanvas& c) { PaintLilyPad(c, v); }));
+        assets.Register(Painted(sprites::Variant(sprites::kFallingLeaf, v), sprites::kFallingLeafRadius, 4.0f, 5.0f,
+                                [v](const BakeCanvas& c) { PaintFallingLeaf(c, v); }));
+    }
+    for (int v = 0; v < 3; ++v) {
+        assets.Register(Painted(sprites::Variant(sprites::kReed, v), sprites::kReedRadius, 6.0f, 4.0f,
+                                [v](const BakeCanvas& c) { PaintReed(c, v); }));
+        assets.Register(Painted(sprites::Variant(sprites::kButterflyWing, v), 10.0f, 8.0f, 5.0f,
+                                [v](const BakeCanvas& c) { PaintButterflyWing(c, v); }));
+    }
+    assets.Register(Painted(sprites::kButterflyBody, 6.0f, 3.0f, 5.0f, PaintButterflyBody));
+
+    // Phase 4A-2: the five outer biomes.
+    RegisterBiomeArt(assets);
 }
 
 }  // namespace elymon

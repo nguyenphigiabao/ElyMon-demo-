@@ -58,14 +58,20 @@ struct GreenForestConfig {
 
     PropRange trees{175, 105.0f, 165.0f};
     PropRange rocks{150, 32.0f, 64.0f};
-    PropRange bushes{360, 26.0f, 44.0f};
-    PropRange grassTufts{1500, 12.0f, 22.0f};
-    PropRange flowers{450, 7.0f, 11.0f};
-    PropRange pebbles{380, 5.0f, 10.0f};
-    PropRange leafDecals{950, 34.0f, 72.0f};
-    PropRange groundPatches{120, 240.0f, 520.0f};
+    PropRange bushes{400, 26.0f, 44.0f};
+    PropRange grassTufts{2400, 12.0f, 22.0f};
+    PropRange flowers{820, 7.0f, 11.0f};
+    PropRange pebbles{520, 5.0f, 10.0f};
+    PropRange leafDecals{1300, 34.0f, 72.0f};
+    PropRange groundPatches{0, 240.0f, 520.0f};
     PropRange logs{70, 34.0f, 46.0f};
     int spawnLogs = 5;                 // extra logs close to the spawn for the first minutes
+    // Phase 4A decoration (no gameplay): shore reeds, lily pads, berry bushes (gatherable from 4C),
+    // and the dense canopies past the edge of the playable forest.
+    PropRange reeds{360, 16.0f, 26.0f};
+    PropRange lilyPads{120, 14.0f, 24.0f};
+    PropRange berryBushes{90, 30.0f, 40.0f};
+    PropRange wallTrees{1300, 120.0f, 175.0f};
 
     float treeTrunkColliderRatio = 0.26f;
     float rockColliderRatio = 0.9f;
@@ -94,9 +100,52 @@ struct TrainingGroundConfig {
     float respawnSeconds = 2.5f;
 };
 
+// Phase 4A: terrain of the big world (biome field, Verdant Forest outline, water, paths).
+// Everything is generated from the world seed; see docs/PHASE_4_PLAN.md section 9.
+struct TerrainConfig {
+    float cellSize = 32.0f;          // terrain sample spacing (world units)
+    float verdantRadius = 3700.0f;   // mean radius of the playable Verdant Forest around the spawn
+    float edgeWobble = 0.14f;        // outline variation (fraction of the radius)
+    float frontierBand = 560.0f;     // depth of the dense forest drawn past the edge
+    int lakeCount = 3;
+    float lakeMinRadius = 280.0f;
+    float lakeMaxRadius = 470.0f;
+    float lakeMinSpawnDistance = 1350.0f;
+    float riverWidth = 150.0f;       // full width; it varies by +/- riverWidthVariation
+    float riverWidthVariation = 0.25f;
+    int fordCount = 3;               // shallow crossings of the river
+    float fordRadius = 120.0f;
+    float shallowDepth = 30.0f;      // water closer than this to the shore can be walked through
+    float pathWidth = 54.0f;
+    float forestScale = 1100.0f;     // size of groves and meadows
+    float spawnMeadowRadius = 900.0f;  // fewer trees right around the spawn
+    // Ground colours (the ground shader blends them; see render/TerrainRenderer).
+    Color meadowLight{104, 160, 70, 255};
+    Color meadow{78, 128, 55, 255};
+    Color meadowDark{62, 108, 46, 255};
+    Color groveFloor{52, 92, 42, 255};
+    Color dirt{176, 136, 84, 255};
+    Color dirtDark{132, 98, 60, 255};
+    Color shore{202, 178, 118, 255};
+    Color waterShallow{118, 214, 216, 255};
+    Color waterMid{64, 172, 204, 255};
+    Color waterDeep{40, 120, 182, 255};
+    Color foam{236, 252, 250, 255};
+    Color frontier{30, 58, 30, 255};
+};
+
+// Phase 4A: Dynamic Biome Rotation (owner decision 2026-11-29). World time only: it does not run
+// in menus, while paused or with the game closed.
+struct BiomeRotationConfig {
+    bool enabled = true;
+    float intervalSeconds = 720.0f;   // 12 minutes between shifts
+    float warningSeconds = 60.0f;     // "The world is about to shift!"
+    float transitionSeconds = 6.0f;   // the shift itself (5-8 s)
+};
+
 struct WorldConfig {
-    float width = 6000.0f;
-    float height = 6000.0f;
+    float width = 14400.0f;
+    float height = 14400.0f;
     unsigned int seed = 20261126u;
     float spawnClearRadius = 420.0f;
     float gridCellSize = 256.0f;
@@ -105,6 +154,9 @@ struct WorldConfig {
     float edgeMargin = 60.0f;
     GreenForestConfig greenForest;
     TrainingGroundConfig training;
+    TerrainConfig terrain;
+    float sceneryDensity = 1.0f;  // Phase 4A-2: multiplies every outer-biome scenery count
+    BiomeRotationConfig rotation;
 };
 
 // EXP curve and per-level stat growth (GAME_DESIGN.md section 6).

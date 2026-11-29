@@ -119,6 +119,28 @@ Mỗi pet có âm riêng; không dùng một âm đổi pitch cho mọi pet.
 | Pangolin (D5) | `earth/stone_cast`, `earth/stone_hit`, `earth/boulder_roll`, `earth/boulder_hit`, `earth/armor_on`, `earth/slam`, `earth/debris` + R | PLAN |
 | Cheetah (D5) | `lightning/claw_zap`, `lightning/dash_crack`, `lightning/chain_zap`, `lightning/overcharge_on`, `lightning/overcharge_loop` + R | PLAN |
 
+## Âm môi trường Phase 4A (tổng hợp nguyên bản; chủ dự án nghe 2026-11-29: suối hơi to → bed 0,42 → 0,30)
+
+| Tên | Recipe | Dùng |
+|---|---|---|
+| `ambient/wind` | `systems/AmbientAudio.cpp` `Wind` — noise low-pass + band, tremolo 0,21 Hz, loop 7 s | Gió nền, to hơn ở đồng cỏ |
+| `ambient/stream` | `Stream` — noise band-pass + high-pass, bubbles, crackle nhỏ, loop 5 s | Đặt tại điểm nước gần nhất |
+| `ambient/bird` ×4 | `Bird` — 2–4 tiếng chíp quét tần 2,6–4,9 kHz, echo ngắn | Chim kêu quanh player mỗi 2,5–7,5 s |
+
+| `ambient/tundra_wind` | `TundraWind` — noise band-pass cộng hưởng + hiss, tremolo 0,16 Hz, loop 8 s | Bed Frozen Tundra |
+| `ambient/shadow_night` | `ShadowNight` — rền thấp + trill côn trùng 4,3 kHz (tremolo 13 Hz) + giọt nước | Bed Shadow Woods |
+| `ambient/dunes_wind` | `DunesWind` — gió low-pass + hiss + hạt cát crackle | Bed Golden Dunes |
+| `ambient/waves` | `Waves` — 3 đợt sóng vỗ (noise lên/xuống) + rì rào nền, loop 9 s | Bed Azure Coast |
+| `ambient/lava` | `LavaBed` — rền rất thấp + bọt trầm + lách tách | Bed Inferno Highlands |
+| `ambient/gull` ×2 | `Gull` — 2–3 tiếng kêu saw lướt xuống, low-pass, echo | Coast |
+| `ambient/ice_creak` ×2 | `IceCreak` — crackle + tiếng trượt trầm | Tundra |
+| `ambient/lava_pop` ×3 | `LavaPop` — bọt trầm + vỡ ngắn | Inferno |
+| `ui/discover` | `Discover` — noise quét lên + hạt lấp lánh + tam giác nhẹ, không giai điệu | Khám phá biome mới |
+| `ui/shift_warning` | `ShiftWarning` — rền trầm dâng + lấp lánh quét lên, echo | 60 s trước khi xoay biome |
+| `ui/shift` | `Shift` — tiếng gió quét dài + hạt | Lúc thế giới bắt đầu xoay |
+
+Không có file CC0. Test kiểm tra mẫu hữu hạn, không clip, không im; chất lượng nghe cần chủ dự án duyệt (4A-2 chưa ai nghe).
+
 ## File CC0 đã tải
 Chưa có (D3, D4: chờ chủ dự án nghe bản tổng hợp trước). Khi tải, mỗi file sẽ có một dòng:
 

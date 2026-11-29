@@ -91,6 +91,19 @@ void CombatSystem::Clear() {
     zones_.clear();
 }
 
+void CombatSystem::RemapProps(const std::vector<int>& remap) {
+    if (remap.empty()) return;
+    for (GroundZone& z : zones_) {
+        std::vector<int> kept;
+        for (int id : z.burningProps) {
+            if (id >= 0 && id < static_cast<int>(remap.size()) && remap[static_cast<std::size_t>(id)] >= 0) {
+                kept.push_back(remap[static_cast<std::size_t>(id)]);
+            }
+        }
+        z.burningProps = std::move(kept);
+    }
+}
+
 void CombatSystem::ApplyHit(int unitId, const HitPayload& h, Vector2 from, UnitSystem& units, EffectsSystem& effects) {
     const Unit* u = units.Get(unitId);
     if (u == nullptr || !u->alive) return;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <future>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,7 +14,9 @@
 #include "core/InputManager.h"
 #include "data/PetDatabase.h"
 #include "render/GalleryScene.h"
+#include "render/Minimap.h"
 #include "render/WorldRenderer.h"
+#include "systems/AmbientAudio.h"
 #include "systems/AudioSystem.h"
 #include "ui/CraftingMenu.h"
 #include "ui/HUD.h"
@@ -68,6 +71,15 @@ struct LaunchOptions {
     std::string benchOut;        // --bench-out file: append the summary (and a memory timeline)
     std::string benchLabel;      // --bench-label text: name of the scenario in that file
     bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
+    bool openMap = false;         // --open-map: with --quickstart, open the World Map (screenshots)
+    // Phase 4A biome rotation (dev): --rotation-interval S, --rotation-index K (start on layout K),
+    // --rotate-at-frame N (start a shift at frame N), --rotation-freeze T (hold a shift at 0..1).
+    float rotationInterval = 0.0f;
+    int rotationIndex = 0;
+    int rotateAtFrame = -1;
+    float rotationFreeze = -1.0f;
+    std::string viewSpot;         // --view NAME: with --quickstart, start at a terrain showcase spot
+                                  // (spawn, lake, ford, river, grove, edge) or "X,Y"
 };
 
 // Owns every system and runs the main loop: input -> update -> render.
@@ -118,6 +130,7 @@ private:
     GameWindow window_;
     AssetManager assets_;
     AudioSystem audio_;
+    AmbientAudio ambient_;  // Phase 4A environment sound
     InputManager input_;
     GameStateManager states_;
     GameSettings settings_;
@@ -127,6 +140,11 @@ private:
     CameraController camera_;
     CameraController menuCamera_;
     WorldRenderer worldRenderer_;
+    Minimap minimap_;  // Phase 4A: minimap + World Map picture
+    std::future<Minimap::Picture> mapJob_;  // next biome layout's picture (worker thread)
+    int mapJobIndex_ = -1;
+    int mapRevision_ = -1;
+    void SyncMinimap();
 
     MainMenu mainMenu_;
     PauseMenu pauseMenu_;

@@ -23,7 +23,8 @@ using namespace elymon::math;
 namespace {
 
 const char* kPageNames[GalleryScene::kPageCount] = {"Characters & Pets", "Environment", "Items & Icons",
-                                                    "Pet Close-ups", "Red Fox Design Variants", "Skill Icons"};
+                                                    "Pet Close-ups", "Red Fox Design Variants", "Skill Icons",
+                                                    "Biomes (Phase 4A)"};
 const char* kExpressionNames[] = {"Auto", "Open", "Blink", "Happy", "Focus"};
 
 constexpr float kZoomSteps[] = {1.0f, 2.0f, 3.0f};
@@ -198,6 +199,79 @@ void GalleryScene::DrawGround(Rectangle view) {
     const float y0 = std::floor(view.y / 200.0f) * 200.0f;
     for (float x = x0; x < view.x + view.width; x += 200.0f) DrawLineEx({x, view.y}, {x, view.y + view.height}, 2.0f, line);
     for (float y = y0; y < view.y + view.height; y += 200.0f) DrawLineEx({view.x, y}, {view.x + view.width, y}, 2.0f, line);
+}
+
+void GalleryScene::DrawBiomes(WorldRenderer& renderer, float time) {
+    // Row 1: real ground from the generated world (same shader as the game), one card per biome.
+    if (world_ != nullptr && renderer.Ground().Ready()) {
+        const char* spots[] = {"lake", "tundra", "shadow", "dunes", "coast", "inferno", "transition", "island", "lava", "edge"};
+        const char* names[] = {"Verdant lake",  "Frozen Tundra", "Shadow Woods", "Golden Dunes",  "Azure Coast",
+                               "Inferno Highlands", "Forest -> Tundra", "Island + sandbar", "Lava pool", "World border"};
+        for (int i = 0; i < 10; ++i) {
+            Vector2 at = world_->SpawnPoint();
+            for (const auto& [name, spot] : world_->GetTerrain().Showcase()) {
+                if (name == spots[i]) at = spot;
+            }
+            const float col = static_cast<float>(i % 5);
+            const float row = static_cast<float>(i / 5);
+            const Rectangle dest{-760.0f + col * 305.0f, -470.0f + row * 230.0f, 280.0f, 180.0f};
+            const Rectangle src{at.x - 420.0f, at.y - 270.0f, 840.0f, 540.0f};
+            DrawRectangleRounded({dest.x - 5.0f, dest.y - 5.0f, dest.width + 10.0f, dest.height + 10.0f}, 0.08f, 8, ui::theme::kOutline);
+            renderer.Ground().DrawRegion(src, dest, time);
+            Label(names[i], {dest.x + dest.width * 0.5f, dest.y + dest.height + 18.0f}, 15.0f);
+        }
+        // Rotation preview: the camp under the first five layouts (same terrain, other biomes).
+        for (int k = 0; k < 5; ++k) {
+            const BiomeAssignment layout = world_->AssignmentFor(k);
+            const Vector2 at = world_->SpawnPoint();
+            const Rectangle dest{-760.0f + static_cast<float>(k) * 305.0f, 1000.0f, 280.0f, 180.0f};
+            const Rectangle src{at.x - 900.0f, at.y - 580.0f, 1800.0f, 1160.0f};
+            DrawRectangleRounded({dest.x - 5.0f, dest.y - 5.0f, dest.width + 10.0f, dest.height + 10.0f}, 0.08f, 8, ui::theme::kOutline);
+            renderer.Ground().DrawRegion(src, dest, time, &layout);
+            Label(std::string("Layout ") + std::to_string(k) + ": camp = " + BiomeDisplayName(layout[0]),
+                  {dest.x + dest.width * 0.5f, dest.y + dest.height + 18.0f}, 15.0f);
+        }
+        Label("Biome rotation preview (camp area, ground only; scroll down / pan)", {-170.0f, 975.0f}, 16.0f);
+    } else {
+        Label("Terrain shader unavailable", {0.0f, -300.0f}, 22.0f);
+    }
+    // Rows 2-3: Verdant props (4A-1) and every outer-biome scenery piece (4A-2).
+    auto preview = [&](PropKind kind, int style, int variant, Vector2 pos, float radius, float collider) {
+        WorldProp p;
+        p.kind = kind;
+        p.style = static_cast<std::uint16_t>(style);
+        p.variant = static_cast<std::uint8_t>(variant);
+        p.position = pos;
+        p.radius = radius;
+        p.colliderRadius = collider;
+        p.phase = static_cast<float>(variant) * 1.3f;
+        renderer.PreviewProp(p, time);
+    };
+    struct Item {
+        PropKind kind;
+        int style;
+        int variant;
+        const char* name;
+        float radius;
+        float collider;
+    };
+    std::vector<Item> items{{PropKind::Tree, 0, 3, "Birch", 62.0f, 16.0f},
+                            {PropKind::BerryBush, 0, 0, "Berry Bush", 30.0f, 0.0f},
+                            {PropKind::Reed, 0, 1, "Reeds", 24.0f, 0.0f},
+                            {PropKind::LilyPad, 0, 1, "Lily Pad", 22.0f, 0.0f}};
+    const auto& table = SceneryTable();
+    for (std::size_t s = 0; s < table.size(); ++s) {
+        const SceneryDef& def = table[s];
+        if (s > 0 && std::string(def.sprite) == table[s - 1].sprite) continue;  // the oasis palm is the coast palm
+        const float r = def.layer == SceneryLayer::Canopy ? 52.0f : std::min(44.0f, def.maxRadius * 0.9f + 6.0f);
+        items.push_back({PropKind::Scenery, static_cast<int>(s), 0, def.name, r, r * def.colliderRatio});
+    }
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const Item& it = items[i];
+        const Vector2 pos{-740.0f + static_cast<float>(i % 13) * 123.0f, 70.0f + static_cast<float>(i / 13) * 165.0f};
+        preview(it.kind, it.style, it.variant, pos, it.radius, it.collider);
+        Label(it.name, {pos.x, pos.y + 64.0f}, 14.0f);
+    }
 }
 
 void GalleryScene::DrawCharacters(WorldRenderer& renderer, float time) {
@@ -530,6 +604,7 @@ void GalleryScene::Draw(ui::Context& ctx, WorldRenderer& renderer, float time, f
         case 1: DrawEnvironment(renderer, time); break;
         case 2: DrawItems(time); break;
         case 4: DrawPetVariants(renderer, time); break;
+        case 6: DrawBiomes(renderer, time); break;
         case 3: {
             for (std::size_t i = 0; i < pets_.size(); ++i) {
                 Pet& pet = pets_[i];

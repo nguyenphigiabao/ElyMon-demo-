@@ -76,6 +76,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     phase("bake sprites");
     audio_.Init(Paths::Assets(), settings_.masterVolume);
     RegisterSkillSounds(audio_);
+    RegisterEnvironmentSounds(audio_);
     audio_.LoadBank();
     audio_.SetVolumes(settings_.masterVolume, settings_.sfxVolume, settings_.musicVolume);
     phase("audio bank");
@@ -84,6 +85,9 @@ Game::Game(GameConfig config, LaunchOptions options)
     session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
     phase("world + session");
     worldRenderer_.Init(assets_, config_.world.greenForest);
+    worldRenderer_.InitTerrain(world_, config_.world.terrain);
+    minimap_.Init(world_, config_.world.terrain);
+    mapRevision_ = world_.ShiftRevision();
     phase("renderer + VFX atlas");
     for (const auto& [petId, variant] : options_.petVariants) worldRenderer_.SetPetVariant(petId, variant);
     hud_.Init(assets_);
@@ -96,6 +100,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     mainMenu_.ResetIntro();
 
     gallery_.Init(assets_, pets_, config_, equipmentConfig_);
+    gallery_.SetWorld(&world_);
     gallery_.SetView(options_.galleryPage, options_.galleryZoom, {options_.galleryPanX, options_.galleryPanY});
     gallery_.SetForcedExpression(options_.galleryExpression);
     gallery_.SetIconPet(options_.galleryPet);
@@ -113,6 +118,27 @@ Game::Game(GameConfig config, LaunchOptions options)
         StartNewGame(options_.quickstartPet, config_.player.defaultName);
         fade_ = 0.0f;
         if (options_.hudDemo > 0) SetUpHudDemo();
+        if (options_.rotationInterval > 0.0f) session_.DevSetRotationInterval(options_.rotationInterval);
+        if (options_.rotationIndex > 0) session_.DevJumpRotation(world_, options_.rotationIndex);
+        if (options_.rotationFreeze >= 0.0f) session_.DevFreezeShift(options_.rotationFreeze);
+        if (!options_.viewSpot.empty()) {
+            Vector2 at = world_.SpawnPoint();
+            bool found = false;
+            for (const auto& [name, spot] : world_.GetTerrain().Showcase()) {
+                if (name == options_.viewSpot) {
+                    at = spot;
+                    found = true;
+                }
+            }
+            const std::size_t comma = options_.viewSpot.find(',');
+            if (!found && comma != std::string::npos) {
+                at = {static_cast<float>(std::atof(options_.viewSpot.substr(0, comma).c_str())),
+                      static_cast<float>(std::atof(options_.viewSpot.substr(comma + 1).c_str()))};
+            }
+            session_.DevTeleport(at, world_);
+            camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+        }
+        if (options_.openMap) states_.Push(GameState::WorldMap);
     }
     if (options_.vfxLab && !galleryActive_) SetUpVfxLab(options_.vfxLabPet);
     if (options_.openSettings && !galleryActive_) {
@@ -339,6 +365,7 @@ int Game::Run() {
         const bool inRun = states_.Contains(GameState::Playing);
         const bool frozen = inRun && (states_.Current() != GameState::Playing || (labActive_ && labPaused_));
         audio_.SetWorldPaused(frozen);
+        if (inRun && !frozen) ambient_.Update(dt, audio_, world_, camera_.Camera().target);
         audio_.Update(dt);
         if (inRun && states_.Current() != GameState::Playing) {
             // Window size / fullscreen changes made from Settings must re-centre the paused view.
@@ -487,6 +514,11 @@ void Game::HandleDevTools() {
     if (IsKeyPressed(KEY_F8)) session_.DevAddLevels(10, world_);
     if (IsKeyPressed(KEY_F9)) session_.DevAddPetLevels(1);
     if (IsKeyPressed(KEY_F10)) session_.DevAddPetLevels(5);
+    // Phase 4A biome rotation: F1 shift now, F2 reset the timer, F4 pause / resume it, F5 jump to the next layout.
+    if (IsKeyPressed(KEY_F1)) session_.DevForceShift(world_);
+    if (IsKeyPressed(KEY_F2)) session_.DevResetRotationTimer();
+    if (IsKeyPressed(KEY_F4)) session_.DevToggleRotationPause();
+    if (IsKeyPressed(KEY_F5)) session_.DevJumpRotation(world_, session_.RotationIndex() + 1);
 #endif
 }
 
@@ -518,6 +550,11 @@ void Game::Update(float dt) {
                 states_.Push(GameState::Crafting);
                 break;
             }
+            if (input_.IsPressed(Action::WorldMap) && !labActive_) {  // Phase 4A-2 (VFX Lab keeps M = mute)
+                session_.CancelAim();
+                states_.Push(GameState::WorldMap);
+                break;
+            }
             HandleDevTools();
             UpdateVfxLab();
             // VFX Lab: pause and slow motion apply to the whole simulation (gameplay + effects).
@@ -531,6 +568,9 @@ void Game::Update(float dt) {
             break;
         case GameState::Crafting:
             if (input_.IsPressed(Action::MenuBack) || input_.IsPressed(Action::Crafting)) states_.Pop();
+            break;
+        case GameState::WorldMap:
+            if (input_.IsPressed(Action::MenuBack) || input_.IsPressed(Action::WorldMap)) states_.Pop();
             break;
         case GameState::MainMenu:
         case GameState::StarterSelect:
@@ -583,15 +623,43 @@ void Game::UpdateGameplay(float dt) {
     frame.castMode = settings_.castWithIndicator ? CastMode::Indicator : CastMode::Instant;
 
     session_.Update(dt, frame, world_);
+    // --rotate-at-frame N: start a biome shift at that frame (screenshots of the transition).
+    if (options_.rotateAtFrame >= 0 && frameIndex_ == options_.rotateAtFrame) session_.DevForceShift(world_);
     camera_.Update(dt, session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+}
+
+void Game::SyncMinimap() {
+    // Phase 4A rotation: the next layout's map picture is baked on a worker thread as soon as the
+    // session has prepared that layout; it is uploaded when the shift ends.
+    if (session_.PreparedEcology() != nullptr && !mapJob_.valid() && mapJobIndex_ != session_.RotationIndex() + 1) {
+        mapJobIndex_ = session_.RotationIndex() + 1;
+        mapJob_ = std::async(std::launch::async, [terrain = &world_.GetTerrain(), bounds = world_.Bounds(), cfg = config_.world.terrain,
+                                                  assignment = session_.PendingAssignment(),
+                                                  trees = Minimap::TreesOf(*session_.PreparedEcology())]() {
+            return Minimap::Bake(*terrain, bounds, cfg, assignment, trees);
+        });
+    }
+    if (world_.ShiftRevision() == mapRevision_) return;
+    mapRevision_ = world_.ShiftRevision();
+    if (mapJob_.valid() && mapJobIndex_ == session_.RotationIndex()) {
+        minimap_.Upload(mapJob_.get());
+    } else {
+        if (mapJob_.valid()) mapJob_.wait();
+        mapJob_ = {};
+        minimap_.Upload(Minimap::Bake(world_.GetTerrain(), world_.Bounds(), config_.world.terrain, world_.GetTerrain().Assignment(),
+                                      Minimap::TreesOf(world_.Props())));
+    }
+    mapJob_ = {};
+    mapJobIndex_ = -1;
 }
 
 void Game::UpdateMenuCamera(float dt) {
     // Slow drift across the forest behind the main menu.
     const float t = time_ * config_.camera.menuDriftSpeed;
     const Vector2 c = world_.SpawnPoint();
-    const Vector2 focus{c.x + std::cos(t) * config_.world.width * 0.28f,
-                        c.y + std::sin(t * 0.73f) * config_.world.height * 0.22f};
+    // Phase 4A: the loop stays inside the Verdant Forest (the map is much larger than the forest).
+    const float r = config_.world.terrain.verdantRadius;
+    const Vector2 focus{c.x + std::cos(t) * r * 0.42f, c.y + std::sin(t * 0.73f) * r * 0.34f};
     menuCamera_.Update(dt * 0.5f, focus, world_.Bounds(), GetScreenWidth(), GetScreenHeight());
 }
 
@@ -657,7 +725,39 @@ void Game::Render(float dt) {
         info.particles = session_.Effects().AliveParticles();
         info.depletedNodes = session_.Resources().DepletedCount();
         info.cameraZoom = camera_.Camera().zoom;
+        info.rotationEnabled = session_.RotationEnabled();
+        if (info.debug) {
+            static const char* kPhase[3] = {"calm", "warning", "shifting"};
+            static const char* kShort[6] = {"Verdant", "Tundra", "Shadow", "Dunes", "Coast", "Inferno"};
+            static const char* kRegion[6] = {"centre", "N", "W", "E", "SE", "SW"};
+            const BiomeAssignment& a = world_.GetTerrain().Assignment();
+            info.rotationDebug[0] = TextFormat("Biome layout #%d  %s  %.0f s%s", session_.RotationIndex(),
+                                               kPhase[static_cast<int>(session_.RotationPhase())], session_.SecondsToShift(),
+                                               session_.RotationPaused() ? "  (paused)" : "");
+            info.rotationDebug[1] = TextFormat("%s:%s %s:%s %s:%s", kRegion[0], kShort[static_cast<int>(a[0])], kRegion[1],
+                                               kShort[static_cast<int>(a[1])], kRegion[2], kShort[static_cast<int>(a[2])]);
+            info.rotationDebug[2] = TextFormat("%s:%s %s:%s %s:%s   pending %s", kRegion[3], kShort[static_cast<int>(a[3])], kRegion[4],
+                                               kShort[static_cast<int>(a[4])], kRegion[5], kShort[static_cast<int>(a[5])],
+                                               world_.Settled() ? "0" : "yes");
+        }
         hud_.Draw(ctx, session_, info);
+        if (!labActive_) {
+            // Under the resources panel, the FPS badge and the region badge (HUD right column).
+            const float W = static_cast<float>(GetScreenWidth());
+            const float top = ctx.S(18.0f + 210.0f + 10.0f) + (settings_.showFps ? ctx.S(44.0f) : 0.0f) + ctx.S(36.0f + 18.0f) +
+                              (session_.RotationEnabled() ? ctx.S(42.0f) : 0.0f);
+            SyncMinimap();
+            const float size = ctx.S(178.0f);
+            Minimap::Markers m;
+            m.player = session_.GetPlayer().Position();
+            m.playerFacing = session_.GetPlayer().Facing();
+            m.hasPet = session_.HasPet() && !session_.ActivePet().IsKnockedOut();
+            if (m.hasPet) m.pet = session_.ActivePet().position;
+            m.camp = world_.SpawnPoint();
+            m.hasTraining = world_.HasTrainingGround();
+            m.training = world_.TrainingCenter();
+            minimap_.Draw(ctx, {W - ctx.S(24.0f) - size, top, size, size}, m, 3200.0f);
+        }
         if (labActive_) DrawVfxLabOverlay(ctx);
     }
 
@@ -697,6 +797,19 @@ void Game::Render(float dt) {
                 pending_ = Command::Craft;
                 pendingTool_ = result.tool;
             }
+            break;
+        }
+        case GameState::WorldMap: {
+            Minimap::Markers m;
+            m.player = session_.GetPlayer().Position();
+            m.playerFacing = session_.GetPlayer().Facing();
+            m.hasPet = session_.HasPet() && !session_.ActivePet().IsKnockedOut();
+            if (m.hasPet) m.pet = session_.ActivePet().position;
+            m.camp = world_.SpawnPoint();
+            m.hasTraining = world_.HasTrainingGround();
+            m.training = world_.TrainingCenter();
+            minimap_.UpdateFog(session_.Explored(), session_.ExploredColumns(), session_.ExploredRevision());
+            if (minimap_.DrawWorldMap(ctx, world_, session_, m)) pending_ = Command::CloseOverlay;
             break;
         }
         case GameState::Playing:

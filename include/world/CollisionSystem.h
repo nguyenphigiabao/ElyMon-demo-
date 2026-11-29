@@ -20,6 +20,8 @@ public:
     CollisionResult ResolveCircle(const World& world, Vector2& position, float radius, int iterations = 4);
     bool Overlaps(const World& world, Vector2 position, float radius, float tolerance = 0.0f);
     static void ClampToBounds(const World& world, Vector2& position, float radius);
+    // Deep water / forest edge (Phase 4A). Returns true if the circle was moved.
+    static bool PushOutOfTerrain(const World& world, Vector2& position, float radius);
 
 private:
     std::vector<int> scratch_;

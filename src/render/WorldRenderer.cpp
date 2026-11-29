@@ -31,12 +31,36 @@ const char* BaseSpriteId(PropKind kind) {
         case PropKind::Log: return sprites::kLog;
         case PropKind::Bush: return sprites::kBush;
         case PropKind::Rock: return sprites::kRock;
-        case PropKind::Tree: return sprites::kTree;
+        case PropKind::Tree:
+        case PropKind::WallTree: return sprites::kTree;
+        case PropKind::Reed: return sprites::kReed;
+        case PropKind::LilyPad: return sprites::kLilyPad;
+        case PropKind::BerryBush: return sprites::kBerryBush;
         default: return nullptr;
     }
 }
 
 constexpr Color kDebugCollider{255, 64, 64, 255};
+
+// Small deterministic RNG for the ambient life (visual only).
+float AmbientRand(std::uint32_t& state) {
+    state = state * 1664525u + 1013904223u;
+    return static_cast<float>((state >> 8) & 0xFFFFFFu) / static_cast<float>(0xFFFFFFu);
+}
+
+// A prop is drawn while it stands, or while a biome shift grows / withers it.
+bool Standing(const WorldProp& p) { return p.active || p.shift != PropShift::None; }
+
+// Biome shift: a growing prop rises from small, a withering one shrinks away.
+WorldProp Faded(const WorldProp& p) {
+    if (p.fade >= 0.999f) return p;
+    WorldProp q = p;
+    const float t = Clamp(p.fade, 0.0f, 1.0f);
+    const float k = 0.3f + 0.7f * (1.0f - (1.0f - t) * (1.0f - t));
+    q.radius *= k;
+    q.colliderRadius *= k;
+    return q;
+}
 
 float Segment(float p, float a, float b) { return Clamp((p - a) / (b - a), 0.0f, 1.0f); }
 float EaseOut(float t) { return 1.0f - (1.0f - t) * (1.0f - t); }
@@ -83,6 +107,19 @@ void WorldRenderer::Init(const AssetManager& assets, const GreenForestConfig& fo
     shadow_ = assets.Find(sprites::kShadow);
     softGlow_ = assets.Find(sprites::kSoftGlow);
     trunk_ = assets.Find(sprites::kTreeTrunk);
+    birchTrunk_ = assets.Find(sprites::kTreeTrunkBirch);
+    for (int v = 0; v < 2; ++v) fallingLeaf_[static_cast<std::size_t>(v)] = assets.Find(sprites::Variant(sprites::kFallingLeaf, v));
+    for (int v = 0; v < 3; ++v) butterflyWing_[static_cast<std::size_t>(v)] = assets.Find(sprites::Variant(sprites::kButterflyWing, v));
+    scenery_.clear();
+    for (const SceneryDef& def : SceneryTable()) {
+        ScenerySprites s;
+        s.variants.fill(kInvalidSprite);
+        for (int v = 0; v < def.variants && v < 4; ++v) s.variants[static_cast<std::size_t>(v)] = assets.Find(sprites::Variant(def.sprite, v));
+        if (def.trunk != nullptr) s.trunk = assets.Find(def.trunk);
+        scenery_.push_back(s);
+    }
+    snowflake_ = assets.Find("effects/snowflake_0");
+    seagull_ = assets.Find("effects/seagull_0");
     playerBody_ = assets.Find(sprites::kPlayerBody);
     playerHandLeft_ = assets.Find(sprites::kPlayerHandLeft);
     playerHandRight_ = assets.Find(sprites::kPlayerHandRight);
@@ -97,7 +134,7 @@ void WorldRenderer::Init(const AssetManager& assets, const GreenForestConfig& fo
         }
         const char* base = BaseSpriteId(kind);
         if (base == nullptr) continue;
-        for (int v = 0; v < VariantCount(kind) && v < 3; ++v) {
+        for (int v = 0; v < VariantCount(kind) && v < 4; ++v) {
             slots[static_cast<std::size_t>(v)] = assets.Find(sprites::Variant(base, v));
         }
     }
@@ -111,6 +148,10 @@ void WorldRenderer::Init(const AssetManager& assets, const GreenForestConfig& fo
 }
 
 SpriteHandle WorldRenderer::PropSprite(const WorldProp& prop) const {
+    if (prop.kind == PropKind::Scenery) {
+        if (prop.style >= scenery_.size()) return kInvalidSprite;
+        return scenery_[prop.style].variants[std::min<std::size_t>(prop.variant, 3)];
+    }
     const auto& slots = propSprites_[static_cast<std::size_t>(prop.kind)];
     return slots[std::min<std::size_t>(prop.variant, slots.size() - 1)];
 }
@@ -128,15 +169,22 @@ void WorldRenderer::DrawGroundProp(const WorldProp& prop, float time) {
             break;
         }
         case PropKind::LeafDecal:
-            DrawSprite(sprite, prop.position, prop.radius, prop.rotation, gfx::WithAlpha(WHITE, forest_.leafDecalAlpha));
+            DrawSprite(sprite, prop.position, prop.radius, prop.rotation, gfx::WithAlpha(WHITE, forest_.leafDecalAlpha * drawAlpha_));
             break;
         case PropKind::GrassTuft: {
             const float sway = std::sin(time * 1.6f + prop.phase) * 4.0f;
-            DrawSprite(sprite, prop.position, prop.radius, prop.rotation + sway, WHITE);
+            DrawSprite(sprite, prop.position, prop.radius, prop.rotation + sway, gfx::WithAlpha(WHITE, drawAlpha_));
+            break;
+        }
+        case PropKind::LilyPad: {
+            // Pads drift and turn a little on the water.
+            const float turn = std::sin(time * 0.45f + prop.phase) * 6.0f;
+            const Vector2 bob{std::sin(time * 0.6f + prop.phase) * 1.5f, std::cos(time * 0.5f + prop.phase) * 1.2f};
+            DrawSprite(sprite, Add(prop.position, bob), prop.radius, prop.rotation + turn, gfx::WithAlpha(WHITE, drawAlpha_));
             break;
         }
         default:
-            DrawSprite(sprite, prop.position, prop.radius, prop.rotation, WHITE);
+            DrawSprite(sprite, prop.position, prop.radius, prop.rotation, gfx::WithAlpha(WHITE, drawAlpha_));
             break;
     }
 }
@@ -179,17 +227,30 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
 
     BeginMode2D(camera.RenderCamera());  // shaken view for drawing only
 
-    // 1. Ground
+    // 1. Ground: terrain shader (Phase 4A) or the old flat colour if shaders are unavailable.
     const Rectangle bounds = world.Bounds();
-    DrawRectangleRec(bounds, forest_.groundColor);
-    for (const PropKind pass : {PropKind::GroundPatch, PropKind::LeafDecal, PropKind::Pebble, PropKind::GrassTuft,
-                                PropKind::Flower}) {
+    if (ground_.Ready()) {
+        ground_.Draw(Expand(view, 64.0f), time);
+    } else {
+        DrawRectangleRec(bounds, forest_.groundColor);
+    }
+    for (const PropKind pass : {PropKind::GroundPatch, PropKind::LilyPad, PropKind::LeafDecal, PropKind::Pebble,
+                                PropKind::GrassTuft, PropKind::Flower}) {
         for (int id : visible_) {
             const WorldProp& p = props[static_cast<std::size_t>(id)];
-            if (p.kind == pass) DrawGroundProp(p, time);
+            if (p.kind != pass || p.fade <= 0.01f) continue;
+            drawAlpha_ = p.fade;
+            DrawGroundProp(Faded(p), time);
         }
     }
-    DrawRectangleLinesEx(Expand(bounds, 9.0f), 18.0f, forest_.borderColor);
+    for (int id : visible_) {
+        const WorldProp& p = props[static_cast<std::size_t>(id)];
+        if (p.kind != PropKind::Scenery || Scenery(p.style).layer != SceneryLayer::Ground || p.fade <= 0.01f) continue;
+        drawAlpha_ = p.fade;
+        DrawScenery(Faded(p), time, SceneryLayer::Ground);
+    }
+    drawAlpha_ = 1.0f;
+    if (!ground_.Ready()) DrawRectangleLinesEx(Expand(bounds, 9.0f), 18.0f, forest_.borderColor);
     if (world.HasTrainingGround()) DrawTrainingGround(world, scene.font);
     if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Ground);  // scorch marks, frost, puddles
     if (scene.session != nullptr) {
@@ -201,8 +262,13 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     // 2. Soft shadows (light comes from the top-left)
     for (int id : visible_) {
         const WorldProp& p = props[static_cast<std::size_t>(id)];
-        DrawPropShadow(p, growScale(nodeOf(id)));
+        if (p.fade <= 0.01f) continue;
+        drawAlpha_ = p.fade;
+        const ResourceNode* node = nodeOf(id);
+        if (p.kind == PropKind::Scenery && node != nullptr && node->depleted) continue;
+        DrawPropShadow(Faded(p), growScale(node));
     }
+    drawAlpha_ = 1.0f;
     if (player != nullptr) {
         DrawShadow({player->Position().x + 5.0f, player->Position().y + 8.0f}, player->Radius() * 1.3f, 0.30f);
     }
@@ -215,8 +281,32 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     for (int id : visible_) {
         const WorldProp& p = props[static_cast<std::size_t>(id)];
         const ResourceNode* node = nodeOf(id);
-        DrawObjectProp(p, Add(p.position, shakeOffset(node)), growScale(node), time);
+        if (p.fade <= 0.01f) continue;
+        drawAlpha_ = p.fade;
+        WorldProp q = Faded(p);
+        if (p.kind == PropKind::Scenery) {
+            // Biome trees and rocks are resource nodes too (R3): shake when hit, grow back after respawn.
+            q.position = Add(q.position, shakeOffset(node));
+            q.radius *= growScale(node);
+            DrawScenery(q, time, SceneryLayer::Object, 1.0f, node != nullptr && node->depleted);
+            continue;
+        }
+        DrawObjectProp(q, Add(q.position, shakeOffset(node)), growScale(node), time);
     }
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int id : visible_) {
+        const WorldProp& p = props[static_cast<std::size_t>(id)];
+        if (p.kind != PropKind::Scenery || Scenery(p.style).glow.a == 0 || p.fade <= 0.01f) continue;
+        const ResourceNode* node = nodeOf(id);
+        if (node != nullptr && node->depleted) continue;
+        drawAlpha_ = p.fade;
+        DrawSceneryGlow(Faded(p), time);
+    }
+    EndBlendMode();
+    drawAlpha_ = 1.0f;
+
+    UpdateAmbient(world, view, dt);
+    DrawButterflies(time);
 
     // 4. Training targets, pet, player, projectiles, particles and pulses
     if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Under);
@@ -242,8 +332,10 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     const float fadeStep = dt * 4.0f;
     for (int id : visible_) {
         const WorldProp& p = props[static_cast<std::size_t>(id)];
-        if (p.kind != PropKind::Tree || !p.active) continue;
+        const bool sceneryCanopy = p.kind == PropKind::Scenery && Scenery(p.style).layer == SceneryLayer::Canopy;
+        if ((p.kind != PropKind::Tree && p.kind != PropKind::WallTree && !sceneryCanopy) || !Standing(p) || p.fade <= 0.01f) continue;
         const ResourceNode* node = nodeOf(id);
+        if (node != nullptr && node->depleted) continue;
         float target = 1.0f;
         if (player != nullptr) {
             const float reach = p.radius * 0.9f + player->Radius() * 0.5f;
@@ -251,9 +343,20 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
         }
         float& alpha = canopyAlpha_[static_cast<std::size_t>(id)];
         alpha = Approach(alpha, target, fadeStep);
+        const WorldProp q = Faded(p);
+        if (sceneryCanopy) {
+            WorldProp s = q;
+            s.position = Add(s.position, Scale(shakeOffset(node), 0.6f));
+            s.radius *= growScale(node);
+            DrawScenery(s, time, SceneryLayer::Canopy, alpha * p.fade);
+            continue;
+        }
         const float shake = node != nullptr ? node->shake : 0.0f;
-        DrawCanopy(p, Add(p.position, Scale(shakeOffset(node), 0.6f)), growScale(node), alpha, time, shake);
+        DrawCanopy(q, Add(q.position, Scale(shakeOffset(node), 0.6f)), growScale(node), alpha * p.fade, time, shake);
     }
+    DrawLeaves();
+    UpdateMotes(world, view, dt);
+    DrawMotes(time);
 
     // 6. Big flashes above the canopy, then health bars and floating "+3 Wood" texts.
     if (scene.session != nullptr) DrawIgnitedProps(*scene.session, world);
@@ -274,42 +377,69 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
             DrawCircleLines(static_cast<int>(player->Position().x), static_cast<int>(player->Position().y),
                             player->Radius(), YELLOW);
         }
+        // Phase 4A: areas a biome shift keeps free of new obstacles (camp, Training Ground, landmarks).
+        for (const ClearCircle& c : world.ProtectedAreas()) {
+            DrawRing(c.center, c.radius - 4.0f, c.radius, 0.0f, 360.0f, 64, Color{255, 210, 90, 160});
+        }
     }
 
     EndMode2D();
+    DrawAtmosphere(world, camera);
 }
 
 void WorldRenderer::DrawPropShadow(const WorldProp& p, float g) {
-    if (!p.active && p.kind != PropKind::Tree) return;
+    if (!Standing(p) && p.kind != PropKind::Tree) return;
+    const float a = drawAlpha_;
     switch (p.kind) {
         case PropKind::Tree:
-            if (p.active) {
-                DrawShadow({p.position.x + p.radius * 0.10f, p.position.y + p.radius * 0.14f}, p.radius * 1.05f * g, 0.26f);
+            if (Standing(p)) {
+                DrawShadow({p.position.x + p.radius * 0.10f, p.position.y + p.radius * 0.14f}, p.radius * 1.05f * g, 0.26f * a);
             }
             break;
         case PropKind::Rock:
-            DrawShadow({p.position.x + p.radius * 0.14f, p.position.y + p.radius * 0.18f}, p.radius * 1.15f * g, 0.32f);
+            DrawShadow({p.position.x + p.radius * 0.14f, p.position.y + p.radius * 0.18f}, p.radius * 1.15f * g, 0.32f * a);
             break;
         case PropKind::Bush:
+        case PropKind::BerryBush:
         case PropKind::Log:
-            DrawShadow({p.position.x + p.radius * 0.10f, p.position.y + p.radius * 0.14f}, p.radius * 1.1f * g, 0.22f);
+            DrawShadow({p.position.x + p.radius * 0.10f, p.position.y + p.radius * 0.14f}, p.radius * 1.1f * g, 0.22f * a);
             break;
+        case PropKind::WallTree:
+            DrawShadow({p.position.x + p.radius * 0.10f, p.position.y + p.radius * 0.14f}, p.radius * 1.05f, 0.30f * a);
+            break;
+        case PropKind::Reed:
+            DrawShadow({p.position.x + p.radius * 0.12f, p.position.y + p.radius * 0.16f}, p.radius * 0.8f, 0.16f * a);
+            break;
+        case PropKind::Scenery: {
+            const SceneryDef& def = Scenery(p.style);
+            if (def.layer == SceneryLayer::Ground) break;
+            const float k = def.layer == SceneryLayer::Canopy ? 1.05f : 1.12f;
+            DrawShadow({p.position.x + p.radius * 0.12f, p.position.y + p.radius * 0.16f}, p.radius * k * g,
+                       (def.layer == SceneryLayer::Canopy ? 0.26f : 0.28f) * a);
+            break;
+        }
         default: break;
     }
 }
 
 void WorldRenderer::DrawObjectProp(const WorldProp& p, Vector2 pos, float g, float time) {
-    if (p.kind == PropKind::Bush) {
+    if (p.kind == PropKind::Bush || p.kind == PropKind::BerryBush) {
         const float breathe = 1.0f + 0.02f * std::sin(time * 1.3f + p.phase);
-        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius * breathe, 0.0f, WHITE);
-    } else if (p.kind == PropKind::Rock && p.active) {
-        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius * g, 0.0f, WHITE);
-    } else if (p.kind == PropKind::Log && p.active) {
-        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius * g, p.rotation, WHITE);
+        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius * breathe, 0.0f, gfx::WithAlpha(WHITE, drawAlpha_));
+    } else if (p.kind == PropKind::Reed) {
+        // Reeds bend in the breeze; a second, faster ripple keeps them alive.
+        const float sway = std::sin(time * 1.1f + p.phase) * 5.0f + std::sin(time * 2.7f + p.phase * 2.0f) * 1.5f;
+        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius, p.rotation + sway, gfx::WithAlpha(WHITE, drawAlpha_));
+    } else if (p.kind == PropKind::Rock && Standing(p)) {
+        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius * g, 0.0f, gfx::WithAlpha(WHITE, drawAlpha_));
+    } else if (p.kind == PropKind::Log && Standing(p)) {
+        DrawSprite(assets_->Get(PropSprite(p)), pos, p.radius * g, p.rotation, gfx::WithAlpha(WHITE, drawAlpha_));
     } else if (p.kind == PropKind::Tree) {
         // A chopped tree leaves its stump until it grows back.
-        const Color tint = p.active ? WHITE : Color{190, 175, 160, 255};
-        DrawSprite(assets_->Get(trunk_), pos, p.colliderRadius * (p.active ? 1.1f : 0.9f), p.rotation, tint);
+        const bool standing = Standing(p);
+        const Color tint = standing ? WHITE : Color{190, 175, 160, 255};
+        const SpriteHandle trunk = p.variant == 3 && birchTrunk_ != kInvalidSprite ? birchTrunk_ : trunk_;
+        DrawSprite(assets_->Get(trunk), pos, p.colliderRadius * (standing ? 1.1f : 0.9f), p.rotation, gfx::WithAlpha(tint, drawAlpha_));
     }
 }
 
@@ -320,7 +450,283 @@ void WorldRenderer::DrawCanopy(const WorldProp& p, Vector2 pos, float g, float a
     float sway = wind * 1.0f + shake * 6.0f * std::sin(time * 45.0f);
     const Vector2 drift{wind * p.radius * 0.012f, std::sin(time * 0.9f + p.phase * 1.3f) * p.radius * 0.006f};
     const float breathe = 1.0f + 0.008f * std::sin(time * 1.1f + p.phase);
-    DrawSprite(assets_->Get(PropSprite(p)), Add(pos, drift), p.radius * g * breathe, sway, gfx::WithAlpha(WHITE, alpha));
+    // The deep forest past the edge is a little darker, so the playable forest reads as lit.
+    const Color tint = p.kind == PropKind::WallTree ? Color{118, 108, 150, 255} : WHITE;  // Shadow Woods border
+    DrawSprite(assets_->Get(PropSprite(p)), Add(pos, drift), p.radius * g * breathe, sway, gfx::WithAlpha(tint, alpha));
+}
+
+void WorldRenderer::DrawScenery(const WorldProp& p, float time, SceneryLayer layer, float alpha, bool depleted) {
+    const SceneryDef& def = Scenery(p.style);
+    if (p.style >= scenery_.size()) return;
+    const Sprite& sprite = assets_->Get(PropSprite(p));
+    float rotation = p.rotation;
+    float radius = p.radius;
+    Vector2 pos = p.position;
+    switch (def.anim) {
+        case SceneryAnim::Sway:
+            rotation += std::sin(time * (def.layer == SceneryLayer::Canopy ? 0.7f : 1.4f) + p.phase) *
+                        (def.layer == SceneryLayer::Canopy ? 1.0f : 4.0f);
+            if (def.layer == SceneryLayer::Canopy) pos.x += std::sin(time * 0.7f + p.phase) * p.radius * 0.012f;
+            break;
+        case SceneryAnim::Breathe: radius *= 1.0f + 0.02f * std::sin(time * 1.3f + p.phase); break;
+        case SceneryAnim::Bob: pos.y += std::sin(time * 1.2f + p.phase) * 1.5f; break;
+        default: break;
+    }
+    Color tint = WHITE;
+    if (def.water == SceneryWater::Shallow) tint = Color{196, 228, 236, 225};  // seen through shallow water
+    if (layer == SceneryLayer::Object && def.layer == SceneryLayer::Canopy) {
+        // Ground level of a canopy prop: its trunk / stem (a cut stump while the node regrows).
+        const ScenerySprites& s = scenery_[p.style];
+        const Color trunkTint = depleted ? Color{190, 175, 160, 255} : WHITE;
+        if (s.trunk != kInvalidSprite) {
+            DrawSprite(assets_->Get(s.trunk), p.position, (p.colliderRadius * 1.15f + 6.0f) * (depleted ? 0.85f : 1.0f), p.rotation,
+                       gfx::WithAlpha(trunkTint, drawAlpha_));
+        }
+        return;
+    }
+    if (layer != def.layer || depleted) return;  // a used-up biome rock is gone until it respawns
+    DrawSprite(sprite, pos, radius, rotation, gfx::WithAlpha(tint, (tint.a / 255.0f) * alpha * drawAlpha_));
+}
+
+void WorldRenderer::DrawSceneryGlow(const WorldProp& p, float time) {
+    const SceneryDef& def = Scenery(p.style);
+    const float pulse = def.anim == SceneryAnim::Pulse ? 0.75f + 0.25f * std::sin(time * 2.1f + p.phase) : 1.0f;
+    const float a = (def.glow.a / 255.0f) * pulse * drawAlpha_;
+    DrawSprite(assets_->Get(softGlow_), p.position, p.radius * 1.7f, 0.0f, gfx::WithAlpha(def.glow, a));
+}
+
+void WorldRenderer::UpdateMotes(const World& world, Rectangle view, float dt) {
+    dt = std::min(dt, 0.1f);
+    const Terrain& t = world.GetTerrain();
+    for (Mote& m : motes_) {
+        m.life -= dt;
+        m.phase += dt;
+        switch (m.kind) {
+            case MoteKind::Snow: m.velocity.x = 26.0f + 18.0f * std::sin(m.phase * 0.9f + m.size); break;
+            case MoteKind::Firefly:
+            case MoteKind::Spore: m.velocity = Rotate(m.velocity, (AmbientRand(ambientRng_) - 0.5f) * 3.0f * dt); break;
+            case MoteKind::Ember: m.velocity.x += std::sin(m.phase * 2.0f + m.size) * 20.0f * dt; break;
+            default: break;
+        }
+        m.position = Add(m.position, Scale(m.velocity, dt));
+    }
+    motes_.erase(std::remove_if(motes_.begin(), motes_.end(), [](const Mote& m) { return m.life <= 0.0f; }), motes_.end());
+    if (!t.Valid()) return;
+    // Spawn at random points of the view; the biome there decides what drifts through the air.
+    moteSpawn_ += dt * 70.0f;
+    while (moteSpawn_ >= 1.0f && motes_.size() < 170) {
+        moteSpawn_ -= 1.0f;
+        const Vector2 p{view.x - 100.0f + (view.width + 200.0f) * AmbientRand(ambientRng_),
+                        view.y - 100.0f + (view.height + 200.0f) * AmbientRand(ambientRng_)};
+        const float r = AmbientRand(ambientRng_);
+        Mote m;
+        m.position = p;
+        m.phase = AmbientRand(ambientRng_) * 10.0f;
+        if (r < t.BiomeWeight(p, Biome::FrozenTundra) * 0.9f) {
+            m.kind = MoteKind::Snow;
+            m.velocity = {30.0f, 60.0f + 40.0f * AmbientRand(ambientRng_)};
+            m.size = 3.5f + 3.0f * AmbientRand(ambientRng_);
+            m.maxLife = m.life = 5.0f + 3.0f * AmbientRand(ambientRng_);
+        } else if (r < t.BiomeWeight(p, Biome::ShadowWoods) * 0.45f) {
+            m.kind = AmbientRand(ambientRng_) < 0.6f ? MoteKind::Firefly : MoteKind::Spore;
+            m.velocity = Scale(FromAngle(AmbientRand(ambientRng_) * kTau), 14.0f + 12.0f * AmbientRand(ambientRng_));
+            m.size = m.kind == MoteKind::Firefly ? 3.0f : 2.4f;
+            m.maxLife = m.life = 4.0f + 4.0f * AmbientRand(ambientRng_);
+        } else if (r < t.BiomeWeight(p, Biome::GoldenDunes) * 0.35f && t.Water(p) < -40.0f) {
+            m.kind = MoteKind::Sand;
+            m.velocity = {220.0f + 120.0f * AmbientRand(ambientRng_), 18.0f * (AmbientRand(ambientRng_) - 0.5f)};
+            m.size = 10.0f + 16.0f * AmbientRand(ambientRng_);
+            m.maxLife = m.life = 0.8f + 0.8f * AmbientRand(ambientRng_);
+        } else if (r < t.BiomeWeight(p, Biome::InfernoHighlands) * 0.55f) {
+            m.kind = AmbientRand(ambientRng_) < 0.55f ? MoteKind::Ember : MoteKind::Ash;
+            m.velocity = m.kind == MoteKind::Ember ? Vector2{8.0f, -50.0f - 40.0f * AmbientRand(ambientRng_)}
+                                                   : Vector2{18.0f, 24.0f + 14.0f * AmbientRand(ambientRng_)};
+            m.size = m.kind == MoteKind::Ember ? 2.6f + 2.0f * AmbientRand(ambientRng_) : 2.4f + 1.6f * AmbientRand(ambientRng_);
+            m.maxLife = m.life = 3.0f + 3.0f * AmbientRand(ambientRng_);
+        } else if (r < t.BiomeWeight(p, Biome::AzureCoast) * 0.012f) {
+            m.kind = MoteKind::Gull;
+            m.position = {view.x - 60.0f, view.y + view.height * AmbientRand(ambientRng_)};
+            m.velocity = {150.0f + 50.0f * AmbientRand(ambientRng_), -20.0f + 40.0f * AmbientRand(ambientRng_)};
+            m.size = 16.0f;
+            m.maxLife = m.life = (view.width + 120.0f) / m.velocity.x;
+        } else {
+            continue;
+        }
+        motes_.push_back(m);
+    }
+    moteSpawn_ = std::min(moteSpawn_, 3.0f);
+}
+
+void WorldRenderer::DrawMotes(float time) {
+    (void)time;
+    // Shadows of the gulls on the ground first.
+    for (const Mote& m : motes_) {
+        if (m.kind == MoteKind::Gull) DrawShadow({m.position.x + 40.0f, m.position.y + 70.0f}, 14.0f, 0.14f);
+    }
+    for (const Mote& m : motes_) {
+        const float age = m.maxLife - m.life;
+        const float alpha = std::min(1.0f, std::min(age * 2.0f, m.life * 1.5f));
+        switch (m.kind) {
+            case MoteKind::Snow:
+                DrawSprite(assets_->Get(snowflake_), m.position, m.size, m.phase * 40.0f, gfx::WithAlpha(WHITE, 0.9f * alpha));
+                break;
+            case MoteKind::Sand:
+                DrawLineEx(m.position, Add(m.position, {-m.size, 0.0f}), 2.0f, Color{246, 220, 160, static_cast<unsigned char>(110 * alpha)});
+                break;
+            case MoteKind::Ash:
+                DrawCircleV(m.position, m.size, Color{96, 90, 92, static_cast<unsigned char>(170 * alpha)});
+                break;
+            case MoteKind::Gull: {
+                const float flap = 0.75f + 0.25f * std::sin(m.phase * 4.0f);
+                DrawSpriteEx(assets_->Get(seagull_), m.position, m.size, std::atan2(m.velocity.y, m.velocity.x) * kRadToDeg,
+                             gfx::WithAlpha(WHITE, alpha), 1.0f, flap);
+                break;
+            }
+            default: break;
+        }
+    }
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (const Mote& m : motes_) {
+        const float age = m.maxLife - m.life;
+        const float alpha = std::min(1.0f, std::min(age * 2.0f, m.life * 1.5f));
+        Color glow{0, 0, 0, 0};
+        float pulse = 1.0f;
+        switch (m.kind) {
+            case MoteKind::Firefly:
+                glow = Color{210, 255, 140, 255};
+                pulse = 0.45f + 0.55f * std::fabs(std::sin(m.phase * 2.2f));
+                break;
+            case MoteKind::Spore: glow = Color{190, 130, 255, 255}; break;
+            case MoteKind::Ember: glow = Color{255, 150, 60, 255}; break;
+            default: continue;
+        }
+        DrawSprite(assets_->Get(softGlow_), m.position, m.size * 4.0f, 0.0f, gfx::WithAlpha(glow, 0.45f * alpha * pulse));
+        DrawCircleV(m.position, m.size * 0.6f, gfx::WithAlpha(glow, alpha * pulse));
+    }
+    EndBlendMode();
+}
+
+void WorldRenderer::DrawAtmosphere(const World& world, const CameraController& camera) {
+    // Each biome has its own light: a soft colour wash over the whole view (presentation only).
+    const Terrain& t = world.GetTerrain();
+    if (!t.Valid()) return;
+    const Vector2 c = camera.Camera().target;
+    struct Wash {
+        Biome biome;
+        Color color;
+        float alpha;
+    };
+    const Wash washes[] = {{Biome::ShadowWoods, {46, 22, 92, 255}, 0.20f},
+                           {Biome::InfernoHighlands, {150, 46, 12, 255}, 0.11f},
+                           {Biome::FrozenTundra, {190, 222, 255, 255}, 0.07f},
+                           {Biome::GoldenDunes, {255, 214, 140, 255}, 0.06f}};
+    for (const Wash& w : washes) {
+        const float weight = t.BiomeWeight(c, w.biome);
+        if (weight > 0.01f) {
+            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), gfx::WithAlpha(w.color, w.alpha * weight));
+        }
+    }
+}
+
+void WorldRenderer::UpdateAmbient(const World& world, Rectangle view, float dt) {
+    dt = std::min(dt, 0.1f);
+    const Terrain& terrain = world.GetTerrain();
+    // Leaves: a few at a time, from canopies on screen.
+    for (FallingLeaf& l : leaves_) {
+        l.life -= dt;
+        l.position = Add(l.position, Scale(l.drift, dt));
+        l.drift.x += std::sin(l.life * 2.3f + l.spin) * 18.0f * dt;
+        l.angle += l.spin * dt;
+    }
+    leaves_.erase(std::remove_if(leaves_.begin(), leaves_.end(), [](const FallingLeaf& l) { return l.life <= 0.0f; }),
+                  leaves_.end());
+    int canopies = 0;
+    for (int id : visible_) {
+        const WorldProp& p = world.Props()[static_cast<std::size_t>(id)];
+        if ((p.kind == PropKind::Tree || p.kind == PropKind::WallTree) && p.active) ++canopies;
+    }
+    leafSpawn_ += dt * std::min(6.0f, 0.12f * static_cast<float>(canopies));
+    while (leafSpawn_ >= 1.0f && leaves_.size() < 36 && canopies > 0) {
+        leafSpawn_ -= 1.0f;
+        int pick = static_cast<int>(AmbientRand(ambientRng_) * static_cast<float>(canopies));
+        for (int id : visible_) {
+            const WorldProp& p = world.Props()[static_cast<std::size_t>(id)];
+            if ((p.kind != PropKind::Tree && p.kind != PropKind::WallTree) || !p.active || pick-- > 0) continue;
+            FallingLeaf l;
+            const float a = AmbientRand(ambientRng_) * kTau;
+            l.position = Add(p.position, Scale(FromAngle(a), p.radius * (0.3f + 0.6f * AmbientRand(ambientRng_))));
+            l.drift = {14.0f + 22.0f * AmbientRand(ambientRng_), 26.0f + 20.0f * AmbientRand(ambientRng_)};
+            l.maxLife = l.life = 3.2f + 2.0f * AmbientRand(ambientRng_);
+            l.spin = (AmbientRand(ambientRng_) - 0.5f) * 3.0f;
+            l.angle = AmbientRand(ambientRng_) * 360.0f;
+            l.size = 7.0f + 3.0f * AmbientRand(ambientRng_);
+            l.variant = AmbientRand(ambientRng_) < 0.75f ? 0 : 1;
+            leaves_.push_back(l);
+            break;
+        }
+    }
+    leafSpawn_ = std::min(leafSpawn_, 2.0f);
+
+    // Butterflies: wander over open meadows on screen, never over water.
+    for (Butterfly& b : butterflies_) {
+        b.life -= dt;
+        b.turn += (AmbientRand(ambientRng_) - 0.5f) * 6.0f * dt;
+        b.turn = Clamp(b.turn, -1.6f, 1.6f);
+        b.velocity = Rotate(b.velocity, b.turn * dt);
+        Vector2 next = Add(b.position, Scale(b.velocity, dt));
+        if (terrain.Valid() && (terrain.Water(next) > -20.0f || terrain.Edge(next) < 80.0f ||
+                                terrain.BiomeWeight(next, Biome::VerdantForest) < 0.5f)) {
+            b.velocity = Scale(b.velocity, -1.0f);
+            next = b.position;
+        }
+        b.position = next;
+        b.phase += dt;
+    }
+    butterflies_.erase(std::remove_if(butterflies_.begin(), butterflies_.end(),
+                                      [&](const Butterfly& b) {
+                                          return b.life <= 0.0f || !RectsOverlap(Expand(view, 300.0f), {b.position.x, b.position.y, 1.0f, 1.0f});
+                                      }),
+                       butterflies_.end());
+    butterflySpawn_ += dt * 0.35f;
+    if (butterflySpawn_ >= 1.0f && butterflies_.size() < 5) {
+        butterflySpawn_ = 0.0f;
+        const Vector2 p{view.x + view.width * AmbientRand(ambientRng_), view.y + view.height * AmbientRand(ambientRng_)};
+        if (!terrain.Valid() || (terrain.Forest(p) < 0.35f && terrain.Water(p) < -60.0f && terrain.Edge(p) > 150.0f &&
+                                 terrain.BiomeWeight(p, Biome::VerdantForest) > 0.7f)) {
+            Butterfly b;
+            b.position = p;
+            b.velocity = Scale(FromAngle(AmbientRand(ambientRng_) * kTau), 38.0f + 20.0f * AmbientRand(ambientRng_));
+            b.maxLife = b.life = 10.0f + 8.0f * AmbientRand(ambientRng_);
+            b.phase = AmbientRand(ambientRng_) * 10.0f;
+            b.variant = static_cast<int>(AmbientRand(ambientRng_) * 2.99f);
+            butterflies_.push_back(b);
+        }
+    }
+}
+
+void WorldRenderer::DrawLeaves() {
+    for (const FallingLeaf& l : leaves_) {
+        const float age = 1.0f - l.life / l.maxLife;
+        const float alpha = std::min(1.0f, std::min(age * 6.0f, l.life * 1.6f));
+        const Sprite& sprite = assets_->Get(fallingLeaf_[static_cast<std::size_t>(l.variant)]);
+        // The leaf tumbles: its width breathes as it flips over.
+        const float flip = 0.35f + 0.65f * std::fabs(std::cos(l.angle * 0.035f));
+        DrawShadow({l.position.x + 10.0f * (1.0f - age), l.position.y + 18.0f * (1.0f - age)}, l.size * 0.9f, 0.10f * alpha);
+        DrawSpriteEx(sprite, l.position, l.size, l.angle, gfx::WithAlpha(WHITE, alpha), 1.0f, flip);
+    }
+}
+
+void WorldRenderer::DrawButterflies(float time) {
+    (void)time;
+    for (const Butterfly& b : butterflies_) {
+        const float alpha = std::min(1.0f, std::min((b.maxLife - b.life) * 1.5f, b.life * 1.5f));
+        const float heading = std::atan2(b.velocity.y, b.velocity.x) * kRadToDeg;
+        const float flap = 0.25f + 0.75f * std::fabs(std::sin(b.phase * 11.0f));
+        const Vector2 hover{0.0f, -6.0f - 3.0f * std::sin(b.phase * 3.0f)};
+        DrawShadow({b.position.x + 6.0f, b.position.y + 10.0f}, 6.0f, 0.12f * alpha);
+        const Sprite& sprite = assets_->Get(butterflyWing_[static_cast<std::size_t>(b.variant)]);
+        DrawSpriteEx(sprite, Add(b.position, hover), 9.0f, heading, gfx::WithAlpha(WHITE, alpha), 1.0f, flap);
+    }
 }
 
 void WorldRenderer::PreviewProp(const WorldProp& p, float time, bool withShadow) {
@@ -330,12 +736,24 @@ void WorldRenderer::PreviewProp(const WorldProp& p, float time, bool withShadow)
         case PropKind::LeafDecal:
         case PropKind::GrassTuft:
         case PropKind::Flower:
+        case PropKind::LilyPad:
         case PropKind::Pebble: DrawGroundProp(p, time); return;
         default: break;
     }
     if (withShadow) DrawPropShadow(p, 1.0f);
+    if (p.kind == PropKind::Scenery) {
+        DrawScenery(p, time, SceneryLayer::Ground);
+        DrawScenery(p, time, SceneryLayer::Object);
+        DrawScenery(p, time, SceneryLayer::Canopy);
+        if (Scenery(p.style).glow.a > 0) {
+            BeginBlendMode(BLEND_ADDITIVE);
+            DrawSceneryGlow(p, time);
+            EndBlendMode();
+        }
+        return;
+    }
     DrawObjectProp(p, p.position, 1.0f, time);
-    if (p.kind == PropKind::Tree && p.active) DrawCanopy(p, p.position, 1.0f, 1.0f, time, 0.0f);
+    if ((p.kind == PropKind::Tree || p.kind == PropKind::WallTree) && p.active) DrawCanopy(p, p.position, 1.0f, 1.0f, time, 0.0f);
 }
 
 void WorldRenderer::PreviewPlayer(const Player& player, HeldItem item, int tier, float time) {

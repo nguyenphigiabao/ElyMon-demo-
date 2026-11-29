@@ -1,8 +1,10 @@
 #pragma once
 
 #include <array>
+#include <future>
 #include <random>
 #include <string>
+#include <vector>
 
 #include "core/Config.h"
 #include "core/GameTypes.h"
@@ -99,7 +101,9 @@ public:
     // Pet at `petLevel` with every rank it can learn, player + pet moved next to `where`.
     void DevPrepareLab(int petLevel, Vector2 where, World& world);
     void DevLabTick();                   // unlimited casting: cooldowns cleared, pet kept healthy
-    void DevVfxDemo(Vector2 where);      // foundation demo burst (shockwave, glow, sparks, smoke, sound)
+    void DevVfxDemo(Vector2 where);
+    // --view (Phase 4A screenshots): moves the player (and the pet beside them) to a spot.
+    void DevTeleport(Vector2 where, World& world);      // foundation demo burst (shockwave, glow, sparks, smoke, sound)
     void DevCast(SkillSlot slot, Vector2 aim) { TryCast(slot, aim); }   // VFX Lab screenshots
     void DevAttack(int unitId) { petController_.CommandAttack(pet_, unitId); }
     // Tests: copies every sound cue the session sends to the mixer (one vector per frame).
@@ -107,6 +111,33 @@ public:
     // VFX Lab: petrify a unit directly (preview of the Petrify status look and sounds).
     void DevPetrify(int unitId, float seconds);
     void DevFreeze(int unitId, float seconds);
+
+    // --- Phase 4A: Dynamic Biome Rotation (world time; menus / pause stop it) ---
+    enum class ShiftPhase { Calm, Warning, Shifting };
+    ShiftPhase RotationPhase() const { return shiftPhase_; }
+    float SecondsToShift() const { return shiftTimer_; }        // until the shift starts
+    float ShiftProgress() const { return shiftProgress_; }      // 0..1 while shifting
+    int RotationIndex() const { return rotationIndex_; }
+    bool RotationPaused() const { return rotationPaused_; }
+    bool RotationEnabled() const { return config_.world.rotation.enabled; }
+    // The prepared next layout (worker thread), once ready; null otherwise. Read-only.
+    const std::vector<WorldProp>* PreparedEcology() const { return preparedReady_ ? &prepared_ : nullptr; }
+    const BiomeAssignment& PendingAssignment() const { return pendingAssignment_; }
+    // Dev tools (ELYMON_DEV_TOOLS builds and launch flags only).
+    void DevForceShift(World& world);                 // start the shift now (prepares the layout first)
+    void DevResetRotationTimer() { shiftTimer_ = config_.world.rotation.intervalSeconds; shiftPhase_ = ShiftPhase::Calm; }
+    void DevToggleRotationPause() { rotationPaused_ = !rotationPaused_; }
+    void DevJumpRotation(World& world, int index);    // instant layout `index`, no transition (screenshots)
+    void DevSetRotationInterval(float seconds) { config_.world.rotation.intervalSeconds = seconds; shiftTimer_ = std::min(shiftTimer_, seconds); }
+    void DevFreezeShift(float progress) { frozenShift_ = progress; }  // hold a shift at this progress (screenshots)
+
+    // Phase 4A-2: exploration (World Map fog and biome discovery). Persistent with saves in 4H.
+    static constexpr float kExploreCell = 128.0f;     // world units per fog cell
+    static constexpr float kExploreRadius = 1150.0f;  // revealed around the player
+    const std::vector<std::uint8_t>& Explored() const { return explored_; }
+    int ExploredColumns() const { return exploreCols_; }
+    int ExploredRevision() const { return exploreRevision_; }
+    bool Discovered(Biome biome) const { return (discovered_ >> static_cast<int>(biome)) & 1u; }
 
     // Stops every in-world sound at once (new run, back to the main menu).
     void SilenceWorld();
@@ -126,6 +157,14 @@ private:
     void Deny(const std::string& message, float cooldown = 1.2f);
     void Play(SoundId sound, float volume = 1.0f);
     void UpdateSoundLoops(float dt);
+    void UpdateExploration(const World& world);
+    void UpdateRotation(float dt, World& world);
+    void StartPreparing(const World& world, int index);
+    bool CollectPrepared(bool wait);
+    void BeginShift(World& world);
+    void ApplyRemap(World& world, const std::vector<int>& remap);
+    std::vector<ClearCircle> Occupied() const;
+    void ResetRotation(World& world);
 
     // Looping sound beds started by effects (SoundCue::loopSeconds), stopped after their game time.
     struct SoundLoop {
@@ -162,6 +201,25 @@ private:
     float feederAnim_ = 0.0f;
     bool elementPetBuff_ = false, elementPlayerBuff_ = false;
     float waterRegenFx_ = 0.0f;
+    std::vector<std::uint8_t> explored_;
+    int exploreCols_ = 0;
+    int exploreRows_ = 0;
+    int exploreRevision_ = 0;
+    int lastExploreCell_ = -1;
+    std::uint32_t discovered_ = 0;
+    // Biome rotation
+    ShiftPhase shiftPhase_ = ShiftPhase::Calm;
+    float shiftTimer_ = 720.0f;
+    float shiftProgress_ = 0.0f;
+    float settleTimer_ = 0.0f;
+    float frozenShift_ = -1.0f;
+    int rotationIndex_ = 0;
+    bool rotationPaused_ = false;
+    std::future<std::vector<WorldProp>> preparing_;
+    std::vector<WorldProp> prepared_;
+    bool preparedReady_ = false;
+    int preparedIndex_ = -1;
+    BiomeAssignment pendingAssignment_{};
 };
 
 }  // namespace elymon

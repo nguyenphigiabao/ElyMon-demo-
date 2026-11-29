@@ -76,6 +76,8 @@ struct CombatEvents {
 class CombatSystem {
 public:
     void Clear();
+    // Phase 4A rotation: props were removed or renumbered (old id -> new id, -1 = gone).
+    void RemapProps(const std::vector<int>& remap);
     CombatEvents Update(float dt, const World& world, UnitSystem& units, const Pet* pet, EffectsSystem& effects);
 
     void Fire(const Projectile& projectile) { projectiles_.push_back(projectile); }

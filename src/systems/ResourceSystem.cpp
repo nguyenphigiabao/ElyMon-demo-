@@ -12,10 +12,53 @@ namespace elymon {
 using namespace elymon::math;
 
 namespace {
-bool IsResourceKind(PropKind kind) {
-    return kind == PropKind::Tree || kind == PropKind::Log || kind == PropKind::Rock;
+PropKind ConfigKindOf(const WorldProp& prop) {
+    if (prop.kind != PropKind::Scenery) return prop.kind;
+    switch (Scenery(prop.style).resource) {
+        case SceneryResource::Rock: return PropKind::Rock;
+        case SceneryResource::Log: return PropKind::Log;
+        default: return PropKind::Tree;
+    }
 }
 }  // namespace
+
+ResourceNode ResourceSystem::MakeNode(const World& world, int propId) const {
+    const WorldProp& prop = world.Props()[static_cast<std::size_t>(propId)];
+    ResourceNode node;
+    node.propId = propId;
+    node.kind = prop.kind;
+    node.configKind = ConfigKindOf(prop);
+    node.type = node.configKind == PropKind::Rock ? ResourceType::Stone : ResourceType::Wood;
+    node.shakeAngle = prop.phase;
+    node.maxDurability = ConfigFor(node.configKind).maxDurability;
+    node.durability = node.maxDurability;
+    return node;
+}
+
+void ResourceSystem::Rebuild(World& world, const std::vector<int>& remap) {
+    std::vector<ResourceNode> kept;
+    std::vector<int> map(world.Props().size(), -1);
+    for (const ResourceNode& node : nodes_) {
+        const int id = remap.empty() ? node.propId : (node.propId < static_cast<int>(remap.size()) ? remap[static_cast<std::size_t>(node.propId)] : -1);
+        if (id < 0 || id >= static_cast<int>(map.size())) continue;
+        ResourceNode moved = node;
+        moved.propId = id;
+        map[static_cast<std::size_t>(id)] = static_cast<int>(kept.size());
+        kept.push_back(moved);
+    }
+    for (std::size_t i = 0; i < world.Props().size(); ++i) {
+        if (map[i] >= 0 || !IsResourceProp(world.Props()[i])) continue;
+        map[i] = static_cast<int>(kept.size());
+        kept.push_back(MakeNode(world, static_cast<int>(i)));  // fresh; its prop decides when it is solid
+    }
+    nodes_ = std::move(kept);
+    propToNode_ = std::move(map);
+}
+
+bool ResourceSystem::Busy(int propId) const {
+    const ResourceNode* node = NodeForProp(propId);
+    return node != nullptr && !node->depleted && (node->durability < node->maxDurability || node->shake > 0.0f);
+}
 
 const ResourceNodeConfig& ResourceSystem::ConfigFor(PropKind kind) const {
     if (kind == PropKind::Rock) return config_.rock;
@@ -28,22 +71,16 @@ void ResourceSystem::Init(World& world, const ResourcesConfig& config) {
     nodes_.clear();
     propToNode_.assign(world.Props().size(), -1);
     for (std::size_t i = 0; i < world.Props().size(); ++i) {
-        const WorldProp& prop = world.Props()[i];
-        if (!IsResourceKind(prop.kind)) continue;
-        ResourceNode node;
-        node.propId = static_cast<int>(i);
-        node.kind = prop.kind;
-        node.type = prop.kind == PropKind::Rock ? ResourceType::Stone : ResourceType::Wood;
-        node.shakeAngle = prop.phase;
+        if (!IsResourceProp(world.Props()[i])) continue;
         propToNode_[i] = static_cast<int>(nodes_.size());
-        nodes_.push_back(node);
+        nodes_.push_back(MakeNode(world, static_cast<int>(i)));
     }
     Reset(world);
 }
 
 void ResourceSystem::Reset(World& world) {
     for (ResourceNode& node : nodes_) {
-        node.maxDurability = ConfigFor(node.kind).maxDurability;
+        node.maxDurability = ConfigFor(node.configKind).maxDurability;
         node.durability = node.maxDurability;
         node.respawnTimer = 0.0f;
         node.shake = 0.0f;
@@ -85,6 +122,7 @@ int ResourceSystem::FindTarget(const World& world, Vector2 hitCenter, float hitR
         const int nodeIndex = propToNode_[static_cast<std::size_t>(propId)];
         if (nodeIndex < 0 || nodes_[static_cast<std::size_t>(nodeIndex)].depleted) continue;
         const WorldProp& prop = world.Props()[static_cast<std::size_t>(propId)];
+        if (!prop.active) continue;  // a prop still growing in (biome shift) or fading out
         const float gap = Distance(prop.position, hitCenter) - prop.colliderRadius;
         if (gap < hitRadius && gap < bestGap) {
             bestGap = gap;
@@ -101,7 +139,7 @@ GatherResult ResourceSystem::Gather(World& world, int nodeIndex, const ToolStats
     if (node.depleted) return result;
 
     const WorldProp& prop = world.Props()[static_cast<std::size_t>(node.propId)];
-    const ResourceNodeConfig& cfg = ConfigFor(node.kind);
+    const ResourceNodeConfig& cfg = ConfigFor(node.configKind);
     result.hitNode = true;
     result.nodeIndex = nodeIndex;
     result.kind = node.kind;

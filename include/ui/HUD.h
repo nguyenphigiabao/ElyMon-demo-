@@ -21,7 +21,7 @@ struct HudInfo {
     bool showFps = true;
     bool debug = false;
     bool showStats = false;  // TAB held
-    Biome biome = Biome::GreenForest;
+    Biome biome = Biome::VerdantForest;
     float hintAlpha = 0.0f;  // controls reminder, fades out after a few seconds
     int propsDrawn = 0;
     int propsTotal = 0;
@@ -29,6 +29,8 @@ struct HudInfo {
     int particles = 0;
     int depletedNodes = 0;
     float cameraZoom = 1.0f;
+    bool rotationEnabled = true;     // Phase 4A biome rotation countdown
+    std::string rotationDebug[3];    // F3 overlay: layout index / phase / region -> biome
 };
 
 class HUD {

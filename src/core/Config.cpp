@@ -166,6 +166,12 @@ bool LoadGameConfig(const std::string& path, GameConfig& config) {
     Read(wo, "placementAttempts", config.world.placementAttempts);
     Read(wo, "propPadding", config.world.propPadding);
     Read(wo, "edgeMargin", config.world.edgeMargin);
+    Read(wo, "sceneryDensity", config.world.sceneryDensity);
+    const json& br = Child(wo, "biomeRotation");
+    Read(br, "enabled", config.world.rotation.enabled);
+    Read(br, "intervalSeconds", config.world.rotation.intervalSeconds);
+    Read(br, "warningSeconds", config.world.rotation.warningSeconds);
+    Read(br, "transitionSeconds", config.world.rotation.transitionSeconds);
 
     const json& gf = Child(wo, "greenForest");
     GreenForestConfig& f = config.world.greenForest;
@@ -184,6 +190,41 @@ bool LoadGameConfig(const std::string& path, GameConfig& config) {
     ReadRange(gf, "leafDecals", f.leafDecals);
     ReadRange(gf, "groundPatches", f.groundPatches);
     ReadRange(gf, "logs", f.logs);
+    ReadRange(gf, "reeds", f.reeds);
+    ReadRange(gf, "lilyPads", f.lilyPads);
+    ReadRange(gf, "berryBushes", f.berryBushes);
+    ReadRange(gf, "wallTrees", f.wallTrees);
+
+    const json& te = Child(wo, "terrain");
+    TerrainConfig& tc = config.world.terrain;
+    Read(te, "cellSize", tc.cellSize);
+    Read(te, "verdantRadius", tc.verdantRadius);
+    Read(te, "edgeWobble", tc.edgeWobble);
+    Read(te, "frontierBand", tc.frontierBand);
+    Read(te, "lakeCount", tc.lakeCount);
+    Read(te, "lakeMinRadius", tc.lakeMinRadius);
+    Read(te, "lakeMaxRadius", tc.lakeMaxRadius);
+    Read(te, "lakeMinSpawnDistance", tc.lakeMinSpawnDistance);
+    Read(te, "riverWidth", tc.riverWidth);
+    Read(te, "riverWidthVariation", tc.riverWidthVariation);
+    Read(te, "fordCount", tc.fordCount);
+    Read(te, "fordRadius", tc.fordRadius);
+    Read(te, "shallowDepth", tc.shallowDepth);
+    Read(te, "pathWidth", tc.pathWidth);
+    Read(te, "forestScale", tc.forestScale);
+    Read(te, "spawnMeadowRadius", tc.spawnMeadowRadius);
+    ReadColor(te, "meadowLight", tc.meadowLight);
+    ReadColor(te, "meadow", tc.meadow);
+    ReadColor(te, "meadowDark", tc.meadowDark);
+    ReadColor(te, "groveFloor", tc.groveFloor);
+    ReadColor(te, "dirt", tc.dirt);
+    ReadColor(te, "dirtDark", tc.dirtDark);
+    ReadColor(te, "shore", tc.shore);
+    ReadColor(te, "waterShallow", tc.waterShallow);
+    ReadColor(te, "waterMid", tc.waterMid);
+    ReadColor(te, "waterDeep", tc.waterDeep);
+    ReadColor(te, "foam", tc.foam);
+    ReadColor(te, "frontier", tc.frontier);
     Read(gf, "spawnLogs", f.spawnLogs);
     Read(gf, "logColliderRatio", f.logColliderRatio);
     Read(gf, "treeTrunkColliderRatio", f.treeTrunkColliderRatio);
@@ -305,6 +346,10 @@ void ValidateGameConfig(GameConfig& config) {
     wo.placementAttempts = std::clamp(wo.placementAttempts, 1, 1000);
     wo.propPadding = std::max(0.0f, wo.propPadding);
     wo.edgeMargin = std::max(0.0f, wo.edgeMargin);
+    wo.sceneryDensity = std::clamp(wo.sceneryDensity, 0.0f, 4.0f);
+    wo.rotation.intervalSeconds = std::clamp(wo.rotation.intervalSeconds, 20.0f, 7200.0f);
+    wo.rotation.warningSeconds = std::clamp(wo.rotation.warningSeconds, 5.0f, wo.rotation.intervalSeconds * 0.5f);
+    wo.rotation.transitionSeconds = std::clamp(wo.rotation.transitionSeconds, 1.0f, 20.0f);
 
     GreenForestConfig& f = wo.greenForest;
     for (PropRange* r : {&f.trees, &f.rocks, &f.bushes, &f.grassTufts, &f.flowers, &f.pebbles,
@@ -312,6 +357,25 @@ void ValidateGameConfig(GameConfig& config) {
         ClampRange(*r);
     }
     ClampRange(f.logs);
+    for (PropRange* r : {&f.reeds, &f.lilyPads, &f.berryBushes, &f.wallTrees}) ClampRange(*r);
+
+    TerrainConfig& tc = wo.terrain;
+    tc.cellSize = std::clamp(tc.cellSize, 16.0f, 128.0f);
+    tc.verdantRadius = std::clamp(tc.verdantRadius, 1200.0f, std::min(wo.width, wo.height) * 0.42f);
+    tc.edgeWobble = std::clamp(tc.edgeWobble, 0.0f, 0.3f);
+    tc.frontierBand = std::clamp(tc.frontierBand, 100.0f, 2000.0f);
+    tc.lakeCount = std::clamp(tc.lakeCount, 0, 8);
+    tc.lakeMinRadius = std::clamp(tc.lakeMinRadius, 80.0f, 1200.0f);
+    tc.lakeMaxRadius = std::clamp(tc.lakeMaxRadius, tc.lakeMinRadius, 1500.0f);
+    tc.lakeMinSpawnDistance = std::max(wo.spawnClearRadius + 300.0f, tc.lakeMinSpawnDistance);
+    tc.riverWidth = std::clamp(tc.riverWidth, 40.0f, 400.0f);
+    tc.riverWidthVariation = std::clamp(tc.riverWidthVariation, 0.0f, 0.6f);
+    tc.fordCount = std::clamp(tc.fordCount, 1, 8);
+    tc.fordRadius = std::clamp(tc.fordRadius, 40.0f, 300.0f);
+    tc.shallowDepth = std::clamp(tc.shallowDepth, 4.0f, 80.0f);
+    tc.pathWidth = std::clamp(tc.pathWidth, 16.0f, 160.0f);
+    tc.forestScale = std::clamp(tc.forestScale, 200.0f, 5000.0f);
+    tc.spawnMeadowRadius = std::max(0.0f, tc.spawnMeadowRadius);
     f.spawnLogs = std::clamp(f.spawnLogs, 0, 50);
     f.logColliderRatio = std::clamp(f.logColliderRatio, 0.1f, 1.0f);
     f.treeTrunkColliderRatio = std::clamp(f.treeTrunkColliderRatio, 0.05f, 1.0f);

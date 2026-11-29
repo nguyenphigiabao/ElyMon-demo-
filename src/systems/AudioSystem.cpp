@@ -363,8 +363,11 @@ bool AudioSystem::MakeRoom(SoundPriority priority) {
                                      [](const Active& a) { return !IsSoundPlaying(a.entry->voices[static_cast<std::size_t>(a.voice)]); }),
                       active_.end());
     }
-    // The cap is global: looping beds count against it too (they are never stolen).
-    if (active_.size() + loops_.size() < kMaxVoices) return true;
+    // The cap is global: looping beds count against it too (they are never stolen). Ambient
+    // environment beds (Phase 4A) have their own small pool and are left out.
+    const std::size_t beds = static_cast<std::size_t>(std::count_if(
+        loops_.begin(), loops_.end(), [](const Loop& l) { return l.params.priority != SoundPriority::Ambient; }));
+    if (active_.size() + beds < kMaxVoices) return true;
     // Steal the least important, oldest voice if it does not outrank the new sound.
     auto victim = std::min_element(active_.begin(), active_.end(), [](const Active& a, const Active& b) {
         return a.priority != b.priority ? a.priority < b.priority : a.started < b.started;
@@ -412,9 +415,13 @@ void AudioSystem::Play(SoundId id, float volume, float pitchJitter) {
 }
 
 int AudioSystem::StartLoop(const std::string& name, const SoundParams& params, float fadeIn) {
-    if (!ready_ || loops_.size() >= kMaxLoops) return 0;
+    if (!ready_) return 0;
+    const bool ambient = params.priority == SoundPriority::Ambient;
+    const auto count = std::count_if(loops_.begin(), loops_.end(),
+                                     [&](const Loop& l) { return (l.params.priority == SoundPriority::Ambient) == ambient; });
+    if (ambient ? count >= kMaxAmbientLoops : static_cast<std::size_t>(count) >= kMaxLoops) return 0;
     auto it = bank_.find(name);
-    if (it == bank_.end() || !MakeRoom(params.priority)) return 0;
+    if (it == bank_.end() || (!ambient && !MakeRoom(params.priority))) return 0;
     const int voice = PickVoice(it->second);
     if (voice < 0) return 0;
     Loop l;
@@ -435,6 +442,16 @@ void AudioSystem::SetLoopPosition(int handle, Vector2 position) {
     for (Loop& l : loops_) {
         if (l.handle == handle) l.params.position = position;
     }
+}
+
+void AudioSystem::SetLoopVolume(int handle, float volume) {
+    for (Loop& l : loops_) {
+        if (l.handle == handle) l.params.volume = std::max(0.0f, volume);
+    }
+}
+
+bool AudioSystem::LoopActive(int handle) const {
+    return handle != 0 && std::any_of(loops_.begin(), loops_.end(), [&](const Loop& l) { return l.handle == handle; });
 }
 
 void AudioSystem::StopLoop(int handle, float fadeOut) {

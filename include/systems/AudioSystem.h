@@ -81,6 +81,11 @@ public:
     int StartLoop(const std::string& name, const SoundParams& params, float fadeIn = 0.15f);
     void SetLoopPosition(int handle, Vector2 position);
     void StopLoop(int handle, float fadeOut = 0.25f);
+    void SetLoopVolume(int handle, float volume);
+    bool LoopActive(int handle) const;
+    // Loops started with SoundPriority::Ambient (Phase 4A environment beds: wind, water) have a
+    // small pool of their own: they never take a voice or a loop slot from skills and combat.
+    static constexpr int kMaxAmbientLoops = 4;
 
     void SetListener(Vector2 position) { listener_ = position; }
     // In-world sounds (named bank: one-shots and loops). Menus pause them so nothing keeps playing
