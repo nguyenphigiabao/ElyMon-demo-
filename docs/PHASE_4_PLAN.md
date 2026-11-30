@@ -806,3 +806,83 @@ Thiết kế đầy đủ, bảng số và câu hỏi mở: `docs/WILDLIFE_DESIG
 - Pet không tự đánh trả thú đang tấn công (giữ AI pet hiện có) — câu hỏi mở.
 - Thú hoang chưa lưu vào save (4C/4H); nút lưu ở Death Screen khoá tới 4C.
 - Nhãn "Training Ground" đè panel tài nguyên ở một số góc camera (lỗi cũ, chưa sửa).
+
+---
+
+## 18. Review 4B-1 lượt 2 (2026-11-30, chờ duyệt)
+
+Chủ dự án yêu cầu commit tạm 4B-1 (`24a36e6`), rồi yêu cầu bốn thay đổi. Hai điểm mơ hồ đã hỏi và chủ dự án chọn: bản đồ **diện tích ×2**
+(không phải mỗi cạnh ×2), **gấu và hổ ở Verdant, sư tử ở Golden Dunes**.
+
+### Đã làm
+1. **Thú passive không chạy khi thấy người** — Rabbit, Deer, Wild Fox đứng yên / đi lang thang kể cả khi player hoặc pet ở sát bên; chỉ chạy khi
+   bị tấn công (sát thương hoặc status/khống chế của player hay pet). Cáo hoang vẫn có 50% cắn trả khi bị dồn.
+2. **Thú lớn cấp cao** — `bear`, `tiger` (Verdant), `lion` (Golden Dunes) trong `data/wildlife.json`, `elite: true`:
+   HP 850–1100, DEF 9–14, sát thương 26–30, EXP 360–420, Gold 16–20, Shard 30–35%; 1 tổ mỗi vùng chuẩn (sói 3, lợn 9), respawn 300 s,
+   tổ cách trại ≥ 3000 (`rules.eliteCampDistance`). Gấu vả (Swipe), sư tử cắn, hổ **vồ** (`WildAttack::Pounce`: gồng 0,45 s, lao 3,2 × runSpeed,
+   làn cảnh báo). Tên vàng, thanh máu to, luôn hiện. 3 rig SVG mới trong `tools/gen_wildlife_svg.py` (gấu thân tròn bướu vai, móng sáng; hổ cam
+   sọc chữ V, đuôi khoanh; sư tử bờm lớn, đuôi chùm), mỗi con một chuyển động.
+3. **EXP pet** — kill 100% → **150%**, assist 60% → **90%** EXP của con thú; vẫn không nhận cả hai. Chỉnh được ở `rules.petKillExp/petAssistExp`.
+4. **Bản đồ diện tích ×2** — 14 400² → **20 400²**; Verdant bán kính 3700 → 5230. `Terrain::MapScale()` (≈ 1,417) nhân khoảng cách vùng ngoài (biển,
+   ao/hồ, landmark, nguồn/cửa sông, đảo, kênh dung nham); số hồ Verdant, ao vùng ngoài, đảo, kênh dung nham, chỗ lội ×2; kích thước giữ nguyên.
+   Số prop trong data là "cho 14 400²", `World` nhân theo diện tích nên mật độ không đổi: 351 cây, 301 đá, 145 khúc gỗ, 803 bụi, 10 422 scenery,
+   38 hồ/ao, 6 đảo, 6 chỗ lội, 23 762 prop. Tổ thú cũng theo diện tích: 118 tổ / 189 con.
+- **Lỗi cũ sửa kèm**: giữa kênh dung nham chỉ sâu 36–42 (< ngưỡng chặn 46) nên đi xuyên được, trái R2; kênh nay rộng hơn (bán rộng 26–72) và chặn đúng.
+  Test cũ không bắt được vì đo ở điểm lệch khỏi kênh.
+
+### Không đổi
+- AI/combat/skill pet, công cụ, tài nguyên (số mỗi node), rotation (12 phút / 60 s / 6 s), luật chết/hồi sinh.
+
+### Kiểm chứng
+- Build Release + Debug 0 lỗi / 0 cảnh báo; CTest **949 checks/bản, 0 failures** (+32: thỏ/hươu không chạy khi player đi tới, chạy khi bị đánh;
+  thú lớn hiếm hơn lợn/sói, mạnh hơn, tổ xa trại, hổ vồ; EXP 150%/90%; bản đồ 20 400², lưới 639², diện tích ×2, hồ Verdant ×2, mật độ cây/đá
+  giữ nguyên; test đảo và dung nham chặt hơn).
+- Ảnh đã xem (`Claude outputs/4b/`): `gallery_wild2` (8 loài, cận cảnh), `beasts` (gấu/hổ/sư tử trong game, làn vồ của hổ, tên vàng),
+  `pounce_120`, `map_big` (World Map 20 400²: bố cục như cũ, rộng hơn).
+- Hiệu năng Release, đi vòng 15 s: uncapped **965 FPS** (p99 1,51 ms), capped **141,9 FPS**, 0 frame > 16,7 ms; khởi động ~2,4 s; RAM ~217 MB
+  (trước ~200 MB).
+
+### Giới hạn
+- Số liệu thú lớn là số thử; chưa chơi thử. Âm thú vẫn chưa ai nghe (gấu/hổ/sư tử dùng chung recipe, cao độ trầm hơn).
+- Lần xoay biome dựng sinh thái gấp đôi prop trên luồng phụ trong 60 s cảnh báo — chưa đo một lần xoay tự nhiên trên bản đồ mới.
+- Sư tử là loài duy nhất ở Golden Dunes cho tới 4B-2.
+
+---
+
+## 19. Phase 4B-2 + tăng EXP (2026-11-30, chờ duyệt)
+
+Chủ dự án duyệt §18 và yêu cầu: tăng EXP cho player và pet (chặt cây, đào đá, hạ thú) vì nhịp độ game hơi lâu, rồi "qua phần tiếp theo" = 4B-2.
+
+### Đã làm
+- **EXP** (`data/balance.json`, `data/wildlife.json` rules):
+
+  | Nguồn | Cũ | Mới |
+  |---|---|---|
+  | Chặt cây / khúc gỗ (mỗi Wood) | 3 | **6** |
+  | Đào đá (mỗi Stone) | 5 | **10** |
+  | Cho pet ăn (Apple Crossbow) | 25 | **40** |
+  | Hạ thú — player | 100% EXP loài | **200%** (`playerKillExp`) |
+  | Hạ thú — pet hạ đòn cuối | 150% | **250%** (`petKillExp`) |
+  | Hạ thú — pet assist | 90% | **150%** (`petAssistExp`) |
+
+  Ví dụ: một con sói (90) cho player 180 EXP (Lv 1→2 cần 100), pet 225 nếu tự hạ. Đường cong EXP theo cấp không đổi.
+- **19 loài còn lại** bật trong `data/wildlife.json` (đủ 27 loài, mọi biome có thú) với rig SVG riêng — chi tiết `docs/WILDLIFE_DESIGN.md` §10.
+- **Đòn xa** Spit / Web (`WildlifeSystem::Shot`): gồng có vạch ngắm, đạn bay vẽ riêng (than: lõi nóng viền tối, vệt khói; tơ: đĩa trắng xoay có sợi), tơ làm chậm,
+  âm tổng hợp mới `wild/spit`, `wild/web`; thú bắn xa giữ khoảng cách.
+- **Elite vùng ngoài** hiếm như gấu/hổ/sư tử; Magma Beetle thành elite thật. Dơi to hơn (bán kính 16 → 20) để cánh đọc được.
+- **Tổ thú hung dữ tránh landmark** cuối đường mòn.
+- **Graphics Preview trang 8** thành lưới 27 loài (ô lẻ đang đi để xem dáng đi/đuôi).
+
+### Kiểm chứng
+- Build Release + Debug 0 lỗi / 0 cảnh báo; CTest **955 checks/bản, 0 failures** (cập nhật: 27 loài bật, mỗi biome ≥ 3 loài, 6 dạng hoang có mặt, art đủ phần bắt
+  buộc, 250–700 con; mới: cóc phun than từ xa và giữ khoảng cách, tơ nhện làm chậm; EXP player 200% / pet 250% / assist 150%; cho ăn 40).
+- Ảnh đã xem (`Claude outputs/4b/`): `gallery_all` + `zoom_r2a/r2b/r3a/r3b` (27 loài, cận cảnh 2×), `ranged` (cóc phun trúng −16, nhện), `biome_tundra`
+  (tuần lộc, gấu Bắc Cực).
+- Hiệu năng Release đi vòng 15 s (474 con trên bản đồ): uncapped **795 FPS** (p99 1,95 ms, update 0,046 ms), capped **141,9 FPS**, 0 frame > 16,7 ms; khởi động
+  ~2,8–3,1 s (490 sprite); RAM ~218 MB.
+
+### Giới hạn
+- Âm thú/phun/tơ chưa ai nghe. Số liệu 19 loài là số thử, chưa chơi thử.
+- Chân của nhện/bọ cạp/cua/bọ hung vẽ cố định trong thân (không bước riêng). Dơi bay nhưng va chạm như thú đi bộ (không bay qua nước).
+- Thú vùng Inferno (Salamander, Magma Beetle) tối màu trên nền bazan tối — dễ lẫn hơn các biome khác; có thể tăng viền sáng nếu chủ dự án thấy khó nhìn.
+- Dạng hoang chưa thuần hoá được (4E).

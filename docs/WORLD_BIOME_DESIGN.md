@@ -11,7 +11,11 @@ World Map M) chưa bắt đầu.
 
 ## 1. Bố cục bản đồ (đã chốt Q4)
 
-- Bản đồ **14 400 × 14 400** đơn vị (`data/balance.json` → `world.width/height`). Spawn ở tâm (7200, 7200).
+- Bản đồ **20 400 × 20 400** đơn vị từ 2026-11-30 (chủ dự án: diện tích ×2; trước đó 14 400 × 14 400) (`data/balance.json` →
+  `world.width/height`). Spawn ở tâm (10 200, 10 200). Verdant bán kính 5230 (cũ 3700). `Terrain::MapScale()` = √diện tích / 14 400 ≈ 1,417:
+  khoảng cách từ biên Verdant tới hồ/biển/landmark/nguồn sông nhân theo hệ số này; số hồ Verdant, hồ/ao vùng ngoài, đảo, kênh dung nham, chỗ lội
+  nhân theo diện tích (×2); kích thước hồ, sông, đảo, đường mòn giữ nguyên. Số prop trong data là "cho bản đồ 14 400²", `World` nhân theo
+  `AreaScale()` nên mật độ không đổi (351 cây, 301 đá, 145 khúc gỗ, 803 bụi, 10 422 scenery). Kênh dung nham rộng hơn (giữa ≥ 72) để luôn chặn đường.
 - Verdant Forest là một vùng hữu cơ quanh spawn, bán kính trung bình **3 700** (`terrain.verdantRadius`),
   biên lệch ±14% theo noise vòng + domain warp → không có cạnh thẳng.
 - Năm biome còn lại đã nằm sẵn trong trường biome (theo góc quanh spawn, ranh giới bị bẻ cong bằng noise):

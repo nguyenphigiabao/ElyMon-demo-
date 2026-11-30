@@ -11,7 +11,11 @@ namespace elymon {
 // Phase 4B: wild animals (data/wildlife.json). Wild animals use basic behaviours and attacks only,
 // never the elemental Q/E/F/R of awakened pets. Numbers are trial values for play-testing.
 enum class WildBehavior { Passive, Neutral, Aggressive };
-enum class WildAttack { None, Bite, Charge, Swipe, Sting, Spit, Web };
+enum class WildAttack { None, Bite, Charge, Swipe, Sting, Spit, Web, Pounce };
+// Charge (boar) and Pounce (tiger) are straight dashes with a lane telegraph; the rest are melee bites.
+inline bool IsDashAttack(WildAttack a) { return a == WildAttack::Charge || a == WildAttack::Pounce; }
+// Spit (ember glob) and Web (sticky strand, slows) are shot from range; up close these animals bite.
+inline bool IsRangedAttack(WildAttack a) { return a == WildAttack::Spit || a == WildAttack::Web; }
 
 struct WildSpecies {
     std::string id;
@@ -54,6 +58,11 @@ struct WildlifeRules {
     float assistWindow = 10.0f;     // seconds a pet's help counts as an assist
     float returnHealPerSecond = 0.25f;
     float respawnProtection = 5.0f; // aggressive animals ignore a player who just respawned
+    float eliteCampDistance = 3000.0f;   // big beasts (bear, tiger, lion) live deeper in their biome
+    float referenceRegionArea = 34.56e6f; // perRegion is "nests in a region of this area" (scaled by real area)
+    float playerKillExp = 2.0f;          // player EXP for every animal the team defeats, x species EXP
+    float petKillExp = 2.5f;             // pet EXP for its own kill, x species EXP
+    float petAssistExp = 1.5f;           // pet EXP for an assist, x species EXP
 };
 
 class WildlifeDatabase {

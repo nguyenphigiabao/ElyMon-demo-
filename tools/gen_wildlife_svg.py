@@ -8,6 +8,7 @@ markings, no glowing accents. The wild fox is the approved Red Fox C silhouette 
 
 Run:  python tools/gen_wildlife_svg.py </dev/null
 """
+import math
 import os
 import re
 
@@ -301,10 +302,168 @@ def wolf():
     eyes("wild_wolf", 64, -24, "#E6B23A", "#F7DA84", "#2B1D1A", r=13.0, note="Wolf -", lash="#6C747E")
 
 
+def claw_paw(species, base, claw, note, big=1.0):
+    """Heavy predator paw with three pale claws (bear, big cats)."""
+    k = big
+    write(species, "paw", part(f"{-30 * k:.0f} {-26 * k:.0f} {64 * k:.0f} {52 * k:.0f}", "0 0", note,
+                               f"M {-18 * k},0 C {-18 * k},{-14 * k} {-6 * k},{-17 * k} {5 * k},{-16 * k} C {13 * k},{-17 * k} {20 * k},{-13 * k} {22 * k},{-7 * k} "
+                               f"C {25 * k},{-3 * k} {25 * k},{3 * k} {22 * k},{7 * k} C {20 * k},{13 * k} {13 * k},{17 * k} {5 * k},{16 * k} C {-6 * k},{17 * k} {-18 * k},{14 * k} {-18 * k},0 Z",
+                               base,
+                               f'    <ellipse cx="{-4 * k}" cy="{-5 * k}" rx="{9 * k}" ry="{4 * k}" fill="#FFFFFF" opacity="0.16"/>\n',
+                               outline=9,
+                               after="".join(f'  <path d="M {20 * k},{y * k} L {30 * k},{y * 1.25 * k}" stroke="{INK}" stroke-width="6" stroke-linecap="round"/>\n'
+                                             f'  <path d="M {20 * k},{y * k} L {29 * k},{y * 1.25 * k}" stroke="{claw}" stroke-width="3" stroke-linecap="round"/>\n'
+                                             for y in (-9, 0, 9))))
+
+
+# ---------------------------------------------------------------------------------------------
+# Bear (Verdant, elite): huge round body with a shoulder hump, broad head, tan muzzle, small round
+# ears, stub tail, heavy clawed paws.
+# ---------------------------------------------------------------------------------------------
+def bear():
+    base, shade, deep, light, muzzle = "#6E4A30", "#573925", "#3C2719", "#8C6242", "#C9A47C"
+    tufts = "".join(f'    <path d="M {x},{-y} q -6,-4 -12,0 M {x},{y} q -6,4 -12,0" fill="none" stroke="{deep}" stroke-width="3"/>\n'
+                    for x, y in [(-20, 40), (-58, 50), (-96, 44), (-40, 22), (-80, 26)])
+    write("wild_bear", "body", part("-150 -84 200 168", "0 0", "ELYMON Bear - massive round body, shoulder hump, shaggy flanks.",
+        "M 40,0 C 40,-44 18,-70 -26,-74 C -80,-78 -124,-56 -136,-22 C -140,-10 -140,10 -136,22 C -124,56 -80,78 -26,74 C 18,70 40,44 40,0 Z",
+        base,
+        f'    <ellipse cx="-50" cy="-66" rx="104" ry="24" fill="{shade}"/>\n'
+        f'    <ellipse cx="-50" cy="66" rx="104" ry="24" fill="{shade}"/>\n'
+        f'    <ellipse cx="-54" cy="-78" rx="94" ry="10" fill="{deep}"/>\n'
+        f'    <ellipse cx="-54" cy="78" rx="94" ry="10" fill="{deep}"/>\n'
+        f'    <ellipse cx="-4" cy="0" rx="40" ry="34" fill="{light}"/>\n'
+        f'    <ellipse cx="-70" cy="0" rx="56" ry="22" fill="{light}" opacity="0.6"/>\n'
+        f'    <ellipse cx="-8" cy="-6" rx="18" ry="7" fill="#A27650" opacity="0.8"/>\n'
+        f'{tufts}'
+        f'    <ellipse cx="30" cy="0" rx="18" ry="50" fill="{deep}" opacity="0.45"/>\n'))
+    write("wild_bear", "head", part("-8 -60 140 120", "8 0", "Bear - broad round head, tan muzzle, black nose.",
+        "M 120,0 C 120,-14 110,-22 96,-24 C 86,-42 64,-52 40,-50 C 14,-48 0,-30 0,0 C 0,30 14,48 40,50 C 64,52 86,42 96,24 C 110,22 120,14 120,0 Z",
+        base,
+        f'    <ellipse cx="40" cy="-46" rx="54" ry="16" fill="{shade}"/>\n'
+        f'    <ellipse cx="40" cy="46" rx="54" ry="16" fill="{shade}"/>\n'
+        f'    <ellipse cx="44" cy="0" rx="34" ry="22" fill="{light}"/>\n'
+        f'    <ellipse cx="100" cy="0" rx="26" ry="24" fill="{muzzle}"/>\n'
+        f'    <ellipse cx="94" cy="-10" rx="10" ry="5" fill="#E0C49C"/>\n',
+        after=f'  <path d="M 108,-9 C 118,-10 124,-5 124,0 C 124,5 118,10 108,9 C 103,6 103,-6 108,-9 Z" fill="#1E1614"/>\n'
+              f'  <ellipse cx="114" cy="-4" rx="4" ry="2.2" fill="#FFFFFF" opacity="0.6"/>\n'))
+    write("wild_bear", "ear", part("-4 -62 50 44", "26 -40", "Bear - small round ear, darker inside.",
+        "M 40,-36 C 40,-48 30,-56 20,-54 C 8,-52 4,-42 8,-32 C 12,-26 22,-24 32,-26 C 38,-28 40,-32 40,-36 Z",
+        base, f'    <ellipse cx="22" cy="-40" rx="9" ry="8" fill="{deep}"/>\n', outline=9))
+    write("wild_bear", "tail", part("-170 -22 50 44", "-136 0", "Bear - short stub tail.",
+        "M -134,0 C -134,-10 -142,-16 -152,-15 C -160,-14 -165,-8 -165,0 C -165,8 -160,14 -152,15 C -142,16 -134,10 -134,0 Z",
+        shade, f'    <ellipse cx="-154" cy="4" rx="7" ry="6" fill="{deep}"/>\n', outline=8))
+    claw_paw("wild_bear", shade, "#EDE2CC", "Bear - heavy paw with pale claws.", 1.15)
+    eyes("wild_bear", 70, -24, "#3A2416", "#6A4630", "#140C08", r=10.0, note="Bear -", lash="#573925")
+
+
+# ---------------------------------------------------------------------------------------------
+# Tiger (Verdant, elite): long orange cat with dark chevron stripes, white cheek ruffs, ringed tail.
+# ---------------------------------------------------------------------------------------------
+def tiger():
+    base, shade, deep, light, white, stripe = "#E2782A", "#C4601E", "#984818", "#F4A45A", "#F7EEE0", "#2E1C14"
+    stripes = ""
+    for i, x in enumerate(range(-118, 16, 19)):
+        w = 5 + (i % 2) * 2
+        for sgn in (-1, 1):
+            stripes += (f'    <path d="M {x},{sgn * 52} Q {x - 7},{sgn * 30} {x + 2},{sgn * 12} L {x + w},{sgn * 14} '
+                        f'Q {x + w - 9},{sgn * 30} {x + w},{sgn * 52} Z" fill="{stripe}"/>\n')
+    write("wild_tiger", "body", part("-152 -60 186 120", "0 0", "ELYMON Tiger - long orange body, dark chevron stripes, pale flanks.",
+        "M 30,0 C 30,-26 18,-42 -6,-46 C -50,-50 -100,-46 -128,-30 C -138,-22 -142,-10 -142,0 C -142,10 -138,22 -128,30 C -100,46 -50,50 -6,46 C 18,42 30,26 30,0 Z",
+        base,
+        f'    <ellipse cx="-56" cy="-44" rx="96" ry="12" fill="{light}"/>\n'
+        f'    <ellipse cx="-56" cy="44" rx="96" ry="12" fill="{light}"/>\n'
+        f'    <ellipse cx="-58" cy="-52" rx="86" ry="6" fill="{white}"/>\n'
+        f'    <ellipse cx="-58" cy="52" rx="86" ry="6" fill="{white}"/>\n'
+        f'    <ellipse cx="-60" cy="0" rx="74" ry="10" fill="{shade}"/>\n'
+        f'{stripes}'
+        f'    <ellipse cx="20" cy="0" rx="16" ry="38" fill="{deep}" opacity="0.4"/>\n'))
+    head_stripes = (f'    <path d="M 30,-6 L 62,-2 L 30,2 Z M 26,-16 L 52,-10 L 28,-10 Z M 26,16 L 52,10 L 28,10 Z" fill="{stripe}"/>\n'
+                    f'    <path d="M 34,-40 Q 44,-30 40,-22 M 34,40 Q 44,30 40,22 M 18,-36 Q 28,-26 24,-18 M 18,36 Q 28,26 24,18" fill="none" stroke="{stripe}" stroke-width="5"/>\n')
+    write("wild_tiger", "head", part("-14 -58 136 116", "6 0", "Tiger - broad cat head, white cheek ruffs and muzzle, forehead stripes, pink nose.",
+        "M 108,0 C 108,-12 100,-18 90,-20 C 84,-34 70,-44 50,-46 Q 36,-56 22,-46 C 4,-40 -8,-24 -8,0 C -8,24 4,40 22,46 Q 36,56 50,46 C 70,44 84,34 90,20 C 100,18 108,12 108,0 Z",
+        base,
+        f'    <ellipse cx="36" cy="-48" rx="40" ry="14" fill="{white}"/>\n'
+        f'    <ellipse cx="36" cy="48" rx="40" ry="14" fill="{white}"/>\n'
+        f'    <ellipse cx="88" cy="0" rx="24" ry="26" fill="{white}"/>\n'
+        f'    <ellipse cx="40" cy="0" rx="26" ry="14" fill="{light}"/>\n'
+        f'{head_stripes}',
+        after=f'  <path d="M 100,-7 C 108,-7 112,-3 112,0 C 112,3 108,7 100,7 C 97,4 97,-4 100,-7 Z" fill="#D9707A"/>\n'
+              f'  <path d="M 92,-12 L 74,-24 M 92,12 L 74,24" stroke="#5A4034" stroke-width="2"/>\n'))
+    write("wild_tiger", "ear", part("-4 -70 52 50", "22 -40", "Tiger - rounded ear, black back with a white spot.",
+        "M 34,-36 C 34,-52 24,-62 12,-62 C 2,-60 -2,-50 2,-40 C 6,-32 16,-28 26,-30 C 32,-31 34,-33 34,-36 Z",
+        "#2E1C14", f'    <ellipse cx="16" cy="-46" rx="7" ry="6" fill="#F7EEE0"/>\n', outline=9))
+    rings = "".join(f'    <path d="M {x},-14 L {x - 6},14 L {x - 13},14 L {x - 7},-14 Z" fill="{stripe}"/>\n' for x in range(-150, -250, -24))
+    write("wild_tiger", "tail", part("-268 -24 150 48", "-128 0", "Tiger - long tail, dark rings, black tip.",
+        "M -126,-6 C -170,-10 -214,-10 -248,-8 C -258,-6 -262,-3 -262,0 C -262,3 -258,6 -248,8 C -214,10 -170,10 -126,6 Z",
+        base, f'    <ellipse cx="-190" cy="-5" rx="64" ry="3" fill="{light}"/>\n{rings}'
+              f'    <path d="M -236,-14 L -270,-14 L -270,14 L -236,14 Z" fill="{stripe}"/>\n', outline=9))
+    claw_paw("wild_tiger", shade, "#F7EEE0", "Tiger - big cat paw with pale claws.", 1.05)
+    eyes("wild_tiger", 62, -20, "#C9B53A", "#EEE07A", "#2B1D1A", r=11.0, note="Tiger -", lash="#E2782A")
+
+
+# ---------------------------------------------------------------------------------------------
+# Lion (Golden Dunes, elite): tawny body, great dark mane framing the face (ears sit in the mane,
+# so there is no separate ear part), tufted tail.
+# ---------------------------------------------------------------------------------------------
+def lion():
+    base, shade, deep, light, cream = "#CFA15E", "#B08244", "#835E2C", "#E3BD7E", "#F4E2BE"
+    mane, maneDark, maneLight = "#8E5826", "#6A3E18", "#B07434"
+    write("wild_lion", "body", part("-150 -64 184 128", "0 0", "ELYMON Lion - tawny muscular body, lighter back.",
+        "M 30,0 C 30,-28 18,-46 -6,-50 C -50,-54 -100,-48 -128,-32 C -138,-24 -142,-12 -142,0 C -142,12 -138,24 -128,32 C -100,48 -50,54 -6,50 C 18,46 30,28 30,0 Z",
+        base,
+        f'    <ellipse cx="-56" cy="-48" rx="96" ry="16" fill="{shade}"/>\n'
+        f'    <ellipse cx="-56" cy="48" rx="96" ry="16" fill="{shade}"/>\n'
+        f'    <ellipse cx="-58" cy="-56" rx="86" ry="7" fill="{deep}"/>\n'
+        f'    <ellipse cx="-58" cy="56" rx="86" ry="7" fill="{deep}"/>\n'
+        f'    <ellipse cx="-56" cy="0" rx="70" ry="20" fill="{light}"/>\n'
+        f'    <ellipse cx="-62" cy="-4" rx="34" ry="6" fill="#F0D29A" opacity="0.8"/>\n'
+        f'    <ellipse cx="20" cy="0" rx="16" ry="40" fill="{deep}" opacity="0.4"/>\n'))
+    # Mane: a scalloped ring around the face centre (36, 0).
+    cx, cy, n = 34.0, 0.0, 16
+    pts = []
+    for i in range(n):
+        a0 = 2 * math.pi * i / n
+        a1 = 2 * math.pi * (i + 0.5) / n
+        pts.append(((cx + math.cos(a0) * 60), (cy + math.sin(a0) * 60), (cx + math.cos(a1) * 80), (cy + math.sin(a1) * 80)))
+    d = f"M {pts[0][0]:.1f},{pts[0][1]:.1f} "
+    for i in range(n):
+        nx, ny = pts[(i + 1) % n][0], pts[(i + 1) % n][1]
+        d += f"Q {pts[i][2]:.1f},{pts[i][3]:.1f} {nx:.1f},{ny:.1f} "
+    d += "Z"
+    locks = "".join(f'    <path d="M {cx + math.cos(a) * 44:.1f},{cy + math.sin(a) * 44:.1f} L {cx + math.cos(a) * 72:.1f},{cy + math.sin(a) * 72:.1f}" '
+                    f'stroke="{maneDark}" stroke-width="5" stroke-linecap="round"/>\n'
+                    for a in [2 * math.pi * (k + 0.25) / 12 for k in range(12)])
+    face = "M 112,0 C 112,-10 104,-16 94,-18 C 86,-30 70,-36 54,-34 C 36,-32 26,-20 26,0 C 26,20 36,32 54,34 C 70,36 86,30 94,18 C 104,16 112,10 112,0 Z"
+    write("wild_lion", "head", part("-54 -84 172 168", "8 0", "Lion - great dark mane around a tawny face, cream muzzle, small ears in the mane.",
+        d, mane,
+        f'    <circle cx="{cx}" cy="{cy}" r="66" fill="{maneLight}" opacity="0.5"/>\n'
+        f'    <circle cx="{cx - 12}" cy="{cy}" r="58" fill="{mane}"/>\n'
+        f'{locks}'
+        f'    <ellipse cx="{cx - 26}" cy="0" rx="30" ry="62" fill="{maneDark}" opacity="0.55"/>\n',
+        outline=12,
+        after=(f'  <path d="M 50,-40 C 46,-54 34,-58 28,-50 C 24,-44 30,-36 40,-34 Z" fill="{base}" stroke="{INK}" stroke-width="6"/>\n'
+               f'  <path d="M 50,40 C 46,54 34,58 28,50 C 24,44 30,36 40,34 Z" fill="{base}" stroke="{INK}" stroke-width="6"/>\n'
+               f'  <path d="{face}" fill="{base}"/>\n'
+               f'  <ellipse cx="56" cy="0" rx="22" ry="12" fill="{light}"/>\n'
+               f'  <ellipse cx="92" cy="0" rx="20" ry="22" fill="{cream}"/>\n'
+               f'  <path d="{face}" fill="none" stroke="{INK}" stroke-width="7"/>\n'
+               f'  <path d="M 104,-7 C 111,-7 115,-3 115,0 C 115,3 111,7 104,7 C 101,4 101,-4 104,-7 Z" fill="#7A4A3A"/>\n'
+               f'  <path d="M 96,-12 L 80,-22 M 96,12 L 80,22" stroke="{deep}" stroke-width="2"/>\n')))
+    write("wild_lion", "tail", part("-262 -30 142 60", "-128 0", "Lion - thin tail with a dark tuft.",
+        "M -126,-5 C -170,-8 -206,-8 -226,-6 C -236,-16 -256,-14 -258,0 C -256,14 -236,16 -226,6 C -206,8 -170,8 -126,5 Z",
+        base, f'    <path d="M -224,-20 C -236,-20 -262,-16 -262,0 C -262,16 -236,20 -224,20 Z" fill="{maneDark}"/>\n'
+              f'    <ellipse cx="-180" cy="-3" rx="44" ry="2.5" fill="{light}"/>\n', outline=9))
+    claw_paw("wild_lion", shade, "#F4E2BE", "Lion - big tawny paw with pale claws.", 1.08)
+    eyes("wild_lion", 70, -18, "#D69A2C", "#F3CB6A", "#2B1D1A", r=10.0, note="Lion -", lash="#B08244")
+
+
 if __name__ == "__main__":
     wild_fox()
     rabbit()
     deer()
     boar()
     wolf()
+    bear()
+    tiger()
+    lion()
     print("wildlife rigs written")

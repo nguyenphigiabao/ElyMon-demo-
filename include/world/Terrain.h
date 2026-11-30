@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -114,6 +116,9 @@ public:
     // Named spots for screenshots and the Graphics Preview (--view <name>).
     const std::vector<std::pair<std::string, Vector2>>& Showcase() const { return showcase_; }
     std::uint32_t Seed() const { return seed_; }
+    // Phase 4B: the map grew from 14 400^2 to double the area; counts in the data are per 14 400^2.
+    float MapScale() const { return mapScale_; }
+    float AreaScale() const { return mapScale_ * mapScale_; }
 
 private:
     float Sample(const std::vector<float>& grid, Vector2 p) const;
@@ -144,6 +149,8 @@ private:
 
     TerrainConfig cfg_;
     std::uint32_t seed_ = 0;
+    float mapScale_ = 1.0f;  // sqrt(map area) / 14 400
+    int ScaledCount(int n) const { return std::max(n > 0 ? 1 : 0, static_cast<int>(std::lround(static_cast<float>(n) * mapScale_ * mapScale_))); }
     float width_ = 0.0f;
     float height_ = 0.0f;
     float cell_ = 32.0f;

@@ -206,35 +206,31 @@ void GalleryScene::DrawWildlife(WorldRenderer& renderer, float time) {
         Label("No wildlife art loaded", {0.0f, 0.0f}, 22.0f);
         return;
     }
-    const float spacing = 230.0f;
-    const float x0 = -spacing * 0.5f * static_cast<float>(wild_.size() - 1);
-    Label("Idle", {x0 - 190.0f, -260.0f}, 20.0f);
-    Label("Running", {x0 - 190.0f, -70.0f}, 20.0f);
-    Label("Close-up 2x", {x0 - 190.0f, 190.0f}, 20.0f);
-    for (std::size_t i = 0; i < wild_.size() && i < 12; ++i) {
+    // Every species with art in a grid (data order = biome by biome), turned 3/4 so heads, backs and
+    // tails all read. Odd cells walk in place so the gait and tail motion can be reviewed.
+    const int cols = 9;
+    const float cellW = 196.0f, cellH = 226.0f;
+    const int rows = (static_cast<int>(wild_.size()) + cols - 1) / cols;
+    const float x0 = -cellW * 0.5f * static_cast<float>(cols - 1);
+    const float y0 = -cellH * 0.5f * static_cast<float>(rows - 1) - 20.0f;
+    if (wildAnim_.size() < wild_.size()) wildAnim_.resize(wild_.size());
+    for (std::size_t i = 0; i < wild_.size(); ++i) {
         Pet& p = wild_[i];
-        const float x = x0 + spacing * static_cast<float>(i);
+        const float x = x0 + cellW * static_cast<float>(i % cols);
+        const float y = y0 + cellH * static_cast<float>(i / cols);
+        const bool walking = (i % 2) == 1;
         p.animTime = time;
-        p.position = {x, -260.0f};
-        p.velocity = {0.0f, 0.0f};
-        p.facing = 0.0f;
-        renderer.PreviewShadow({x + 5.0f, -252.0f}, p.Radius() * 1.25f, 0.3f);
-        renderer.PreviewPet(p, time, &wildAnim_[0][i]);
-        Label(p.Data()->name, {x, -195.0f}, 17.0f);
-        p.position = {x, -70.0f};
-        p.facing = kPi;
-        p.velocity = {-260.0f, 0.0f};
-        renderer.PreviewShadow({x + 5.0f, -62.0f}, p.Radius() * 1.25f, 0.3f);
-        renderer.PreviewPet(p, time, &wildAnim_[1][i]);
-        p.position = {x, 190.0f};
-        p.facing = -0.6f;
-        p.velocity = {0.0f, 0.0f};
-        renderer.PreviewShadow({x + 8.0f, 204.0f}, p.Radius() * 2.5f, 0.3f);
-        renderer.PreviewPet(p, time, &wildAnim_[2][i], 2.0f);
-        Label(wildInfo_[i], {x, 300.0f}, 12.0f);
+        p.position = {x, y};
+        p.facing = -0.55f;
+        p.velocity = walking ? Vector2{std::cos(-0.55f) * 120.0f, std::sin(-0.55f) * 120.0f} : Vector2{0.0f, 0.0f};
+        const float scale = p.Radius() > 32.0f ? 1.0f : 1.35f;
+        renderer.PreviewShadow({x + 6.0f, y + 8.0f}, p.Radius() * 1.3f * scale, 0.3f);
+        renderer.PreviewPet(p, time, &wildAnim_[i], scale);
+        Label(p.Data()->name, {x, y + 78.0f}, 17.0f);
+        Label(wildInfo_[i], {x, y + 98.0f}, 11.0f);
     }
     Label("Wild animals use the pet rig system with their own SVG parts; no elemental aura, basic attacks only.",
-          {0.0f, 360.0f}, 15.0f);
+          {0.0f, y0 + cellH * static_cast<float>(rows) - 40.0f}, 15.0f);
 }
 
 void GalleryScene::Label(const std::string& text, Vector2 worldPos, float size) {

@@ -28,8 +28,8 @@
     "startLevel": 1
   },
   "world": {
-    "width": 14400,
-    "height": 14400,
+    "width": 20400,
+    "height": 20400,
     "seed": 20261126,
     "spawnClearRadius": 420,
     "gridCellSize": 256,
@@ -85,7 +85,7 @@
     },
     "terrain": {
       "cellSize": 32,
-      "verdantRadius": 3700,
+      "verdantRadius": 5230,
       "edgeWobble": 0.14,
       "frontierBand": 560,
       "lakeCount": 3,
@@ -126,9 +126,9 @@
     "baseAttackSpeed": 1.0
   },
   "resources": {
-    "tree": { "maxDurability": 10, "rewardMultiplier": 1, "expPerUnit": 3, "goldOnDeplete": 4, "respawnSeconds": 45 },
-    "log": { "maxDurability": 4, "rewardMultiplier": 1, "expPerUnit": 3, "goldOnDeplete": 2, "respawnSeconds": 30 },
-    "rock": { "maxDurability": 12, "rewardMultiplier": 1, "expPerUnit": 5, "goldOnDeplete": 6, "respawnSeconds": 60 },
+    "tree": { "maxDurability": 10, "rewardMultiplier": 1, "expPerUnit": 6, "goldOnDeplete": 4, "respawnSeconds": 45 },
+    "log": { "maxDurability": 4, "rewardMultiplier": 1, "expPerUnit": 6, "goldOnDeplete": 2, "respawnSeconds": 30 },
+    "rock": { "maxDurability": 12, "rewardMultiplier": 1, "expPerUnit": 10, "goldOnDeplete": 6, "respawnSeconds": 60 },
     "respawnClearance": 24
   },
   "items": {
@@ -140,7 +140,7 @@
     "feederRange": 650,
     "feederProjectileSpeed": 780,
     "feedHeal": 15,
-    "feedExp": 25
+    "feedExp": 40
   },
   "pets": {
     "maxLevel": 50,

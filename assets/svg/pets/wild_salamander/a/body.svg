@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-124 -34 164 68" data-units="4" data-pivot="0 0">
+  <!-- ELYMON Salamander - slender charcoal lizard, warm ember spots. -->
+  <defs>
+    <path id="sil" d="M 30,0 C 30,-16 18,-24 0,-24 C -40,-26 -80,-22 -104,-14 C -112,-10 -114,-4 -114,0 C -114,4 -112,10 -104,14 C -80,22 -40,26 0,24 C 18,24 30,16 30,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#3A2C2C"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-40" cy="-20" rx="70" ry="7" fill="#2A2020"/>
+    <ellipse cx="-40" cy="20" rx="70" ry="7" fill="#2A2020"/>
+    <ellipse cx="-40" cy="0" rx="62" ry="7" fill="#4E3A36"/>
+    <ellipse cx="-10" cy="-12" rx="7" ry="5.6" fill="#F08A34"/>
+    <ellipse cx="-10" cy="-12" rx="3.1" ry="2.4" fill="#FFC070"/>
+    <ellipse cx="-36" cy="10" rx="8" ry="6.4" fill="#F08A34"/>
+    <ellipse cx="-36" cy="10" rx="3.6" ry="2.8" fill="#FFC070"/>
+    <ellipse cx="-60" cy="-10" rx="7" ry="5.6" fill="#F08A34"/>
+    <ellipse cx="-60" cy="-10" rx="3.1" ry="2.4" fill="#FFC070"/>
+    <ellipse cx="-84" cy="8" rx="6" ry="4.8" fill="#F08A34"/>
+    <ellipse cx="-84" cy="8" rx="2.7" ry="2.1" fill="#FFC070"/>
+    <ellipse cx="6" cy="12" rx="5" ry="4.0" fill="#F08A34"/>
+    <ellipse cx="6" cy="12" rx="2.2" ry="1.8" fill="#FFC070"/>
+    <ellipse cx="-98" cy="-6" rx="5" ry="4.0" fill="#F08A34"/>
+    <ellipse cx="-98" cy="-6" rx="2.2" ry="1.8" fill="#FFC070"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="10"/>
+</svg>

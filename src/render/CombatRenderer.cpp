@@ -12,6 +12,7 @@
 #include "gfx/PetArt.h"
 #include "gfx/PetRig.h"
 #include "data/WildlifeDatabase.h"
+#include "systems/WildlifeSystem.h"
 #include "gfx/ProceduralArt.h"
 #include "gfx/Shapes.h"
 #include "render/SpriteDraw.h"
@@ -261,6 +262,32 @@ void WorldRenderer::DrawUnits(const GameSession& session, float time) {
         }
         DrawUnit(u, time);
     }
+    // Phase 4B-2: spit globs and web strands in flight.
+    for (const WildlifeSystem::Shot& sh : session.Wildlife().Shots()) {
+        const float a = std::atan2(sh.velocity.y, sh.velocity.x);
+        const Vector2 dir = FromAngle(a);
+        if (sh.kind == WildAttack::Web) {
+            // A spinning tangle of silk: pale disc, radial strands, ink-free (energy/liquid group).
+            const float spin = sh.age * 9.0f;
+            FillCircleAlpha(sh.position, sh.radius, Color{236, 238, 232, 255}, 0.55f);
+            for (int k = 0; k < 6; ++k) {
+                const Vector2 r = FromAngle(spin + static_cast<float>(k) * kPi / 3.0f);
+                DrawLineEx(Sub(sh.position, Scale(r, sh.radius * 1.3f)), Add(sh.position, Scale(r, sh.radius * 1.3f)), 2.0f,
+                           Color{250, 250, 246, 230});
+            }
+            RingAlpha(sh.position, sh.radius * 0.7f, 1.6f, Color{250, 250, 246, 255}, 0.8f);
+            DrawLineEx(sh.position, Sub(sh.position, Scale(dir, 60.0f)), 1.5f, Color{240, 240, 236, 150});
+        } else {
+            // Ember glob: dark rim, hot core, a short smoky tail.
+            for (int k = 1; k <= 4; ++k) {
+                const Vector2 q = Sub(sh.position, Scale(dir, static_cast<float>(k) * 9.0f));
+                FillCircleAlpha(q, sh.radius * (1.0f - 0.18f * static_cast<float>(k)), Color{255, 120, 50, 255}, 0.35f - 0.07f * static_cast<float>(k));
+            }
+            FillCircleAlpha(sh.position, sh.radius + 2.0f, Color{120, 34, 20, 255}, 0.95f);
+            FillCircleAlpha(sh.position, sh.radius, Color{255, 120, 44, 255}, 1.0f);
+            FillCircleAlpha(Add(sh.position, Scale(dir, 2.0f)), sh.radius * 0.55f, Color{255, 222, 140, 255}, 1.0f);
+        }
+    }
 }
 
 void WorldRenderer::DrawWildTelegraph(const Unit& u, const WildSpecies& s, float time) {
@@ -269,7 +296,7 @@ void WorldRenderer::DrawWildTelegraph(const Unit& u, const WildSpecies& s, float
     const float t = u.dash > 0.0f ? 1.0f : Clamp(1.0f - u.windup / total, 0.0f, 1.0f);
     const float pulse = 0.75f + 0.25f * std::sin(time * 18.0f);
     const Color warn{236, 78, 58, 255};
-    if (s.attack == WildAttack::Charge && (total >= 0.5f || u.dash > 0.0f)) {
+    if (IsDashAttack(s.attack) && (total >= 0.4f || u.dash > 0.0f)) {
         // A charging lane: where the animal will run (fills up as the wind-up ends).
         const float len = s.attackRange + 120.0f + u.radius;
         const Vector2 dir = u.dashDir;
@@ -300,6 +327,17 @@ void WorldRenderer::DrawWildTelegraph(const Unit& u, const WildSpecies& s, float
         return;
     }
     if (u.windup <= 0.0f) return;
+    if (IsRangedAttack(s.attack) && total >= 0.48f) {
+        // A shot: a dashed aim line that brightens as the spit / web is released.
+        const float len = s.attackRange + 60.0f;
+        const Vector2 dir = FromAngle(u.facing);
+        for (float d = u.radius + 8.0f; d < len; d += 34.0f) {
+            const Vector2 a = Add(u.position, Scale(dir, d));
+            const Vector2 b = Add(u.position, Scale(dir, std::min(len, d + 18.0f)));
+            DrawLineEx(a, b, 3.0f, gfx::WithAlpha(warn, (0.25f + 0.5f * t) * pulse));
+        }
+        return;
+    }
     // A bite: a wedge in front of the jaws that fills as the bite comes.
     const float reach = u.radius + std::max(s.attackRange, 26.0f) * 1.5f + 18.0f;
     const float ang = u.facing * kRadToDeg;
@@ -692,14 +730,17 @@ void WorldRenderer::DrawOverheadBars(const GameSession& session, const Font* fon
                                      gfx::WithAlpha(hostile ? Color{255, 96, 72, 255} : Color{255, 222, 110, 255}, Clamp(u.alert * 2.0f, 0.0f, 1.0f)),
                                      gfx::WithAlpha(ui::theme::kOutline, Clamp(u.alert * 2.0f, 0.0f, 1.0f)), 3.0f);
             }
-            const bool show = u.hp < u.maxHp - 0.5f || u.wildState == WildState::Chase || u.wildState == WildState::Attack;
+            const bool elite = s != nullptr && s->elite;
+            const bool show = elite || u.hp < u.maxHp - 0.5f || u.wildState == WildState::Chase || u.wildState == WildState::Attack;
             if (show && u.fade > 0.5f) {
                 const bool passive = s != nullptr && s->behavior == WildBehavior::Passive;
-                Bar({u.position.x, u.position.y - head}, 56.0f, 7.0f, u.hp / u.maxHp,
+                // Big beasts: always labelled, a wider bar and a gold name so they read as dangerous.
+                Bar({u.position.x, u.position.y - head}, elite ? 84.0f : 56.0f, elite ? 9.0f : 7.0f, u.hp / u.maxHp,
                     passive ? Color{232, 186, 84, 255} : Color{236, 86, 72, 255});
                 if (font != nullptr && s != nullptr) {
-                    ui::DrawTextCentered(*font, s->name, {u.position.x, u.position.y - head - 14.0f}, 15.0f,
-                                         Color{255, 244, 226, 235}, ui::theme::kOutline, 2.0f);
+                    ui::DrawTextCentered(*font, s->name, {u.position.x, u.position.y - head - (elite ? 17.0f : 14.0f)},
+                                         elite ? 18.0f : 15.0f, elite ? Color{255, 208, 92, 255} : Color{255, 244, 226, 235},
+                                         ui::theme::kOutline, 2.0f);
                 }
                 float x = u.position.x - 24.0f;
                 for (const StatusEffect& e : u.status.All()) {

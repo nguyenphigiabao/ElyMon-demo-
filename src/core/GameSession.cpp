@@ -855,18 +855,20 @@ void GameSession::RewardKill(const UnitSystem::Death& death) {
         effects_.Text({p.x, p.y - 58.0f}, "+1 Elemental Shard", Color{170, 220, 255, 255}, 22.0f, 1.6f);
     }
     // Player EXP for every animal the team defeats.
-    effects_.Text({p.x, p.y - 34.0f}, "+" + std::to_string(s->exp) + " EXP", kExpText, 22.0f, 1.3f);
+    const WildlifeRules rules = wildlife_.Database() != nullptr ? wildlife_.Database()->Rules() : WildlifeRules{};
+    const int playerExp = static_cast<int>(std::lround(static_cast<float>(s->exp) * rules.playerKillExp));
+    effects_.Text({p.x, p.y - 34.0f}, "+" + std::to_string(playerExp) + " EXP", kExpText, 22.0f, 1.3f);
     const int previousTier = CurrentTier();
-    const int gained = player_.AddExperience(s->exp);
+    const int gained = player_.AddExperience(playerExp);
     if (gained > 0) OnLevelsGained(gained, previousTier);
-    // Pet EXP: 100 % for its own kill, 60 % as an assist (damage, crowd control or support within the
+    // Pet EXP: rules.petKillExp for its own kill, rules.petAssistExp as an assist (damage, crowd control or support within the
     // assist window). Never both for one animal.
     if (!pet_.Valid() || pet_.IsKnockedOut()) return;
     const float window = wildlife_.Database() != nullptr ? wildlife_.Database()->Rules().assistWindow : 10.0f;
     const bool petKill = death.killer == DamageSource::Pet;
     const bool assist = !petKill && (death.petHelped || units_.Clock() - lastPetSupport_ <= window);
     if (!petKill && !assist) return;
-    const int amount = petKill ? s->exp : static_cast<int>(std::lround(static_cast<float>(s->exp) * 0.6f));
+    const int amount = static_cast<int>(std::lround(static_cast<float>(s->exp) * (petKill ? rules.petKillExp : rules.petAssistExp)));
     const Vector2 q = pet_.position;
     effects_.Text({q.x, q.y - 70.0f}, "+" + std::to_string(amount) + (petKill ? " EXP" : " ASSIST EXP"), kExpText, 20.0f, 1.3f);
     const int points = pet_.AvailableSkillPoints();

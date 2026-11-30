@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 -50 52 52" data-units="4" data-pivot="64 -24">
+  <!-- Hyena - left eye, alarmed / angry: lowered lid, narrow pupil. -->
+  <ellipse cx="64" cy="-24" rx="15.0" ry="13.5" fill="#2B1D1A"/>
+  <ellipse cx="65.5" cy="-24" rx="11.0" ry="10.0" fill="#C08A2A"/>
+  <ellipse cx="68" cy="-24" rx="5.46" ry="2.34" fill="#2B1D1A"/>
+  <path d="M 42,-43.0 L 63,-35.0 Q 59,-24 63,-13.0 L 42,-5.0 Z" fill="#987C52"/>
+  <path d="M 63,-36.0 Q 59,-24 64,-12.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="72" cy="-19" r="2" fill="#FFFFFF"/>
+</svg>

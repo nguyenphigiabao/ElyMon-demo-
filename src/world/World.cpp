@@ -165,7 +165,8 @@ private:
         if (!terrain_.Valid()) return count;
         const float own = terrain_.RegionArea(static_cast<int>(home));
         const float here = terrain_.RegionArea(region_);
-        return own > 1.0f ? static_cast<int>(static_cast<float>(count) * here / own + 0.5f) : count;
+        // Counts are per 14 400^2 map: a bigger map keeps the same density (Phase 4B map growth).
+        return own > 1.0f ? static_cast<int>(static_cast<float>(count) * here / own * terrain_.AreaScale() + 0.5f) : count;
     }
 
     WorldProp MakeProp(PropKind kind, Vector2 position, float radius, std::mt19937& rng) const {

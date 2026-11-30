@@ -38,6 +38,17 @@ public:
         float petDamage = 0.0f;
         int lastAttacker = -1;   // species index of the last animal that hurt the player
     };
+    // Phase 4B-2: a ranged attack in flight (Spit / Web). Visual + gameplay, owned here.
+    struct Shot {
+        Vector2 position{0.0f, 0.0f};
+        Vector2 velocity{0.0f, 0.0f};
+        float life = 1.0f;
+        float age = 0.0f;
+        float damage = 0.0f;
+        float radius = 12.0f;
+        WildAttack kind = WildAttack::Spit;
+        int species = -1;
+    };
     struct Context {
         const World* world = nullptr;
         CollisionSystem* collision = nullptr;
@@ -73,6 +84,7 @@ public:
     int Spawn(int species, Vector2 at, UnitSystem& units, int nest = -1);
 
     const std::vector<Nest>& Nests() const { return nests_; }
+    const std::vector<Shot>& Shots() const { return shots_; }
     int AliveCount(const UnitSystem& units) const;
     int ActiveCount() const { return activeCount_; }   // animals updated at full rate last frame
 
@@ -86,12 +98,15 @@ private:
     void StartChase(Unit& u, int threat, const Context& ctx, bool callPack);
     void HitTarget(Unit& u, const WildSpecies& s, int threat, float damage, const Context& ctx, Report& report);
     void Leave(Unit& u);
+    void UpdateShots(float dt, const Context& ctx, Report& report);
+    void ShotHit(const Shot& shot, int target, const Context& ctx, Report& report);
     void Voice(const Unit& u, const WildSpecies& s, const char* name, EffectsSystem& fx, float volume = 0.8f,
                float minInterval = 0.0f) const;
     float Roll() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(rng_); }
 
     const WildlifeDatabase* db_ = nullptr;
     std::vector<Nest> nests_;
+    std::vector<Shot> shots_;
     std::mt19937 rng_{20261129u};
     Vector2 camp_{0.0f, 0.0f};
     Vector2 training_{0.0f, 0.0f};

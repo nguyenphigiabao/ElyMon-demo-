@@ -74,13 +74,16 @@ bool WildlifeSystem::NestSpot(const World& world, int region, const WildSpecies&
     const Terrain& t = world.GetTerrain();
     const Rectangle b = t.RegionBounds(region);
     const WildlifeRules& rules = db_->Rules();
-    const float campClear = s.behavior == WildBehavior::Aggressive ? rules.aggressiveCampDistance : rules.campSafeRadius;
+    const float campClear = s.elite ? rules.eliteCampDistance
+                            : s.behavior == WildBehavior::Aggressive ? rules.aggressiveCampDistance : rules.campSafeRadius;
     for (int attempt = 0; attempt < 60; ++attempt) {
         const Vector2 p{Rand(rng_, b.x, b.x + b.width), Rand(rng_, b.y, b.y + b.height)};
         if (t.RegionWeight(p, region) < 0.85f) continue;
         if (t.Free(p) < s.radius * 2.0f + 40.0f || t.Edge(p) < 260.0f) continue;
         if (Distance(p, camp_) < campClear + 120.0f) continue;
         if (world.HasTrainingGround() && Distance(p, training_) < kTrainingClear) continue;
+        // Hunters keep away from the landmark at the end of each trail (where explorers arrive).
+        if (s.behavior == WildBehavior::Aggressive && Distance(p, t.RegionLandmark(region)) < (s.elite ? 1100.0f : 700.0f)) continue;
         bool crowded = false;
         for (const Nest& n : nests_) {
             if (!n.retired && Distance(n.center, p) < kNestSpacing) crowded = true;
@@ -110,12 +113,11 @@ bool WildlifeSystem::MemberSpot(const World& world, const Nest& nest, const Wild
 void WildlifeSystem::BuildNests(const World& world, const BiomeAssignment& assignment, bool keepExisting) {
     if (!keepExisting) nests_.clear();
     const Terrain& t = world.GetTerrain();
-    float meanArea = 0.0f;
-    for (int r = 0; r < kRegionCount; ++r) meanArea += t.RegionArea(r) / static_cast<float>(kRegionCount);
     const auto& species = db_->Species();
     for (int r = 0; r < kRegionCount; ++r) {
         const Biome biome = assignment[static_cast<std::size_t>(r)];
-        const float scale = meanArea > 0.0f ? Clamp(t.RegionArea(r) / meanArea, 0.6f, 1.4f) : 1.0f;
+        // perRegion counts nests in a reference-sized region: a bigger region (or map) gets more nests.
+        const float scale = Clamp(t.RegionArea(r) / db_->Rules().referenceRegionArea, 0.5f, 4.0f);
         for (std::size_t si = 0; si < species.size(); ++si) {
             const WildSpecies& s = species[si];
             if (!s.enabled || s.biome != biome) continue;
@@ -138,6 +140,7 @@ void WildlifeSystem::BuildNests(const World& world, const BiomeAssignment& assig
 
 void WildlifeSystem::Reset(const World& world, UnitSystem& units) {
     nests_.clear();
+    shots_.clear();
     activeCount_ = 0;
     if (!Enabled()) return;
     units.SetAssistWindow(db_->Rules().assistWindow);
@@ -242,6 +245,7 @@ void WildlifeSystem::OnShiftEnd(const World& world, UnitSystem& units, Vector2 p
 }
 
 void WildlifeSystem::ForgetPlayer(UnitSystem& units) {
+    shots_.clear();
     for (Unit& u : units.MutableUnits()) {
         if (u.kind != UnitKind::Wild || !u.alive) continue;
         if (u.threat == 1 || u.wildState == WildState::Flee) {
@@ -279,6 +283,7 @@ WildlifeSystem::Report WildlifeSystem::Update(float dt, const Context& ctx) {
     UnitSystem& units = *ctx.units;
     const WildlifeRules& rules = db_->Rules();
     const Vector2 player = ctx.player->Position();
+    UpdateShots(dt, ctx, report);
 
     // Respawns: a missing member comes back once its timer ran out, out of the player's sight.
     for (std::size_t ni = 0; ni < nests_.size(); ++ni) {
@@ -385,6 +390,8 @@ void WildlifeSystem::UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const
                 u.threat = attacker;
                 u.stateTimer = 3.0f;
                 u.alert = 1.0f;
+                u.tired = 0.0f;
+                Voice(u, s, "wild/alert", fx, 0.7f, 0.5f);
             }
         } else if (canFight && !(attacker == 1 && ctx.playerProtected)) {
             if (!Fighting(u)) Voice(u, s, "wild/growl", fx, 0.8f, 0.6f);
@@ -404,7 +411,7 @@ void WildlifeSystem::UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const
     // Charging: a straight dash that hits once.
     if (u.dash > 0.0f) {
         u.dash -= dt;
-        const float speed = s.runSpeed * 2.6f;
+        const float speed = s.runSpeed * (s.attack == WildAttack::Pounce ? 3.2f : 2.6f);
         u.velocity = Scale(u.dashDir, speed);
         u.position = Add(u.position, Scale(u.velocity, dt));
         u.facing = std::atan2(u.dashDir.y, u.dashDir.x);
@@ -449,7 +456,7 @@ void WildlifeSystem::UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const
         const bool onPet = u.threat == 2 && ctx.pet != nullptr && !ctx.pet->IsKnockedOut();
         const Vector2 target = onPet ? ctx.pet->position : ctx.player->Position();
         const float targetRadius = onPet ? ctx.pet->Radius() : ctx.player->Radius();
-        if (s.attack != WildAttack::Charge || Distance(target, u.position) < 150.0f) {
+        if (!IsDashAttack(s.attack) || Distance(target, u.position) < 150.0f) {
             const Vector2 to = Sub(target, u.position);
             if (LengthSq(to) > 1.0f) u.facing = std::atan2(to.y, to.x);
         }
@@ -457,15 +464,35 @@ void WildlifeSystem::UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const
         if (u.windup <= 0.0f) {
             u.windup = 0.0f;
             const float dist = Distance(target, u.position) - targetRadius - u.radius;
-            if (s.attack == WildAttack::Charge && Distance(target, u.position) >= 150.0f) {
-                u.dash = Clamp((s.attackRange + 120.0f) / (s.runSpeed * 2.6f), 0.25f, 0.7f);
+            if (IsDashAttack(s.attack) && Distance(target, u.position) >= 150.0f) {
+                const float mult = s.attack == WildAttack::Pounce ? 3.2f : 2.6f;
+                u.dash = Clamp((s.attackRange + 120.0f) / (s.runSpeed * mult), 0.25f, 0.7f);
                 u.dashHit = false;
-                Voice(u, s, "wild/charge", fx, 0.85f);
+                Voice(u, s, s.attack == WildAttack::Pounce ? "wild/growl" : "wild/charge", fx, 0.85f);
                 return;
             }
             u.attackAnim = 1.0f;
+            if (IsRangedAttack(s.attack) && dist > 60.0f) {
+                // Spit / web: aimed a little ahead of a moving target.
+                const Vector2 lead = onPet ? Scale(ctx.pet->velocity, 0.25f) : Scale(ctx.player->Velocity(), 0.25f);
+                const Vector2 dir = Normalize(Sub(Add(target, lead), u.position));
+                Shot shot;
+                shot.kind = s.attack;
+                shot.species = u.species;
+                const float speed = s.attack == WildAttack::Web ? 440.0f : 520.0f;
+                shot.position = Add(u.position, Scale(dir, u.radius + 6.0f));
+                shot.velocity = Scale(dir, speed);
+                shot.life = (s.attackRange + 140.0f) / speed;
+                shot.damage = s.attack == WildAttack::Web ? s.damage * 0.5f : s.damage;
+                shot.radius = s.attack == WildAttack::Web ? 15.0f : 12.0f;
+                if (shots_.size() < 64) shots_.push_back(shot);
+                Voice(u, s, s.attack == WildAttack::Web ? "wild/web" : "wild/spit", fx, 0.8f);
+                u.attackCooldown = s.attackInterval;
+                u.wildState = WildState::Chase;
+                return;
+            }
             Voice(u, s, "wild/bite", fx, 0.8f);
-            if (dist <= std::max(s.attackRange, 26.0f) * 1.5f && !(u.threat == 1 && ctx.playerDead)) {
+            if (dist <= std::max(IsRangedAttack(s.attack) ? 30.0f : s.attackRange, 26.0f) * 1.5f && !(u.threat == 1 && ctx.playerDead)) {
                 HitTarget(u, s, onPet ? 2 : 1, s.damage, ctx, report);
             }
             u.attackCooldown = s.attackInterval;
@@ -519,21 +546,10 @@ void WildlifeSystem::Think(Unit& u, const WildSpecies& s, float dt, const Contex
     }
     if (u.nest < 0 && u.wildState == WildState::Return && Distance(u.position, u.home) < 60.0f) u.wildState = WildState::Idle;
 
-    // --- Calm animals notice the player (and the pet) ---
+    // --- Calm aggressive animals notice the player (and the pet). Passive animals stay calm around
+    // the player and the pet; they only run once attacked (owner request, 4B-1 review). ---
     if (u.wildState == WildState::Idle || u.wildState == WildState::Wander || u.wildState == WildState::Rest) {
-        if (s.behavior == WildBehavior::Passive) {
-            const float approach = LengthSq(ctx.player->Velocity()) > 60.0f * 60.0f ? 1.0f : 0.55f;
-            int from = 0;
-            if (!ctx.playerDead && dPlayer < s.detect * approach) from = 1;
-            if (petHere && dPet < s.detect * 0.75f && dPet < dPlayer) from = 2;
-            if (from != 0) {
-                u.wildState = WildState::Flee;
-                u.threat = from;
-                u.stateTimer = 2.0f;
-                u.alert = 1.0f;
-                Voice(u, s, "wild/alert", *ctx.effects, 0.7f, 0.5f);
-            }
-        } else if (s.behavior == WildBehavior::Aggressive && canFight) {
+        if (s.behavior == WildBehavior::Aggressive && canFight) {
             const bool seePlayer = !ctx.playerDead && !ctx.playerProtected && !playerInCamp && dPlayer < s.detect;
             const bool seePet = petHere && dPet < s.detect * 0.8f && Distance(ctx.pet->position, camp_) > rules.campSafeRadius;
             if (seePlayer || seePet) {
@@ -617,17 +633,27 @@ void WildlifeSystem::Think(Unit& u, const WildSpecies& s, float dt, const Contex
                 break;
             }
             if (gap < 200.0f) u.stateTimer = 8.0f;  // still in touch with the target
-            const bool charge = s.attack == WildAttack::Charge;
+            const bool charge = IsDashAttack(s.attack);
+            const bool ranged = IsRangedAttack(s.attack);
             const bool inReach = charge ? (d >= 150.0f ? gap <= s.attackRange : gap <= 30.0f) : gap <= std::max(s.attackRange, 26.0f);
             if (inReach && u.attackCooldown <= 0.0f) {
                 u.wildState = WildState::Attack;
-                u.windup = charge && d >= 150.0f ? 0.6f : 0.35f;
+                u.windup = charge && d >= 150.0f ? (s.attack == WildAttack::Pounce ? 0.45f : 0.6f)
+                           : ranged && gap > 60.0f ? 0.5f : (s.elite ? 0.45f : 0.35f);
                 u.dashDir = Normalize(Sub(target, u.position));
                 u.attackAnim = 0.0f;
                 break;
             }
-            if (gap > 6.0f) Move(u, s, Normalize(Sub(target, u.position)), s.runSpeed, dt, ctx, s.behavior == WildBehavior::Aggressive);
-            else u.velocity = Scale(u.velocity, std::exp(-10.0f * dt));
+            // Shooters keep their distance and only close in to bite when cornered.
+            const float keep = ranged ? s.attackRange * 0.7f : 6.0f;
+            if (gap > keep) {
+                Move(u, s, Normalize(Sub(target, u.position)), s.runSpeed, dt, ctx, s.behavior == WildBehavior::Aggressive);
+            } else {
+                u.velocity = Scale(u.velocity, std::exp(-10.0f * dt));
+                u.position = Add(u.position, Scale(u.velocity, dt));
+                const Vector2 to = Sub(target, u.position);
+                if (LengthSq(to) > 1.0f) u.facing = LerpAngle(u.facing, std::atan2(to.y, to.x), ExpSmoothing(8.0f, dt));
+            }
             // A shy biter's brave moment ends quickly.
             if (s.behavior == WildBehavior::Passive && u.attackCooldown > 0.0f) {
                 u.wildState = WildState::Flee;
@@ -637,7 +663,7 @@ void WildlifeSystem::Think(Unit& u, const WildSpecies& s, float dt, const Contex
         }
         case WildState::Attack:
             if (u.windup <= 0.0f) u.wildState = WildState::Chase;
-            if (s.attack == WildAttack::Charge && u.windup > 0.0f) {
+            if (IsDashAttack(s.attack) && u.windup > 0.0f) {
                 // Locks on while pawing the ground: the telegraph shows where it will run.
                 const bool onPet = u.threat == 2 && petHere;
                 const Vector2 target = onPet ? ctx.pet->position : player;
@@ -688,6 +714,64 @@ void WildlifeSystem::Move(Unit& u, const WildSpecies& s, Vector2 desired, float 
     if (LengthSq(u.velocity) > 25.0f) {
         const float target = std::atan2(u.velocity.y, u.velocity.x);
         u.facing = LerpAngle(u.facing, target, ExpSmoothing(10.0f, dt));
+    }
+}
+
+void WildlifeSystem::UpdateShots(float dt, const Context& ctx, Report& report) {
+    const Terrain& t = ctx.world->GetTerrain();
+    for (Shot& sh : shots_) {
+        sh.age += dt;
+        sh.position = Add(sh.position, Scale(sh.velocity, dt));
+        int hit = 0;
+        if (!ctx.playerDead && Distance(sh.position, ctx.player->Position()) < sh.radius + ctx.player->Radius()) {
+            hit = 1;
+        } else if (ctx.pet != nullptr && ctx.pet->Valid() && !ctx.pet->IsKnockedOut() &&
+                   Distance(sh.position, ctx.pet->position) < sh.radius + ctx.pet->Radius()) {
+            hit = 2;
+        }
+        if (hit != 0) {
+            ShotHit(sh, hit, ctx, report);
+            sh.life = 0.0f;
+        } else if (sh.age >= sh.life || t.Edge(sh.position) < 0.0f) {
+            // Spent: a small splat where it lands (embers / a tangle of silk).
+            BurstStyle splat;
+            const bool web = sh.kind == WildAttack::Web;
+            splat.colorA = web ? Color{244, 244, 236, 255} : Color{255, 150, 60, 255};
+            splat.colorB = web ? Color{200, 204, 210, 255} : Color{120, 60, 40, 255};
+            splat.speedMin = 20.0f;
+            splat.speedMax = 70.0f;
+            splat.sizeMin = 2.0f;
+            splat.sizeMax = 4.0f;
+            splat.life = 0.4f;
+            ctx.effects->Burst(sh.position, 5, splat);
+            sh.life = 0.0f;
+        }
+    }
+    shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& sh) { return sh.life <= 0.0f || sh.age >= sh.life; }),
+                 shots_.end());
+}
+
+void WildlifeSystem::ShotHit(const Shot& shot, int target, const Context& ctx, Report& report) {
+    const WildSpecies* s = Species(shot.species);
+    if (s == nullptr) return;
+    Unit shooter;  // HitTarget only reads the position (for the spark direction) and species
+    shooter.position = Sub(shot.position, Scale(Normalize(shot.velocity), 40.0f));
+    shooter.species = shot.species;
+    HitTarget(shooter, *s, target, shot.damage, ctx, report);
+    if (shot.kind == WildAttack::Web) {
+        // Sticky silk: a short, strong slow (Chill = movement speed reduction).
+        if (target == 1) ctx.player->Status().Apply(StatusType::Chill, 2.5f, 0.45f);
+        if (target == 2 && ctx.pet != nullptr) ctx.pet->status.Apply(StatusType::Chill, 2.5f, 0.45f);
+    } else {
+        BurstStyle embers;
+        embers.colorA = Color{255, 170, 70, 255};
+        embers.colorB = Color{255, 90, 40, 255};
+        embers.speedMin = 40.0f;
+        embers.speedMax = 130.0f;
+        embers.sizeMin = 2.0f;
+        embers.sizeMax = 4.0f;
+        embers.life = 0.5f;
+        ctx.effects->Burst(shot.position, 8, embers);
     }
 }
 

@@ -438,7 +438,7 @@ void TestDataFiles(PetDatabase& db) {
           "Apple: 20% drop, heals 15, stacks to 999");
     Check(std::fabs(cfg.items.appleCooldown - 1.0f) < 1e-4f && std::fabs(cfg.items.feederCooldown - 1.5f) < 1e-4f,
           "Apple 1 s / Feeder 1.5 s cooldowns");
-    Check(cfg.items.feedHeal == 15 && cfg.items.feedExp == 25, "feeding gives +15 HP and +25 EXP");
+    Check(cfg.items.feedHeal == 15 && cfg.items.feedExp == 40, "feeding gives +15 HP and +40 EXP (owner: faster pacing)");
     const std::vector<int> expected{1, 3, 5, 7, 10, 12, 15, 17, 20, 22, 25, 27, 30, 33, 36, 40, 45, 50};
     Check(cfg.pets.skillPointLevels == expected, "18 Skill Point levels from Design Update 1");
     Check(cfg.pets.MaxRank(static_cast<int>(SkillSlot::Q)) == 5 && cfg.pets.MaxRank(static_cast<int>(SkillSlot::R)) == 3, "max ranks Q 5 / R 3");
@@ -623,7 +623,7 @@ void TestItemsAndPet(const PetDatabase& db) {
     in.usePressed = false;
     Check(items.apples == 1 && !session.Combat().Projectiles().empty(), "the Feeder shoots an Apple");
     Run(session, world, in, 1.0f);
-    Check(pet.Experience() == 25, "feeding gives 25 EXP even at full health");
+    Check(pet.Experience() == 40, "feeding gives 40 EXP even at full health");
     pet.KnockOut(75.0f);
     Run(session, world, in, 1.6f);
     in.usePressed = true;
@@ -1705,13 +1705,14 @@ void TestTerrain() {
     std::printf("[Phase 4A terrain]\n");
     GameConfig cfg;
     Check(LoadGameConfig(Paths::Data("balance.json"), cfg), "balance.json loads with the terrain block");
-    Check(cfg.world.width == 14400.0f && cfg.world.height == 14400.0f, "world is 14400 x 14400 (approved Q4)");
+    Check(cfg.world.width == 20400.0f && cfg.world.height == 20400.0f, "world is 20400 x 20400 (owner: double the 14400^2 area)");
     World a;
     World b;
     a.Generate(cfg.world);
     b.Generate(cfg.world);
     const Terrain& t = a.GetTerrain();
-    Check(t.Valid() && t.Columns() == 451 && t.Rows() == 451, "terrain grid covers the map (451 x 451 samples)");
+    Check(t.Valid() && t.Columns() == 639 && t.Rows() == 639, "terrain grid covers the map (639 x 639 samples)");
+    Check(std::fabs(t.AreaScale() - 2.0f) < 0.02f, "map area is twice the 14400^2 world");
     Check(t.WaterGrid() == b.GetTerrain().WaterGrid() && t.EdgeGrid() == b.GetTerrain().EdgeGrid() &&
               t.PathGrid() == b.GetTerrain().PathGrid() && t.FreeGrid() == b.GetTerrain().FreeGrid(),
           "same seed gives the same terrain");
@@ -1745,7 +1746,8 @@ void TestTerrain() {
     // Water features.
     int verdantLakes = 0;
     for (const Terrain::Lake& l : t.Lakes()) verdantLakes += l.biome == Biome::VerdantForest ? 1 : 0;
-    Check(verdantLakes == cfg.world.terrain.lakeCount, "every Verdant lake found a place");
+    Check(verdantLakes == static_cast<int>(std::lround(static_cast<float>(cfg.world.terrain.lakeCount) * t.AreaScale())),
+          "every Verdant lake found a place (count grows with the map)");
     Check(t.River().size() > 40, "the river is a long, smooth line");
     Check(static_cast<int>(t.Fords().size()) >= cfg.world.terrain.fordCount, "the river has its fords");
     bool fordsWalkable = true;
@@ -1932,7 +1934,11 @@ void TestBiomes() {
     Check(!t.Islands().empty() && t.Islands().size() == t.Sandbars().size(), "the coast has islands, each with a sandbar");
     for (const Terrain::Lake& island : t.Islands()) {
         Check(t.Free(island.center) > cfg.player.radius && t.Water(island.center) < 0.0f, "islands are dry land you can walk on");
-        Check(t.LiquidAt(Add(island.center, {island.radius * 2.2f, 0.0f})) == Terrain::Liquid::Sea, "islands sit in the sea");
+        int sea = 0;
+        for (Vector2 dir : {Vector2{1.0f, 0.0f}, Vector2{-1.0f, 0.0f}, Vector2{0.0f, 1.0f}, Vector2{0.0f, -1.0f}}) {
+            sea += t.LiquidAt(Add(island.center, Scale(dir, island.radius * 2.2f))) == Terrain::Liquid::Sea ? 1 : 0;
+        }
+        Check(sea >= 2, "islands sit in the sea");
     }
     const Vector2 corner{200.0f, 200.0f};
     Check(t.Edge(corner) < 0.0f && t.Free(corner) < 0.0f, "the world border closes the map corners");
@@ -1954,9 +1960,9 @@ void TestBiomes() {
     for (int b = 1; b < 6; ++b) {
         Check(perBiome[b] > 300, std::string(BiomeDisplayName(static_cast<Biome>(b))) + " is furnished (" + std::to_string(perBiome[b]) + " pieces)");
     }
-    Check(world.CountOf(PropKind::Tree) == cfg.world.greenForest.trees.count &&
-              world.CountOf(PropKind::Rock) == cfg.world.greenForest.rocks.count,
-          "Verdant resource nodes unchanged by the new biomes");
+    Check(world.CountOf(PropKind::Tree) == static_cast<int>(static_cast<float>(cfg.world.greenForest.trees.count) * t.AreaScale() + 0.5f) &&
+              world.CountOf(PropKind::Rock) == static_cast<int>(static_cast<float>(cfg.world.greenForest.rocks.count) * t.AreaScale() + 0.5f),
+          "Verdant resource nodes keep their density on the bigger map");
 
     // Exploration: new run knows only the camp; walking into a biome discovers it.
     GameSession session;
@@ -2144,22 +2150,39 @@ void TestWildlife(PetDatabase& db) {
     std::printf("[Phase 4B wildlife]\n");
     WildlifeDatabase wdb;
     Check(wdb.Load(Paths::Data("wildlife.json")), "wildlife.json loads");
-    Check(wdb.Species().size() == 24, "24 wild species are listed (6 biomes)");
+    Check(wdb.Species().size() == 27, "27 wild species are listed (24 + Bear, Tiger, Lion)");
     int enabled = 0, tameable = 0;
-    bool verdantOnly = true, artFiles = true, numbersSane = true;
+    int perBiomeSpecies[6] = {0, 0, 0, 0, 0, 0};
+    bool artFiles = true, numbersSane = true;
     for (const WildSpecies& s : wdb.Species()) {
         tameable += s.tame.empty() ? 0 : 1;
         numbersSane = numbersSane && s.hp > 0.0f && s.exp > 0 && s.runSpeed >= s.speed && s.respawn >= 5.0f;
         if (!s.enabled) continue;
         ++enabled;
-        verdantOnly = verdantOnly && s.biome == Biome::VerdantForest;
-        for (const char* part : {"body", "head", "tail", "paw", "eye_open"}) {
+        ++perBiomeSpecies[static_cast<int>(s.biome)];
+        for (const char* part : {"body", "head", "eye_open", "eye_closed", "eye_focus"}) {
             FILE* f = std::fopen((Paths::Assets() + "/svg/pets/" + s.art + "/a/" + part + ".svg").c_str(), "rb");
             artFiles = artFiles && f != nullptr;
             if (f != nullptr) std::fclose(f);
         }
     }
-    Check(enabled == 5 && verdantOnly, "4B-1 spawns the five Verdant species only");
+    Check(enabled == 27, "4B-2: all 27 species spawn");
+    bool everyBiome = true;
+    for (int b = 0; b < 6; ++b) everyBiome = everyBiome && perBiomeSpecies[b] >= 3;
+    Check(everyBiome, "every biome has at least three species");
+    bool wildForms = true;
+    for (const WildSpecies& s : wdb.Species()) wildForms = wildForms && (s.tame.empty() || s.enabled);
+    Check(wildForms, "the six tameable wild forms all live in the world");
+    bool elitesRare = true, elitesTough = true;
+    for (const char* id : {"bear", "tiger", "lion"}) {
+        const WildSpecies* e = wdb.Find(id);
+        elitesRare = elitesRare && e != nullptr && e->elite && e->perRegion < wdb.Find("wolf")->perRegion &&
+                     e->perRegion < wdb.Find("wild_boar")->perRegion && e->respawn > wdb.Find("wolf")->respawn;
+        elitesTough = elitesTough && e != nullptr && e->hp > 3.0f * wdb.Find("wolf")->hp && e->exp > 3 * wdb.Find("wolf")->exp;
+    }
+    Check(elitesRare, "Bear, Tiger and Lion are rarer than Wild Boar and Wolf");
+    Check(elitesTough, "...and much tougher, with bigger rewards");
+    Check(wdb.Find("tiger")->attack == WildAttack::Pounce, "the Tiger pounces");
     Check(artFiles, "every spawning species has its own SVG rig");
     Check(numbersSane, "species numbers are valid (HP, EXP, speeds, respawn)");
     Check(tameable == 6, "six wild forms of the six starter pets are marked tameable");
@@ -2200,18 +2223,27 @@ void TestWildlife(PetDatabase& db) {
 
     // --- Spawning: nests in their biome's region, away from the camp, never in water ---
     const int alive = wl.AliveCount(session.Units());
-    Check(alive >= 40 && alive <= 160, "a new run fills the Verdant nests (" + std::to_string(alive) + " animals)");
+    Check(alive >= 250 && alive <= 700, "a new run fills the nests of all six biomes (" + std::to_string(alive) + " animals)");
     bool inBiome = true, campClear = true, wolvesFar = true, dry = true;
     for (const WildlifeSystem::Nest& n : wl.Nests()) {
         const WildSpecies* s = wl.Species(n.species);
         inBiome = inBiome && t.Assignment()[static_cast<std::size_t>(n.region)] == s->biome && t.RegionWeight(n.center, n.region) >= 0.85f;
         campClear = campClear && Distance(n.center, camp) >= rules.campSafeRadius;
         if (s->behavior == WildBehavior::Aggressive) wolvesFar = wolvesFar && Distance(n.center, camp) >= rules.aggressiveCampDistance;
+        if (s->elite) wolvesFar = wolvesFar && Distance(n.center, camp) >= rules.eliteCampDistance;
         dry = dry && t.Free(n.center) > 0.0f;
     }
     Check(inBiome, "every nest lies in a region that shows its species' biome");
     Check(campClear, "no nest inside the camp safe zone");
-    Check(wolvesFar, "aggressive nests keep the larger distance from the camp");
+    Check(wolvesFar, "aggressive nests keep the larger distance from the camp, big beasts even more");
+    int wolfNests = 0, beastNests = 0;
+    for (const WildlifeSystem::Nest& n : wl.Nests()) {
+        const std::string& id = wl.Species(n.species)->id;
+        wolfNests += id == "wolf" ? 1 : 0;
+        beastNests += (id == "bear" || id == "tiger") ? 1 : 0;
+    }
+    Check(beastNests >= 1 && beastNests < wolfNests, "big beasts have fewer nests than wolves (" + std::to_string(beastNests) + " vs " +
+                                                        std::to_string(wolfNests) + ")");
     Check(dry, "no nest in water, lava or past the world border");
 
     // --- Level of detail: far animals sleep ---
@@ -2240,14 +2272,22 @@ void TestWildlife(PetDatabase& db) {
     session.DevTeleport(spot, world);
     const Vector2 P = session.GetPlayer().Position();
 
-    // Passive: the rabbit runs from a player walking at it.
+    // Passive: the rabbit stays calm while the player walks up to it, and runs once attacked.
     const int rabbit = session.DevSpawnWild("rabbit", {P.x + 160.0f, P.y});
     GameSession::FrameInput walk;
     walk.move = {1.0f, 0.0f};
     walk.aimWorld = {P.x + 400.0f, P.y};
-    Run(session, world, walk, 0.5f);
+    Run(session, world, walk, 0.3f);
     const Unit* r = WildUnit(session, rabbit);
-    Check(r != nullptr && r->wildState == WildState::Flee, "a rabbit flees from an approaching player");
+    Check(r != nullptr && r->wildState != WildState::Flee, "a rabbit does not run from a player walking up to it");
+    const int deer = session.DevSpawnWild("deer", {P.x - 200.0f, P.y + 60.0f});
+    Run(session, world, idle, 0.5f);
+    const Unit* dr = WildUnit(session, deer);
+    Check(dr != nullptr && dr->wildState != WildState::Flee, "...nor does a deer next to the player and the pet");
+    session.DevDamageWild(rabbit, 5.0f, true);
+    Run(session, world, idle, 0.1f);
+    r = WildUnit(session, rabbit);
+    Check(r != nullptr && r->wildState == WildState::Flee, "an attacked rabbit flees");
     const float gapBefore = r != nullptr ? Distance(r->position, session.GetPlayer().Position()) : 0.0f;
     Run(session, world, idle, 1.0f);
     r = WildUnit(session, rabbit);
@@ -2298,6 +2338,35 @@ void TestWildlife(PetDatabase& db) {
     w = WildUnit(session, campWolf);
     Check(w != nullptr && w->wildState != WildState::Chase && w->wildState != WildState::Attack, "the camp is safe from aggressive animals");
 
+    // Ranged: the Cinder Toad spits embers from a distance, the Spider's web slows.
+    session.DevClearWildlife();
+    session.DevTeleport(spot, world);
+    session.GetPlayer().Heal(1000.0f);
+    const int toad = session.DevSpawnWild("cinder_toad", {P.x + 280.0f, P.y});
+    bool shot = false, kept = true;
+    const float hpToad = session.GetPlayer().Hp() + session.ActivePet().Hp();
+    for (float time = 0.0f; time < 6.0f; time += kStep) {
+        Run(session, world, idle, kStep);
+        shot = shot || !session.Wildlife().Shots().empty();
+        if (const Unit* tu = WildUnit(session, toad); tu != nullptr && time > 2.0f) {
+            kept = kept && Distance(tu->position, session.GetPlayer().Position()) > 120.0f;
+        }
+    }
+    Check(shot, "a Cinder Toad spits from range");
+    Check(session.GetPlayer().Hp() + session.ActivePet().Hp() < hpToad, "...and the ember glob hurts (player or the pet in its way)");
+    Check(kept, "shooters keep their distance instead of closing in");
+    session.DevClearWildlife();
+    session.Respawn(world);
+    session.DevTeleport(spot, world);
+    session.GetPlayer().Heal(1000.0f);
+    session.DevSpawnWild("spider", {P.x + 260.0f, P.y + 30.0f});
+    bool slowed = false;
+    for (float time = 0.0f; time < 6.0f && !slowed; time += kStep) {
+        Run(session, world, idle, kStep);
+        slowed = session.GetPlayer().Status().Has(StatusType::Chill) || session.ActivePet().status.Has(StatusType::Chill);
+    }
+    Check(slowed, "a Spider's web slows whoever it hits");
+
     // --- Rewards: kill EXP 100 % or assist 60 %, never both; Gold; player EXP ---
     session.DevClearWildlife();
     session.DevTeleport(spot, world);
@@ -2307,17 +2376,21 @@ void TestWildlife(PetDatabase& db) {
     const int playerExp0 = session.GetPlayer().Experience();
     const int r1 = session.DevSpawnWild("rabbit", {P.x + 400.0f, P.y + 300.0f});
     session.DevDamageWild(r1, 9999.0f, false);  // the pet's kill
-    Check(pet.Experience() == petExp0 + 15, "pet kill: 100 % EXP (+15)");
+    const int killExp = static_cast<int>(std::lround(15.0f * rules.petKillExp));
+    const int assistExp = static_cast<int>(std::lround(15.0f * rules.petAssistExp));
+    Check(rules.playerKillExp == 2.0f && rules.petKillExp == 2.5f && rules.petAssistExp == 1.5f,
+          "faster pacing: player 200 %, pet kill 250 %, pet assist 150 % of the animal's EXP");
+    Check(pet.Experience() == petExp0 + killExp, "pet kill: 250 % EXP (+" + std::to_string(killExp) + ")");
     Check(session.GetPlayer().Items().gold == gold0 + 1, "kill gives the species' Gold (+1)");
-    Check(session.GetPlayer().Experience() == playerExp0 + 15, "kill gives the player the species' EXP");
+    Check(session.GetPlayer().Experience() == playerExp0 + 30, "kill gives the player 200 % of the species' EXP (+30)");
     const int r2 = session.DevSpawnWild("rabbit", {P.x + 400.0f, P.y + 300.0f});
     session.DevDamageWild(r2, 5.0f, false);     // the pet helps...
     session.DevDamageWild(r2, 9999.0f, true);   // ...the player finishes it
-    Check(pet.Experience() == petExp0 + 15 + 9, "assist: 60 % EXP (+9), not kill EXP as well");
+    Check(pet.Experience() == petExp0 + killExp + assistExp, "assist: 150 % EXP (+" + std::to_string(assistExp) + "), not kill EXP as well");
     const int r3 = session.DevSpawnWild("rabbit", {P.x + 400.0f, P.y + 300.0f});
     Run(session, world, idle, 11.0f);  // assist window long gone
     session.DevDamageWild(r3, 9999.0f, true);
-    Check(pet.Experience() == petExp0 + 24, "no pet EXP for a kill it had no part in");
+    Check(pet.Experience() == petExp0 + killExp + assistExp, "no pet EXP for a kill it had no part in");
 
     // --- Player death: penalty once, Death Screen data, respawn at camp ---
     session.DevClearWildlife();

@@ -198,6 +198,241 @@ std::vector<VariantInfo> Variants() {
         list.push_back({"wild_wolf", "a", "Wolf", "Lean grey wolf, scalloped ruff, dark tail tip",
                         {0.22f, 0.38f}, {-0.94f, 0.36f}, 0.13f, 0.22f, m, true, 5});
     }
+    {
+        RigMotion m;  // Bear: heavy, slow rolling gait, big head swing on swipes
+        m.earSpring = 80.0f;
+        m.tailSwayDeg = 4.0f;
+        m.hop = 0.03f;
+        m.headBob = 0.045f;
+        m.breathe = 0.03f;
+        m.lookDeg = 18.0f;
+        m.lungeHead = 0.26f;
+        list.push_back({"wild_bear", "a", "Bear", "Massive brown bear, shoulder hump, clawed paws",
+                        {0.24f, 0.52f}, {-0.86f, 0.5f}, 0.17f, 0.16f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Tiger: smooth prowl, long swishing tail
+        m.earSpring = 130.0f;
+        m.tailSwayDeg = 10.0f;
+        m.tailRunDeg = 5.0f;
+        m.tailLag = 0.16f;
+        m.hop = 0.04f;
+        m.headBob = 0.02f;
+        m.lookDeg = 20.0f;
+        m.lungeHead = 0.3f;
+        list.push_back({"wild_tiger", "a", "Tiger", "Orange tiger, dark chevron stripes, ringed tail",
+                        {0.2f, 0.42f}, {-0.96f, 0.4f}, 0.14f, 0.24f, m, true, 6});
+    }
+    {
+        RigMotion m;  // Lion: proud, steady walk; tufted tail flicks
+        m.tailSwayDeg = 8.0f;
+        m.tailLag = 0.14f;
+        m.hop = 0.04f;
+        m.headBob = 0.03f;
+        m.lookDeg = 16.0f;
+        m.lungeHead = 0.28f;
+        list.push_back({"wild_lion", "a", "Lion", "Tawny lion, great dark mane, tufted tail",
+                        {0.22f, 0.44f}, {-0.94f, 0.42f}, 0.15f, 0.22f, m, true, 5});
+    }
+    // Phase 4B-2 (tools/gen_wildlife2_svg.py). Wild forms of the starter pets move like their pets.
+    {
+        RigMotion m;  // Snow Owl (wild): as the Snowy Owl rig
+        m.earSpring = 140.0f;
+        m.tailSwayDeg = 5.0f;
+        m.tailRunDeg = 2.0f;
+        m.hop = 0.06f;
+        m.breathe = 0.03f;
+        m.lookDeg = 55.0f;
+        m.headLeadMax = 1.0f;
+        m.wingFlapDeg = 38.0f;
+        list.push_back({"wild_snow_owl", "a", "Snow Owl", "Wild snowy owl, natural barred plumage", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 2});
+    }
+    {
+        RigMotion m;  // Wild Pangolin
+        m.earSpring = 60.0f;
+        m.earFlattenDeg = 8.0f;
+        m.tailSwayDeg = 5.0f;
+        m.tailRunDeg = 4.0f;
+        m.tailSpring = 35.0f;
+        m.hop = 0.03f;
+        m.headBob = 0.035f;
+        m.breathe = 0.03f;
+        m.lookDeg = 18.0f;
+        list.push_back({"wild_pangolin", "a", "Wild Pangolin", "Natural brown scales", {0.18f, 0.50f}, {-0.52f, 0.50f}, 0.15f, 0.12f, m, true, 5});
+    }
+    {
+        RigMotion m;  // Wild Cobra
+        m.tailSwayDeg = 14.0f;
+        m.tailRunDeg = 18.0f;
+        m.tailSpring = 45.0f;
+        m.hop = 0.0f;
+        m.headBob = 0.0f;
+        m.lookDeg = 26.0f;
+        m.headLeadMax = 0.8f;
+        m.slither = true;
+        m.crestMode = 1;
+        list.push_back({"wild_cobra", "a", "Wild Cobra", "Desert olive cobra, sand hood marks", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 3});
+    }
+    {
+        RigMotion m;  // Wild Cheetah
+        m.earSpring = 170.0f;
+        m.tailSwayDeg = 8.0f;
+        m.tailRunDeg = 5.0f;
+        m.tailLag = 0.16f;
+        m.tailSpring = 70.0f;
+        m.hop = 0.10f;
+        m.lookDeg = 22.0f;
+        m.lungeHead = 0.26f;
+        list.push_back({"wild_cheetah", "a", "Wild Cheetah", "Natural spotted coat", {0.24f, 0.36f}, {-0.70f, 0.33f}, 0.12f, 0.24f, m, true, 6});
+    }
+    {
+        RigMotion m;  // Wild Otter
+        m.earSpring = 140.0f;
+        m.tailSwayDeg = 9.0f;
+        m.tailRunDeg = 6.0f;
+        m.tailSpring = 50.0f;
+        m.hop = 0.09f;
+        m.lookDeg = 32.0f;
+        list.push_back({"wild_otter", "a", "Wild Otter", "River-otter browns, cream throat", {0.22f, 0.42f}, {-0.64f, 0.38f}, 0.14f, 0.16f, m, true});
+    }
+    {
+        RigMotion m;  // Reindeer: like the deer, heavier
+        m.earSpring = 110.0f;
+        m.tailSwayDeg = 5.0f;
+        m.hop = 0.04f;
+        m.headBob = 0.035f;
+        m.lookDeg = 20.0f;
+        m.crestMode = 2;
+        list.push_back({"wild_reindeer", "a", "Reindeer", "Grey-brown deer, white neck ruff, wide antlers", {0.16f, 0.32f}, {-1.12f, 0.32f}, 0.11f, 0.22f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Snow Wolf
+        m.earRestDeg = 2.0f;
+        m.earSpring = 150.0f;
+        m.tailSwayDeg = 7.0f;
+        m.tailLag = 0.15f;
+        m.hop = 0.07f;
+        m.lookDeg = 22.0f;
+        m.lungeHead = 0.28f;
+        list.push_back({"wild_snow_wolf", "a", "Snow Wolf", "Pale wolf, thick white ruff, ice-blue eyes", {0.22f, 0.38f}, {-0.94f, 0.36f}, 0.13f, 0.22f, m, true, 5});
+    }
+    {
+        RigMotion m;  // Polar Bear
+        m.earSpring = 80.0f;
+        m.tailSwayDeg = 4.0f;
+        m.hop = 0.03f;
+        m.headBob = 0.045f;
+        m.breathe = 0.03f;
+        m.lookDeg = 18.0f;
+        m.lungeHead = 0.26f;
+        list.push_back({"wild_polar_bear", "a", "Polar Bear", "Huge cream-white bear", {0.24f, 0.52f}, {-0.86f, 0.5f}, 0.17f, 0.16f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Hyena: sloping, jittery
+        m.earSpring = 150.0f;
+        m.tailSwayDeg = 9.0f;
+        m.hop = 0.08f;
+        m.headBob = 0.04f;
+        m.lookDeg = 26.0f;
+        m.lungeHead = 0.3f;
+        list.push_back({"wild_hyena", "a", "Hyena", "Spotted sandy coat, round ears, dark muzzle", {0.22f, 0.38f}, {-0.94f, 0.36f}, 0.13f, 0.22f, m, true, 3});
+    }
+    {
+        RigMotion m;  // Wildcat
+        m.earSpring = 160.0f;
+        m.tailSwayDeg = 11.0f;
+        m.tailLag = 0.16f;
+        m.hop = 0.05f;
+        m.lookDeg = 26.0f;
+        m.lungeHead = 0.28f;
+        list.push_back({"wild_wildcat", "a", "Wildcat", "Grey-tan tabby, lynx ear tufts", {0.2f, 0.42f}, {-0.96f, 0.4f}, 0.14f, 0.24f, m, true, 5});
+    }
+    {
+        RigMotion m;  // Bat: always fluttering
+        m.earSpring = 180.0f;
+        m.hop = 0.0f;
+        m.headBob = 0.05f;
+        m.lookDeg = 30.0f;
+        m.wingRestDeg = 6.0f;
+        m.wingFlapDeg = 46.0f;
+        list.push_back({"wild_bat", "a", "Bat", "Small dark bat, leathery wings", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Spider: scuttles low
+        m.hop = 0.02f;
+        m.headBob = 0.0f;
+        m.breathe = 0.04f;
+        m.lookDeg = 10.0f;
+        m.lungeHead = 0.18f;
+        list.push_back({"wild_spider", "a", "Spider", "Dark spider, red hourglass, eight legs", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Scorpion: tail sways, quick jabs
+        m.tailSwayDeg = 12.0f;
+        m.tailRunDeg = 8.0f;
+        m.tailSpring = 50.0f;
+        m.hop = 0.02f;
+        m.headBob = 0.0f;
+        m.lookDeg = 12.0f;
+        m.lungeHead = 0.22f;
+        list.push_back({"wild_scorpion", "a", "Scorpion", "Sand-amber scorpion, big pincers, segmented tail", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 4});
+    }
+    {
+        RigMotion m;  // Crab: stiff, claws snap
+        m.hop = 0.03f;
+        m.headBob = 0.0f;
+        m.lookDeg = 8.0f;
+        m.lungeHead = 0.2f;
+        list.push_back({"wild_crab", "a", "Crab", "Red shore crab, two big claws", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Sea Turtle: slow paddling
+        m.tailSwayDeg = 4.0f;
+        m.hop = 0.01f;
+        m.headBob = 0.03f;
+        m.breathe = 0.02f;
+        m.lookDeg = 16.0f;
+        list.push_back({"wild_sea_turtle", "a", "Sea Turtle", "Green domed shell, paddle flippers", {0.25f, 0.56f}, {-0.62f, 0.46f}, 0.22f, 0.1f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Crocodile: low, heavy tail
+        m.tailSwayDeg = 6.0f;
+        m.tailRunDeg = 7.0f;
+        m.tailSpring = 40.0f;
+        m.hop = 0.01f;
+        m.headBob = 0.01f;
+        m.lookDeg = 12.0f;
+        m.lungeHead = 0.3f;
+        list.push_back({"wild_crocodile", "a", "Crocodile", "Long armoured crocodile, toothy snout", {0.2f, 0.42f}, {-0.98f, 0.42f}, 0.12f, 0.14f, m, true, 6});
+    }
+    {
+        RigMotion m;  // Salamander: wriggling lizard
+        m.tailSwayDeg = 12.0f;
+        m.tailRunDeg = 10.0f;
+        m.tailSpring = 55.0f;
+        m.hop = 0.02f;
+        m.headBob = 0.02f;
+        m.lookDeg = 24.0f;
+        list.push_back({"wild_salamander", "a", "Salamander", "Charcoal lizard with warm ember spots", {0.12f, 0.34f}, {-0.76f, 0.32f}, 0.1f, 0.2f, m, true, 6});
+    }
+    {
+        RigMotion m;  // Magma Beetle: armoured, heavy
+        m.hop = 0.015f;
+        m.headBob = 0.0f;
+        m.breathe = 0.015f;
+        m.lookDeg = 10.0f;
+        m.lungeHead = 0.18f;
+        list.push_back({"wild_magma_beetle", "a", "Magma Beetle", "Basalt beetle, lava cracks, hooked horn", {0, 0}, {0, 0}, 0.0f, 0.0f, m, true, 1});
+    }
+    {
+        RigMotion m;  // Cinder Toad: hops
+        m.hop = 0.18f;
+        m.headBob = 0.02f;
+        m.breathe = 0.05f;
+        m.lookDeg = 14.0f;
+        m.lungeHead = 0.22f;
+        list.push_back({"wild_cinder_toad", "a", "Cinder Toad", "Squat rocky toad with ember warts", {0.24f, 0.56f}, {-0.6f, 0.6f}, 0.2f, 0.12f, m, true, 1});
+    }
     return list;
 }
 

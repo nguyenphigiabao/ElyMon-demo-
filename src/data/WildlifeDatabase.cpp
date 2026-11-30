@@ -38,6 +38,7 @@ WildAttack ParseAttack(const std::string& s) {
     if (s == "sting") return WildAttack::Sting;
     if (s == "spit") return WildAttack::Spit;
     if (s == "web") return WildAttack::Web;
+    if (s == "pounce") return WildAttack::Pounce;
     return WildAttack::None;
 }
 }  // namespace
@@ -67,6 +68,11 @@ bool WildlifeDatabase::Load(const std::string& path) {
         rules_.assistWindow = std::clamp(Num(r, "assistWindow", rules_.assistWindow), 1.0f, 60.0f);
         rules_.returnHealPerSecond = std::clamp(Num(r, "returnHealPerSecond", rules_.returnHealPerSecond), 0.0f, 5.0f);
         rules_.respawnProtection = std::clamp(Num(r, "respawnProtection", rules_.respawnProtection), 0.0f, 30.0f);
+        rules_.eliteCampDistance = std::max(rules_.aggressiveCampDistance, Num(r, "eliteCampDistance", rules_.eliteCampDistance));
+        rules_.referenceRegionArea = std::max(1.0e6f, Num(r, "referenceRegionArea", rules_.referenceRegionArea));
+        rules_.playerKillExp = std::clamp(Num(r, "playerKillExp", rules_.playerKillExp), 0.0f, 10.0f);
+        rules_.petKillExp = std::clamp(Num(r, "petKillExp", rules_.petKillExp), 0.0f, 10.0f);
+        rules_.petAssistExp = std::clamp(Num(r, "petAssistExp", rules_.petAssistExp), 0.0f, 10.0f);
     }
     if (!root.contains("species") || !root.at("species").is_array()) {
         errors_.push_back(path + ": no species list");

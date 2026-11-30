@@ -126,6 +126,10 @@ void Terrain::Generate(const WorldConfig& world, Vector2 spawn, Vector2 training
     cfg_ = world.terrain;
     seed_ = world.seed ^ 0x4A11u;
     width_ = world.width;
+    // Map size factor against the 14 400 x 14 400 world the layout was tuned on (Phase 4B: the
+    // owner doubled the map area). Distances in the outer biomes and feature counts follow it;
+    // feature sizes (lakes, rivers, islands) stay the same so the world gets bigger, not zoomed.
+    mapScale_ = std::sqrt(std::max(1.0f, world.width * world.height)) / 14400.0f;
     height_ = world.height;
     cell_ = std::max(8.0f, cfg_.cellSize);
     cols_ = static_cast<int>(std::ceil(width_ / cell_)) + 1;
@@ -360,8 +364,8 @@ void Terrain::BuildRiver(Vector2 spawn) {
     // 4A-2: the river rises from a frozen lake in the Tundra and runs out into the sea.
     std::mt19937 rng2(seed_ + 121u);
     std::uniform_real_distribution<float> side(-1.0f, 1.0f);
-    const Vector2 source = Add(spawn, Scale(FromAngle(-1.66f), R + 2350.0f));
-    const Vector2 mouth = Add(spawn, Scale(FromAngle(0.98f), R + 2300.0f));
+    const Vector2 source = Add(spawn, Scale(FromAngle(-1.66f), R + 2350.0f * mapScale_));
+    const Vector2 mouth = Add(spawn, Scale(FromAngle(0.98f), R + 2300.0f * mapScale_));
     const auto extend = [&](Vector2 a, Vector2 b, Vector2 inward, float widthScale, std::uint32_t s) {
         const Vector2 mid = Add(Lerp(a, b, 0.5f), Scale(Vector2{-(b.y - a.y), b.x - a.x}, 0.12f * side(rng2)));
         std::vector<Vector2> line = Spline({Add(a, inward), a, mid, b}, 14);
@@ -459,7 +463,7 @@ void Terrain::BuildLakes(Vector2 spawn, Vector2 trainingCenter, float trainingRa
     std::mt19937 rng(seed_ + 301u);
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     const float R = cfg_.verdantRadius;
-    for (int i = 0; i < cfg_.lakeCount; ++i) {
+    for (int i = 0; i < ScaledCount(cfg_.lakeCount); ++i) {
         for (int attempt = 0; attempt < 200; ++attempt) {
             const float radius = Lerp(cfg_.lakeMinRadius, cfg_.lakeMaxRadius, unit(rng));
             // The first lake is close enough to be found in the first minutes.
@@ -529,7 +533,7 @@ void Terrain::BuildTrailExtensions(Vector2 spawn) {
         const Vector2 dir = Normalize(Sub(end, spawn));
         const Vector2 side{-dir.y, dir.x};
         // The coast landmark stays on the beach, the others well inside their biome.
-        const float reach = targets[k] == Biome::AzureCoast ? R + 1050.0f : R + 1750.0f;
+        const float reach = targets[k] == Biome::AzureCoast ? R + 1050.0f * mapScale_ : R + 1750.0f * mapScale_;
         Vector2 mark = Add(spawn, Scale(dir, reach));
         mark = Add(mark, Scale(side, (unit(rng) - 0.5f) * 500.0f));
         landmarks_[static_cast<std::size_t>(targets[k])] = mark;
@@ -550,7 +554,7 @@ void Terrain::BuildTrailExtensions(Vector2 spawn) {
 
 void Terrain::BuildOuterWater(Vector2 spawn) {
     const float R = cfg_.verdantRadius;
-    const auto seaStart = [&](float angle) { return R + 1450.0f + 320.0f * noise::Ring(seed_ + 611u, angle, 6); };
+    const auto seaStart = [&](float angle) { return R + 1450.0f * mapScale_ + 320.0f * noise::Ring(seed_ + 611u, angle, 6); };
 
     // The sea: south-east of the forest the land ends in a beach and open water.
     for (int y = 0; y < rows_; ++y) {
@@ -586,11 +590,11 @@ void Terrain::BuildOuterWater(Vector2 spawn) {
     };
 
     // Islands in the sea, each tied to the beach by a shallow sandbar.
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < ScaledCount(4); ++i) {
         for (int attempt = 0; attempt < 80; ++attempt) {
             const float angle = 0.87f + (unit(rng) - 0.5f) * 0.9f;
             const float radius = Lerp(190.0f, 320.0f, unit(rng));
-            const Vector2 c = Add(spawn, Scale(FromAngle(angle), seaStart(angle) + Lerp(520.0f, 900.0f, unit(rng))));
+            const Vector2 c = Add(spawn, Scale(FromAngle(angle), seaStart(angle) + Lerp(520.0f, 900.0f, unit(rng)) * mapScale_));
             if (Edge(c) < radius + 260.0f || BiomeWeight(c, Biome::AzureCoast) < 0.9f) continue;
             bool clear = true;
             for (const Lake& other : islands_) clear = clear && Distance(c, other.center) > radius + other.radius + 520.0f;
@@ -600,7 +604,7 @@ void Terrain::BuildOuterWater(Vector2 spawn) {
             // Sandbar towards the mainland.
             const Vector2 toLand = Normalize(Sub(spawn, c));
             Vector2 shore = c;
-            for (float dd = radius * 0.5f; dd < 2500.0f; dd += 16.0f) {
+            for (float dd = radius * 0.5f; dd < 2500.0f * mapScale_; dd += 16.0f) {
                 const Vector2 p = Add(c, Scale(toLand, dd));
                 if (Water(p) < -40.0f && Distance(p, c) > radius) {
                     shore = p;
@@ -630,14 +634,14 @@ void Terrain::BuildOuterWater(Vector2 spawn) {
         float minR, maxR, minD, maxD, spread;
     };
     const PoolSet sets[] = {
-        {Biome::FrozenTundra, 2, 300.0f, 440.0f, R + 900.0f, R + 2200.0f, 0.55f},
-        {Biome::ShadowWoods, 6, 140.0f, 290.0f, R + 650.0f, R + 2600.0f, 0.5f},
-        {Biome::GoldenDunes, 2, 170.0f, 250.0f, R + 1000.0f, R + 2400.0f, 0.5f},
-        {Biome::InfernoHighlands, 5, 150.0f, 320.0f, R + 650.0f, R + 2600.0f, 0.5f},
+        {Biome::FrozenTundra, 2, 300.0f, 440.0f, R + 900.0f * mapScale_, R + 2200.0f * mapScale_, 0.55f},
+        {Biome::ShadowWoods, 6, 140.0f, 290.0f, R + 650.0f * mapScale_, R + 2600.0f * mapScale_, 0.5f},
+        {Biome::GoldenDunes, 2, 170.0f, 250.0f, R + 1000.0f * mapScale_, R + 2400.0f * mapScale_, 0.5f},
+        {Biome::InfernoHighlands, 5, 150.0f, 320.0f, R + 650.0f * mapScale_, R + 2600.0f * mapScale_, 0.5f},
     };
     // The river's frozen source lake comes first.
     {
-        const Vector2 c = riverParts_.empty() ? Add(spawn, {0.0f, -(R + 2350.0f)}) : riverParts_[0].front();
+        const Vector2 c = riverParts_.empty() ? Add(spawn, {0.0f, -(R + 2350.0f * mapScale_)}) : riverParts_[0].front();
         StampBlob(c, 360.0f, seed_ + 641u, unit(rng) * kTau, false);
         lakes_.push_back({c, 360.0f, Biome::FrozenTundra});
     }
@@ -648,7 +652,8 @@ void Terrain::BuildOuterWater(Vector2 spawn) {
             if (s.biome == set.biome) centre = s.angle;
         }
         int placed = set.biome == Biome::FrozenTundra ? 1 : 0;
-        for (int attempt = 0; attempt < 400 && placed < set.count; ++attempt) {
+        const int wanted = ScaledCount(set.count);
+        for (int attempt = 0; attempt < 600 && placed < wanted; ++attempt) {
             const float angle = centre + (unit(rng) - 0.5f) * 2.0f * set.spread;
             const float radius = Lerp(set.minR, set.maxR, unit(rng));
             const Vector2 c = Add(spawn, Scale(FromAngle(angle), Lerp(set.minD, set.maxD, unit(rng))));
@@ -661,10 +666,10 @@ void Terrain::BuildOuterWater(Vector2 spawn) {
         }
     }
     // Two short lava channels in the Inferno Highlands (they never cut the land in two).
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < ScaledCount(2); ++k) {
         for (int attempt = 0; attempt < 120; ++attempt) {
             const float angle = 2.44f + (unit(rng) - 0.5f) * 0.8f;
-            const Vector2 a = Add(spawn, Scale(FromAngle(angle), Lerp(R + 900.0f, R + 2300.0f, unit(rng))));
+            const Vector2 a = Add(spawn, Scale(FromAngle(angle), Lerp(R + 900.0f * mapScale_, R + 2300.0f * mapScale_, unit(rng))));
             const Vector2 dir = FromAngle(unit(rng) * kTau);
             const Vector2 b = Add(a, Scale(dir, Lerp(520.0f, 760.0f, unit(rng))));
             if (BiomeWeight(a, Biome::InfernoHighlands) < 0.9f || BiomeWeight(b, Biome::InfernoHighlands) < 0.9f) continue;
@@ -675,10 +680,10 @@ void Terrain::BuildOuterWater(Vector2 spawn) {
             std::vector<float> half(line.size());
             for (std::size_t i = 0; i < half.size(); ++i) {
                 const float t = static_cast<float>(i) / static_cast<float>(half.size() - 1);
-                half[i] = 18.0f + 34.0f * std::sin(kPi * t);  // tapers at both ends
+                half[i] = 26.0f + 46.0f * std::sin(kPi * t);  // tapers at both ends; the middle is deep enough to block (R2)
             }
             StampPolyline(water_, line, half, true);
-            lakes_.push_back({Lerp(a, b, 0.5f), 90.0f, Biome::InfernoHighlands});
+            lakes_.push_back({line[line.size() / 2], 90.0f, Biome::InfernoHighlands});  // a point on the channel
             break;
         }
     }
@@ -706,7 +711,7 @@ void Terrain::BuildFords() {
         }
     }
     for (float t : {0.35f, 0.55f, 0.75f, 0.25f, 0.85f, 0.45f, 0.65f}) {
-        if (static_cast<int>(fords_.size()) >= cfg_.fordCount) break;
+        if (static_cast<int>(fords_.size()) >= ScaledCount(cfg_.fordCount)) break;
         const std::size_t i = static_cast<std::size_t>(t * static_cast<float>(river_.size() - 1));
         addFord(river_, riverHalfWidth_, i, river_[i], true);
     }

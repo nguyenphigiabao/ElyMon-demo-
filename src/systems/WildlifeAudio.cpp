@@ -104,6 +104,27 @@ Buffer Hit(Rng& rng) {
     return b;
 }
 
+// Spit: a wet pop and a short hiss of embers.
+Buffer Spit(Rng& rng) {
+    Buffer b = Make(0.4f);
+    Tone(b, 0.0f, 0.08f, 420.0f, 180.0f, 0.5f, {0.002f, 0.01f, 0.04f}, Wave::Sine);
+    Noise(b, rng, 0.02f, 0.3f, 0.35f, {0.005f, 0.04f, 0.12f}, Filter::HighPass, 2400.0f, 4200.0f, 0.7f);
+    Crackle(b, rng, 0.05f, 0.3f, 50.0f, 0.2f, 0.008f, 3000.0f, 0.5f);
+    FadeOut(b, 0.06f);
+    Normalize(b, 0.5f);
+    return b;
+}
+
+// Web: a soft silky "thwip".
+Buffer Web(Rng& rng) {
+    Buffer b = Make(0.3f);
+    Noise(b, rng, 0.0f, 0.22f, 0.45f, {0.004f, 0.03f, 0.08f}, Filter::BandPass, 3200.0f, 1400.0f, 1.8f);
+    Tone(b, 0.0f, 0.12f, 1300.0f, 700.0f, 0.18f, {0.003f, 0.02f, 0.05f}, Wave::Sine);
+    FadeOut(b, 0.05f);
+    Normalize(b, 0.42f);
+    return b;
+}
+
 // Gold: two bright pings.
 Buffer Coin(Rng& rng) {
     (void)rng;
@@ -158,6 +179,8 @@ std::vector<SkillSoundRecipe> WildlifeSoundRecipes() {
         {"wild/hurt", [](Rng& rng, int) { return Hurt(rng); }, 2},
         {"wild/die", [](Rng& rng, int) { return Die(rng); }, 1},
         {"wild/hit", [](Rng& rng, int) { return Hit(rng); }, 2},
+        {"wild/spit", [](Rng& rng, int) { return Spit(rng); }, 2},
+        {"wild/web", [](Rng& rng, int) { return Web(rng); }, 2},
         {"ui/coin", [](Rng& rng, int) { return Coin(rng); }, 1},
         {"ui/death", [](Rng& rng, int) { return Death(rng); }, 1},
         {"ui/respawn", [](Rng& rng, int) { return Respawn(rng); }, 1},

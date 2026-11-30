@@ -79,7 +79,7 @@ private:
     int forcedExpression_ = -1;
     std::vector<Pet> wild_;
     std::vector<std::string> wildInfo_;
-    PetAnimState wildAnim_[3][12];  // X cycles Auto / Open / Closed / Happy / Focus
+    std::vector<PetAnimState> wildAnim_;  // X cycles Auto / Open / Closed / Happy / Focus
 };
 
 }  // namespace elymon

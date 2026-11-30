@@ -155,6 +155,8 @@ Mỗi loài phát cùng recipe ở cao độ riêng (`pitch` trong `data/wildlif
 | `wild/hurt` ×2 | `Hurt` — kêu ngắn 760→460 Hz | Bị trúng đòn |
 | `wild/die` | `Die` — rên rơi 520→220 Hz + làn hơi, echo; không ghê | Bị hạ |
 | `wild/hit` ×2 | `Hit` — thump đệm 170→70 Hz + noise | Đòn của player trúng thú |
+| `wild/spit` ×2 | `Spit` — pop ướt 420→180 Hz + xì high-pass + lách tách (4B-2) | Salamander / Cinder Toad phun than |
+| `wild/web` ×2 | `Web` — "thwip" band-pass quét xuống + tone nhẹ (4B-2) | Spider bắn tơ |
 | `ui/coin` | `Coin` — hai ping tam giác 1568 / 2093 Hz | Nhận Gold |
 | `ui/death` | `Death` — cụm tam giác thứ thấp đi xuống (392→311→262 Hz) + nền tối, echo, 2,6 s | Death Screen |
 | `ui/respawn` | `Respawn` — chuông tam giác đi lên 523/659/784 Hz + lấp lánh | Hồi sinh |
