@@ -1,5 +1,7 @@
 #include "render/WorldRenderer.h"
 
+#include "gfx/ItemArt.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -832,6 +834,15 @@ void WorldRenderer::DrawPlayer(const Player& player, HeldItem item, int tier, co
         // Apple in the right hand; eating brings it to the mouth.
         const float bite = std::sin(kPi * Clamp(eat, 0.0f, 1.0f));
         rightLocal = Lerp(rightLocal, Vector2{R * 0.95f, R * 0.12f}, bite);
+    } else if (item == HeldItem::Bow) {
+        // Bow: front hand holds the grip, the back hand pulls the string with the draw.
+        const float draw = session != nullptr ? session->BowDraw() : 0.0f;
+        const float kick = std::sin(kPi * Clamp(shoot, 0.0f, 1.0f)) * R * 0.12f;
+        leftLocal = {R * 1.2f - kick + idle, -R * 0.04f};
+        rightLocal = {R * 0.98f - draw * R * 0.6f + idle, R * 0.06f};
+    } else if (item == HeldItem::Food) {
+        const float bite = std::sin(kPi * Clamp(eat, 0.0f, 1.0f));
+        rightLocal = Lerp(rightLocal, Vector2{R * 0.95f, R * 0.12f}, bite);
     } else if (item == HeldItem::Feeder) {
         // Crossbow held forward with both hands; it kicks back when fired.
         const float kick = std::sin(kPi * Clamp(shoot, 0.0f, 1.0f)) * R * 0.18f;
@@ -888,6 +899,45 @@ void WorldRenderer::DrawPlayer(const Player& player, HeldItem item, int tier, co
         DrawSprite(sprite, rightHand, sprite.baseRadius * k, (facing + toolAngle) * kRadToDeg, WHITE);
     }
 
+    if (item == HeldItem::Bow) {
+        // Vector bow (wood limb, light string) in front of the explorer; an arrow is nocked while drawing.
+        const float draw = session != nullptr ? session->BowDraw() : 0.0f;
+        const bool hasArrow = session == nullptr || session->GetPlayer().Items().Has(ItemId::Arrow);
+        auto W = [&](float x, float y) { return Add(pos, Rotate(Vector2{x, y}, facing)); };
+        const Vector2 grip = Add(leftLocal, Vector2{R * 0.04f, 0.0f});
+        const Vector2 top{grip.x - R * 0.34f, grip.y - R * 1.25f};
+        const Vector2 bottom{grip.x - R * 0.34f, grip.y + R * 1.25f};
+        const Vector2 pull{rightLocal.x, rightLocal.y};
+        DrawLineEx(W(top.x, top.y), W(pull.x, pull.y), 2.0f, Color{240, 234, 220, 255});
+        DrawLineEx(W(bottom.x, bottom.y), W(pull.x, pull.y), 2.0f, Color{240, 234, 220, 255});
+        if (hasArrow && draw > 0.02f) {
+            const Vector2 a0 = W(pull.x, pull.y), a1 = W(grip.x + R * 0.45f, grip.y * 0.5f);
+            DrawLineEx(a0, a1, 4.6f, palette::kInk);
+            DrawLineEx(a0, a1, 2.6f, Color{196, 150, 98, 255});
+            const Vector2 d = Normalize(Sub(a1, a0)), n{-d.y, d.x};
+            gfx::FillTriangle(Add(a1, Scale(d, 9.0f)), Add(a1, Scale(n, 5.0f)), Sub(a1, Scale(n, 5.0f)), Color{176, 182, 192, 255});
+            gfx::FillTriangle(Add(a0, Scale(n, 5.0f)), Add(a0, Scale(d, 10.0f)), a0, Color{214, 72, 64, 255});
+            gfx::FillTriangle(Sub(a0, Scale(n, 5.0f)), a0, Add(a0, Scale(d, 10.0f)), Color{214, 72, 64, 255});
+        }
+        Vector2 prev = W(top.x, top.y);
+        for (int i = 1; i <= 12; ++i) {
+            const float t2 = static_cast<float>(i) / 12.0f;
+            const float y = Lerp(top.y, bottom.y, t2);
+            const float x = top.x + std::sin(kPi * t2) * R * 0.5f;
+            const Vector2 q = W(x, y);
+            DrawLineEx(prev, q, 10.0f, palette::kInk);
+            DrawCircleV(q, 5.0f, palette::kInk);
+            prev = q;
+        }
+        prev = W(top.x, top.y);
+        for (int i = 1; i <= 12; ++i) {
+            const float t2 = static_cast<float>(i) / 12.0f;
+            const Vector2 q = W(top.x + std::sin(kPi * t2) * R * 0.5f, Lerp(top.y, bottom.y, t2));
+            DrawLineEx(prev, q, 5.6f, Color{156, 102, 56, 255});
+            DrawCircleV(q, 2.8f, Color{156, 102, 56, 255});
+            prev = q;
+        }
+    }
     if (item == HeldItem::Feeder) {
         const Sprite& bow = assets_->Get(feeder_);
         DrawSprite(bow, rightHand, bow.baseRadius * k * 1.15f, facingDeg, WHITE);
@@ -895,7 +945,12 @@ void WorldRenderer::DrawPlayer(const Player& player, HeldItem item, int tier, co
     const float handRadius = R * (sprites::kHandRadius / sprites::kPlayerBodyRadius);
     DrawSprite(assets_->Get(playerHandLeft_), leftHand, handRadius, facingDeg, WHITE);
     DrawSprite(assets_->Get(playerHandRight_), rightHand, handRadius, facingDeg, WHITE);
-    if (item == HeldItem::Apple && session != nullptr && session->GetPlayer().Items().apples > 0) {
+    if (item == HeldItem::Food && session != nullptr && session->GetPlayer().Items().Has(ItemId::Meat) && assets_->Has(ItemSpriteId(ItemId::Meat))) {
+        const float shrink = 1.0f - 0.5f * Clamp(eat, 0.0f, 1.0f);
+        DrawSprite(assets_->Get(assets_->Find(ItemSpriteId(ItemId::Meat))), Add(rightHand, Rotate({R * 0.2f, 0.0f}, facing)),
+                   R * 0.42f * shrink, facingDeg + 45.0f, WHITE);
+    }
+    if (item == HeldItem::Apple && session != nullptr && session->GetPlayer().Items().Count(ItemId::Apple) > 0) {
         const float shrink = 1.0f - 0.5f * Clamp(eat, 0.0f, 1.0f);
         const Vector2 applePos = Add(rightHand, Rotate({R * 0.18f, 0.0f}, facing));
         DrawSprite(assets_->Get(apple_), applePos, R * 0.36f * shrink, 0.0f, WHITE);

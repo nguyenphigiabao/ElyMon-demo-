@@ -1,6 +1,8 @@
 #include "render/GalleryScene.h"
 
 #include "data/WildlifeDatabase.h"
+#include "gfx/ItemArt.h"
+#include "ui/ItemIcon.h"
 
 #include <algorithm>
 #include <cmath>
@@ -449,6 +451,20 @@ void GalleryScene::DrawItems(float time) {
         Label(itemNames[i], {big.x, big.y + 48.0f}, 13.0f);
     }
 
+
+    // Phase 4C-1 items (inventory icons, 2x the hotbar size) and the loot bag.
+    const ItemId newItems[] = {ItemId::Bow, ItemId::Arrow, ItemId::Meat, ItemId::Hide, ItemId::Fang, ItemId::Feather,
+                               ItemId::Silk, ItemId::Chitin, ItemId::Shell, ItemId::Ember};
+    for (int i = 0; i < 10; ++i) {
+        const Vector2 pos{50.0f + static_cast<float>(i % 8) * 72.0f, -128.0f + static_cast<float>(i / 8) * 86.0f};
+        DrawRectangleRounded({pos.x - 30.0f, pos.y - 30.0f, 60.0f, 60.0f}, 0.25f, 8, Color{40, 44, 52, 255});
+        DrawItemIcon(*assets_, newItems[i], 0, pos, 84.0f, WHITE);
+        Label(GetItemInfo(newItems[i]).name, {pos.x, pos.y + 40.0f}, 13.0f);
+    }
+    if (assets_->Has(sprites::kLootBag)) {
+        DrawSpriteCentered(assets_->Get(assets_->Find(sprites::kLootBag)), {50.0f + 2.0f * 72.0f, -128.0f + 86.0f}, 26.0f, 0.0f, WHITE);
+        Label("Loot bag", {50.0f + 2.0f * 72.0f, -128.0f + 86.0f + 40.0f}, 13.0f);
+    }
     // Skill icons (hotbar size).
     for (std::size_t i = 0; i < skillIcons_.size(); ++i) {
         const Sprite& s = assets_->Get(assets_->Find(sprites::SkillIcon(skillIcons_[i])));

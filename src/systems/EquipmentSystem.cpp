@@ -33,8 +33,17 @@ bool EquipmentSystem::HasAnyCraftedTool() const {
 
 bool EquipmentSystem::Select(ToolKind kind) { return SelectItem(ItemOf(kind)); }
 
+void EquipmentSystem::SyncOwnership(const Inventory& inventory) {
+    for (ToolKind kind : {ToolKind::Sword, ToolKind::Axe, ToolKind::Pickaxe}) {
+        owned_[static_cast<std::size_t>(kind)] = inventory.Count(ToolItem(kind)) > 0;
+    }
+}
+
 bool EquipmentSystem::OwnsItem(HeldItem item) const {
-    if (item == HeldItem::Apple || item == HeldItem::Feeder) return true;  // the Feeder is given for free
+    if (item == HeldItem::Apple || item == HeldItem::Feeder || item == HeldItem::Hands || item == HeldItem::Bow ||
+        item == HeldItem::Food) {
+        return true;
+    }
     if (item == HeldItem::Count) return false;
     return Owns(ToolOf(item));
 }
@@ -81,7 +90,7 @@ ToolStats EquipmentSystem::Stats(ToolKind kind, int level) const {
 bool EquipmentSystem::CanCraft(ToolKind kind, const Inventory& inventory) const {
     if (kind == ToolKind::Hands || kind == ToolKind::Count || Owns(kind)) return false;
     const int cost = config_.Tool(kind).recipeWood;
-    return cost > 0 && inventory.wood >= cost;
+    return cost > 0 && inventory.Count(ItemId::Wood) >= cost;
 }
 
 CraftResult EquipmentSystem::Craft(ToolKind kind, Inventory& inventory) {
@@ -90,9 +99,11 @@ CraftResult EquipmentSystem::Craft(ToolKind kind, Inventory& inventory) {
     }
     if (Owns(kind)) return CraftResult::AlreadyOwned;
     const int cost = config_.Tool(kind).recipeWood;
-    if (inventory.wood < cost) return CraftResult::NotEnoughWood;
+    if (inventory.Count(ItemId::Wood) < cost) return CraftResult::NotEnoughWood;
+    if (inventory.SpaceFor(ToolItem(kind)) < 1) return CraftResult::NoSpace;
 
-    inventory.wood -= cost;
+    inventory.Remove(ItemId::Wood, cost);
+    inventory.Add(ToolItem(kind), 1);  // Phase 4C-1: the tool is an inventory item (home slot 1-3)
     owned_[static_cast<std::size_t>(kind)] = true;
     selectedItem_ = ItemOf(kind);  // a freshly crafted tool goes straight into the hands
     return CraftResult::Crafted;

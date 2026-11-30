@@ -22,7 +22,7 @@ struct ToolStats {
     float Gathering(ResourceType type) const { return type == ResourceType::Wood ? woodGathering : stoneGathering; }
 };
 
-enum class CraftResult { Crafted, AlreadyOwned, NotEnoughWood, NotCraftable };
+enum class CraftResult { Crafted, AlreadyOwned, NotEnoughWood, NotCraftable, NotEnoughStone, LevelTooLow, NoSpace };
 
 // Tool ownership, selection, crafting and automatic tier upgrades (GAME_DESIGN.md section 7).
 // Only tools the player has crafted exist; levelling up never hands out a free tool.
@@ -43,6 +43,10 @@ public:
     bool Select(ToolKind kind);       // false when the tool is not owned
     bool SelectItem(HeldItem item);   // Apple and Apple Crossbow are always available
     bool OwnsItem(HeldItem item) const;
+    // Phase 4C-1: what is in hand follows the selected hotbar slot (GameSession decides).
+    void SetHeld(HeldItem item) { selectedItem_ = item; }
+    // Tools are inventory items: owned while one sits in the inventory.
+    void SyncOwnership(const Inventory& inventory);
 
     int TierIndexForLevel(int level) const;
     const TierConfig& Tier(int index) const;

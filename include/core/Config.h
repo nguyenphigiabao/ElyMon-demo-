@@ -23,6 +23,9 @@ struct WindowConfig {
     bool msaa = true;
     bool startFullscreen = false;
     float maxFrameTime = 0.05f;  // clamp for long frames (window drag, breakpoints)
+    // Dev (--monitor): which screen opens the window. Empty = where the OS puts it (primary).
+    // "laptop" = the built-in panel (smallest physical screen), "primary", or a monitor index.
+    std::string monitor;
 };
 
 struct CameraConfig {
@@ -199,6 +202,21 @@ struct ItemsConfig {
     float feederProjectileSpeed = 780.0f;
     int feedHeal = 15;
     int feedExp = 25;
+    // Phase 4C-1
+    int meatHeal = 30;             // eating Meat (shares the Apple cooldown)
+    int bowMinLevel = 5;
+    int bowWood = 40;
+    int bowStone = 15;
+    int arrowWood = 10;            // one craft = arrowYield Arrows
+    int arrowStone = 2;
+    int arrowYield = 10;
+    float bowDrawTime = 0.6f;      // seconds to a full draw
+    float bowMinDamage = 10.0f;    // + player Attack Bonus
+    float bowMaxDamage = 22.0f;
+    float bowRange = 700.0f;
+    float bowCooldown = 0.8f;
+    float arrowSpeed = 1150.0f;
+    float bagLifetime = 600.0f;    // a loot bag on the ground disappears after 10 minutes
 };
 
 // Pet progression, skill points and AI tuning (GAME_DESIGN.md sections 9, 14-16 and Design Update 1).

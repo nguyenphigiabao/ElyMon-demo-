@@ -54,11 +54,12 @@ DeathScreen::Action DeathScreen::Draw(ui::Context& ctx, const InputManager& inpu
         if (!inv.empty()) inv += ", ";
         inv += Count(n, what);
     };
-    add(d.items.wood, "Wood");
-    add(d.items.stone, "Stone");
-    add(d.items.apples, "Apples");
-    add(d.items.elementalShards, "Shards");
-    add(d.items.bossCores, "Boss Cores");
+    // Every item carried (tools are listed on their own line below; the Apple Crossbow is kept).
+    for (int i = 1; i < kItemCount; ++i) {
+        const ItemId id = static_cast<ItemId>(i);
+        if (id == ItemId::Sword || id == ItemId::Axe || id == ItemId::Pickaxe || id == ItemId::AppleCrossbow) continue;
+        add(d.items.Count(id), GetItemInfo(id).name.c_str());
+    }
     lost.push_back(inv.empty() ? "Inventory (it was empty)" : "Inventory: " + inv);
     if (d.tools.empty()) {
         lost.push_back("No crafted tools");

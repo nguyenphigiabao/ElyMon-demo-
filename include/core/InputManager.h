@@ -27,7 +27,10 @@ enum class Action {
     SelectBareHands,  // 4
     SelectApple,      // 5
     SelectFeeder,     // 6
-    Statistics,       // TAB
+    SelectSlot7,      // 7 (Phase 4C-1: hotbar 1-9)
+    SelectSlot8,      // 8
+    SelectSlot9,      // 9
+    Statistics,       // TAB: Inventory (its Statistics tab shows the old tables)
     PetCollection,    // P
     Crafting,         // C
     WorldMap,         // M

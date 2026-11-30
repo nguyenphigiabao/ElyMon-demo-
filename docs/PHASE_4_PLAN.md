@@ -886,3 +886,41 @@ Chủ dự án duyệt §18 và yêu cầu: tăng EXP cho player và pet (chặt
 - Chân của nhện/bọ cạp/cua/bọ hung vẽ cố định trong thân (không bước riêng). Dơi bay nhưng va chạm như thú đi bộ (không bay qua nước).
 - Thú vùng Inferno (Salamander, Magma Beetle) tối màu trên nền bazan tối — dễ lẫn hơn các biome khác; có thể tăng viền sáng nếu chủ dự án thấy khó nhìn.
 - Dạng hoang chưa thuần hoá được (4E).
+
+---
+
+## 20. Phase 4C-1 — vật phẩm, túi đồ, hotbar, cung tên (2026-11-30, chờ duyệt)
+
+Chủ dự án yêu cầu commit 4B-2 (`2169bf8`) rồi "qua nốt phần tiếp theo" = 4C, kèm yêu cầu chạy game test ở màn hình laptop (màn hình mở rộng).
+4C lớn nên chia: **4C-1** vật phẩm / túi đồ / hotbar / cung tên (lượt này); **4C-2** công trình (Build Menu B, Spike, Wooden Wall, Windmill,
+Storage Chest, vùng bảo vệ công trình khi xoay biome, thú phá công trình); **4C-3** Save Foundation (§14.2). Mỗi phần dừng duyệt.
+
+### Đã làm
+- **Màn hình laptop**: cờ `--monitor laptop|primary|N` (laptop = màn hình vật lý nhỏ nhất, ở đây 1920×1200, 344 mm); mọi lượt test/chụp/đo đều dùng.
+- **Vật phẩm** (`core/Inventory`, `data/items.json`): 19 vật phẩm, nhóm, stack, ô nhà, mô tả.
+- **Túi đồ 33 ô** = hotbar 0–8 + ba lô 9–32 (một vùng chứa); Gold riêng. Công cụ là vật phẩm; quyền sở hữu suy ra từ túi đồ.
+- **Hotbar 9 ô** (phím 1–9, click chuột): ô khoá gợi ý (Q7), ô trống = tay không, số đếm, hồi chiêu, thanh lực kéo cung + số tên.
+- **Màn hình túi đồ (Tab)** không dừng thế giới: kéo thả / gộp / đổi chỗ, Shift-click, chuột phải chia đôi, Sort, lọc, tooltip, Gold, tab Statistics.
+- **Túi đồ trên đất** (Q6): phần dư khi đầy, gộp túi gần, nhặt khi đi qua, mất sau 10 phút.
+- **Meat** ăn hồi 30 HP. **Bow** + **Arrow**: chế tạo (Crafting 5 thẻ), kéo/bắn/tên bay/cắm, âm tổng hợp, sát thương tính là đòn của player.
+- **Vật phẩm rơi từ thú**: bảng `drops` cho đủ 27 loài (`docs/INVENTORY_DESIGN.md` §5).
+- **Chết**: mất mọi vật phẩm, trả lại Apple Crossbow; Death Screen liệt kê vật phẩm mất.
+- **Graphics Preview** trang 3: 10 icon mới + túi đồ.
+
+### Không đổi
+- Số liệu công cụ, tài nguyên (mỗi nhát), táo, nỏ táo, pet, thú, rotation; phím cũ 1–6 vẫn đúng chỗ (Sword/Axe/Pickaxe/tay không/Apple/Feeder).
+
+### Kiểm chứng
+- Build Release + Debug 0 lỗi / 0 cảnh báo; CTest **992 checks/bản, 0 failures** (+37 `TestInventory`: ô nhà, stack 999, gỡ, kéo thả gộp/đổi, Shift-click,
+  chia đôi, Sort, đầy túi; ván mới / ô khoá / công cụ vừa chế tạo vào tay / phím 9; ăn thịt; túi đồ rơi, nhặt, hết hạn; cung cần Lv 5, giá, chỉ một,
+  tên theo bó, phím 7, kéo đầy, thả bắn đúng một tên, tên trúng thú, hết tên không kéo; hươu rơi thịt, mọi loài có bảng rơi hợp lệ; chết mất đồ giữ nỏ táo).
+  Toàn bộ 955 check cũ vẫn đạt sau khi chuyển túi đồ.
+- Ảnh đã xem (`Claude outputs/4c/`): `inventory` (túi đồ + hotbar), `crafting` (5 thẻ), `bow_draw2` (kéo cung, tên lắp), `bow_shot` (tên bay),
+  `gallery_items` (icon mới).
+- Hiệu năng Release đi vòng 15 s: uncapped **779 FPS**, capped **141,7 FPS**, 0 frame > 16,7 ms, RAM ~219 MB.
+
+### Giới hạn
+- Âm cung chưa ai nghe. Số liệu (giá cung/tên, sát thương, thịt hồi 30, bảng rơi) là số thử.
+- Bảng túi đồ nằm giữa màn hình nên che nhân vật khi mở (thế giới vẫn chạy).
+- Vật liệu thú chưa có công thức dùng ngoài thịt — dành cho Shop (4D), thuần hoá (4E), chế tạo sau này.
+- Túi đồ trên đất và túi đồ chưa lưu (4C-3). Chưa có nút vứt vật phẩm.

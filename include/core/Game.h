@@ -22,6 +22,7 @@
 #include "ui/CraftingMenu.h"
 #include "ui/DeathScreen.h"
 #include "ui/HUD.h"
+#include "ui/InventoryScreen.h"
 #include "ui/MainMenu.h"
 #include "ui/PauseMenu.h"
 #include "ui/SettingsMenu.h"
@@ -68,12 +69,18 @@ struct LaunchOptions {
     int labCycle = 0;            // --lab-cycle N: VFX Lab switches to the next pet every N frames
     float labPeriod = 0.0f;      // --lab-period S: repeat --lab-cast every S seconds (instead of frames)
     float benchSeconds = 0.0f;   // --bench-seconds S: quit after S seconds of measuring
+    std::string monitor;         // --monitor laptop|primary|N: which screen opens the window
     int windowWidth = 0;         // --window W H: start size (UI checks at other resolutions)
     int windowHeight = 0;
     std::string benchOut;        // --bench-out file: append the summary (and a memory timeline)
     std::string benchLabel;      // --bench-label text: name of the scenario in that file
     bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
     bool openMap = false;         // --open-map: with --quickstart, open the World Map (screenshots)
+    bool openInventory = false;   // --open-inventory: with --quickstart, open the inventory (screenshots)
+    bool openCrafting = false;    // --open-crafting: with --quickstart, open the Crafting screen (screenshots)
+    int giveSample = 0;
+    int holdUseFrom = -1;         // --hold-use FROM TO: dev, hold the left mouse button over these frames,
+    int holdUseTo = -1;           // aiming 450 units to the right of the player (bow / tool screenshots)           // --sample-items N: dev, a filled inventory (Lv 6, bow, arrows, drops) for screenshots
     // Phase 4A biome rotation (dev): --rotation-interval S, --rotation-index K (start on layout K),
     // --rotate-at-frame N (start a shift at frame N), --rotation-freeze T (hold a shift at 0..1).
     float rotationInterval = 0.0f;
@@ -159,6 +166,8 @@ private:
     SettingsMenu settingsMenu_;
     CraftingMenu craftingMenu_;
     DeathScreen deathScreen_;
+    InventoryScreen inventoryScreen_;
+    bool inventoryOpen_ = false;  // Phase 4C-1: an overlay that does not pause the world
     StarterSelect starterSelect_;
     HUD hud_;
     GalleryScene gallery_;
@@ -167,6 +176,7 @@ private:
 
     Command pending_ = Command::None;
     ToolKind pendingTool_ = ToolKind::Sword;
+    ItemId pendingItem_ = ItemId::None;
     float time_ = 0.0f;
     float fade_ = 1.0f;
     float hintTimer_ = 0.0f;

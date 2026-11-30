@@ -47,6 +47,12 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     if (!playerName.empty()) playerConfig.defaultName = playerName;
     player_.Reset(playerConfig, config_.progression, world.SpawnPoint());
     equipment_.Reset();
+    MutableItemInfo(ItemId::Apple).stack = std::max(1, config_.items.appleMaxStack);
+    GiveStarterItems();
+    bags_.clear();
+    arrows_.clear();
+    bowDraw_ = bowCooldown_ = 0.0f;
+    wasDrawing_ = false;
     resources_.Reset(world);
     effects_.Clear();
     SilenceWorld();
@@ -142,12 +148,36 @@ void GameSession::DevClearWildlife() {
     wildlife_.ClearNests();
 }
 
+void GameSession::DevSampleItems() {
+    player_.SetLevel(6);
+    Inventory& inv = player_.Items();
+    inv.Add(ItemId::Wood, 300);
+    inv.Add(ItemId::Stone, 120);
+    for (ToolKind k : {ToolKind::Sword, ToolKind::Axe, ToolKind::Pickaxe}) equipment_.Craft(k, inv);
+    inv.Add(ItemId::Bow, 1);
+    inv.Add(ItemId::Arrow, 34);
+    inv.Add(ItemId::Apple, 12);
+    inv.Add(ItemId::Meat, 5);
+    inv.Add(ItemId::Hide, 7);
+    inv.Add(ItemId::Fang, 3);
+    inv.Add(ItemId::Feather, 4);
+    inv.Add(ItemId::Silk, 6);
+    inv.Add(ItemId::Chitin, 2);
+    inv.Add(ItemId::Shell, 5);
+    inv.Add(ItemId::Ember, 3);
+    inv.Add(ItemId::ElementalShard, 2);
+    inv.gold += 240;
+    selectedSlot_ = GetItemInfo(ItemId::Bow).homeSlot;
+    RefreshHeld();
+}
+
 void GameSession::DevKillPlayer(bool sample) {
     if (dead_) return;
     if (sample) {
         DevGrantResources(60);
         equipment_.Craft(ToolKind::Axe, player_.Items());
         equipment_.Craft(ToolKind::Pickaxe, player_.Items());
+        RefreshHeld();
         player_.SetLevel(8);
         player_.AddExperience(140);
         lastKiller_ = wildlife_.SpeciesIndex("wolf");
@@ -394,7 +424,7 @@ void GameSession::Deny(const std::string& message, float cooldown) {
 void GameSession::Update(float dt, const FrameInput& input, World& world) {
     if (dead_) return;  // the Death Screen holds the world still until Respawn
     protection_ = std::max(0.0f, protection_ - dt);
-    if (input.selectItem >= 0 && input.selectItem < kHotbarSlotCount) SelectItem(static_cast<HeldItem>(input.selectItem));
+    if (input.selectItem >= 0 && input.selectItem < kHotbarSlotCount) SelectSlot(input.selectItem);
 
     player_.Update(dt, input.move, input.aimWorld);
     Vector2 position = player_.Position();
@@ -412,6 +442,9 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
     }
     if (player_.ConsumeImpact()) PerformImpact(world);
     HandleItems(input);
+    UpdateBow(dt, input);
+    UpdateArrows(dt, world);
+    UpdateBags(dt);
 
     if (pet_.Valid()) {
         aimPoint_ = input.aimWorld;
@@ -512,11 +545,13 @@ void GameSession::HandleItems(const FrameInput& input) {
     Inventory& items = player_.Items();
     const ItemsConfig& cfg = config_.items;
 
+    if (equipment_.SelectedItem() == HeldItem::Food) return EatFood(ItemId::Meat, cfg.meatHeal);
     if (equipment_.SelectedItem() == HeldItem::Apple) {
         if (appleCooldown_ > 0.0f) return;
-        if (items.apples <= 0) return Deny("You have no Apples. Chop trees to find some.");
+        if (!items.Has(ItemId::Apple)) return Deny("You have no Apples. Chop trees to find some.");
         if (player_.IsFullHealth()) return Deny("You are already at full health.");
-        --items.apples;
+        items.Remove(ItemId::Apple, 1);
+        RefreshHeld();
         appleCooldown_ = cfg.appleCooldown;
         eatAnim_ = 1.0f;
         const float healed = player_.Heal(static_cast<float>(cfg.appleHeal));
@@ -543,11 +578,11 @@ void GameSession::HandleItems(const FrameInput& input) {
 
     if (equipment_.SelectedItem() == HeldItem::Feeder) {
         if (feederCooldown_ > 0.0f) return;
-        if (items.apples <= 0) return Deny("The Apple Crossbow needs Apples. Chop trees to find some.");
+        if (!items.Has(ItemId::Apple)) return Deny("The Apple Crossbow needs Apples. Chop trees to find some.");
         const bool petReady = pet_.Valid() && !pet_.IsKnockedOut() &&
                               Distance(pet_.position, player_.Position()) <= cfg.feederRange;
         if (!petReady) return Deny("No pet in range to feed.");  // no Apple is used
-        --items.apples;
+        items.Remove(ItemId::Apple, 1);
         feederCooldown_ = cfg.feederCooldown;
         feederAnim_ = 1.0f;
         Projectile apple;
@@ -752,7 +787,7 @@ void GameSession::PerformImpact(World& world) {
     }
 
     Inventory& items = player_.Items();
-    items.Of(hit.type) += hit.amount;
+    GiveItem(ResourceItem(hit.type), hit.amount, hit.nodePosition, false);
     effects_.Text({hit.nodePosition.x, hit.nodePosition.y - 30.0f},
                   "+" + std::to_string(hit.amount) + " " + ResourceName(hit.type), stone ? kStoneText : kWoodText);
     Play(stone ? SoundId::GatherStone : SoundId::GatherWood, 0.8f);
@@ -760,8 +795,8 @@ void GameSession::PerformImpact(World& world) {
     // Design Update 1: 20% chance of an Apple for every successful hit on a tree.
     if (hit.kind == PropKind::Tree && hit.amount > 0) {
         std::uniform_real_distribution<float> roll(0.0f, 1.0f);
-        if (roll(rng_) < config_.items.appleDropChance && items.apples < config_.items.appleMaxStack) {
-            ++items.apples;
+        if (roll(rng_) < config_.items.appleDropChance && items.Count(ItemId::Apple) < config_.items.appleMaxStack) {
+            GiveItem(ItemId::Apple, 1, hit.nodePosition, false);
             effects_.Text({hit.nodePosition.x, hit.nodePosition.y - 56.0f}, "+1 Apple", Color{255, 120, 120, 255}, 22.0f,
                           1.2f);
             BurstStyle leafy;
@@ -851,8 +886,18 @@ void GameSession::RewardKill(const UnitSystem::Death& death) {
         PlaySfx("ui/coin", p, SoundPriority::Ui, 0.6f, 0.08f);
     }
     if (s->shardChance > 0.0f && std::uniform_real_distribution<float>(0.0f, 1.0f)(rng_) < s->shardChance) {
-        ++items.elementalShards;
+        GiveItem(ItemId::ElementalShard, 1, p, false);
         effects_.Text({p.x, p.y - 58.0f}, "+1 Elemental Shard", Color{170, 220, 255, 255}, 22.0f, 1.6f);
+    }
+    // Phase 4C-1: animal drops (meat, hide, fangs, silk...).
+    float dropY = p.y - 82.0f;
+    for (const WildDrop& drop : s->drops) {
+        if (std::uniform_real_distribution<float>(0.0f, 1.0f)(rng_) >= drop.chance) continue;
+        const int n = std::uniform_int_distribution<int>(drop.min, drop.max)(rng_);
+        if (n <= 0) continue;
+        GiveItem(drop.item, n, p, false);
+        effects_.Text({p.x, dropY}, "+" + std::to_string(n) + " " + GetItemInfo(drop.item).name, Color{236, 214, 176, 255}, 20.0f, 1.5f);
+        dropY -= 22.0f;
     }
     // Player EXP for every animal the team defeats.
     const WildlifeRules rules = wildlife_.Database() != nullptr ? wildlife_.Database()->Rules() : WildlifeRules{};
@@ -901,6 +946,9 @@ void GameSession::Die() {
     player_.TakeDamage(1.0e6f, true);  // SetLevel keeps at least 1 HP: the HUD behind the Death Screen shows 0
     player_.Items() = Inventory{};
     equipment_.Reset();
+    GiveStarterItems();  // the Apple Crossbow is a starter item (kept, PHASE_4_PLAN 14.1)
+    arrows_.clear();
+    bowDraw_ = 0.0f;
     aimingSlot_ = -1;
     appleCooldown_ = feederCooldown_ = 0.0f;
     wildlife_.ForgetPlayer(units_);
@@ -969,6 +1017,7 @@ CraftResult GameSession::Craft(ToolKind kind) {
     const std::string name = equipment_.ToolName(kind, player_.Level());
     switch (result) {
         case CraftResult::Crafted:
+            SelectTool(kind);
             notifications_.Push("Crafted " + Article(name) + " " + name + "!", kGoodText, 3.0f);
             effects_.Ring(player_.Position(), 90.0f, equipment_.Tier(CurrentTier()).color, 0.5f);
             Play(SoundId::Craft);
@@ -982,32 +1031,305 @@ CraftResult GameSession::Craft(ToolKind kind) {
         case CraftResult::AlreadyOwned:
             notifications_.Push("You already have " + Article(name) + " " + name + ".", kWarnText, 2.0f);
             break;
-        case CraftResult::NotCraftable: break;
+        case CraftResult::NoSpace:
+            Deny("Inventory full.");
+            break;
+        default: break;
     }
     return result;
 }
 
-bool GameSession::SelectItem(HeldItem item) {
-    if (equipment_.SelectItem(item)) {
-        if (item != HeldItem::Apple && item != HeldItem::Feeder) return true;
-        if (player_.Items().apples <= 0) {
-            notifications_.Push(item == HeldItem::Apple ? "No Apples yet. Chop trees to find some."
-                                                        : "Apple Crossbow: needs Apples to feed your pet.",
-                                kWarnText, 2.0f);
+// ---------------------------------------------------------------------------------------------
+// Phase 4C-1: hotbar, inventory, loot bags, food, Bow and Arrows
+// ---------------------------------------------------------------------------------------------
+void GameSession::GiveStarterItems() {
+    player_.Items().Add(ItemId::AppleCrossbow, 1);  // home slot 6 (key 6), as before
+    selectedSlot_ = 3;                              // empty slot = bare hands
+    equipment_.SyncOwnership(player_.Items());
+    RefreshHeld();
+}
+
+void GameSession::RefreshHeld() {
+    const ItemStack& s = player_.Items().Slot(selectedSlot_);
+    equipment_.SyncOwnership(player_.Items());
+    // An empty Apple home slot still means "Apple in hand" (eating says there are none), like before.
+    HeldItem held = s.Empty() ? HeldItem::Hands : HeldOf(s.id);
+    if (s.Empty() && selectedSlot_ == GetItemInfo(ItemId::Apple).homeSlot) held = HeldItem::Apple;
+    equipment_.SetHeld(held);
+    if (held != HeldItem::Bow) bowDraw_ = 0.0f;
+}
+
+bool GameSession::SelectSlot(int slot) {
+    if (slot < 0 || slot >= kHotbarSlotCount) return false;
+    const ItemStack& s = player_.Items().Slot(slot);
+    // Locked hints (Q7): the home slot of a tool that was never crafted.
+    if (s.Empty()) {
+        for (ToolKind kind : {ToolKind::Sword, ToolKind::Axe, ToolKind::Pickaxe}) {
+            if (GetItemInfo(ToolItem(kind)).homeSlot == slot && !equipment_.Owns(kind)) {
+                const std::string tool = equipment_.Config().Tool(kind).name;
+                Deny("You don't have " + Article(tool) + " " + tool + " yet. Press C to craft one.");
+                return false;
+            }
         }
-        return true;
     }
-    const std::string tool = equipment_.Config().Tool(ToolOf(item)).name;
-    Deny("You don't have " + Article(tool) + " " + tool + " yet. Press C to craft one.");
+    selectedSlot_ = slot;
+    RefreshHeld();
+    const HeldItem held = equipment_.SelectedItem();
+    if ((held == HeldItem::Apple || held == HeldItem::Feeder) && !player_.Items().Has(ItemId::Apple)) {
+        notifications_.Push(held == HeldItem::Apple ? "No Apples yet. Chop trees to find some."
+                                                    : "Apple Crossbow: needs Apples to feed your pet.",
+                            kWarnText, 2.0f);
+    }
+    if (held == HeldItem::Bow && !player_.Items().Has(ItemId::Arrow)) {
+        notifications_.Push("No Arrows. Craft them with Wood and Stone (C).", kWarnText, 2.0f);
+    }
+    return true;
+}
+
+bool GameSession::SelectTool(ToolKind kind) {
+    const ItemId id = ToolItem(kind);
+    for (int i = 0; i < kHotbarSlotCount; ++i) {
+        if (player_.Items().Slot(i).id == id) return SelectSlot(i);
+    }
+    return SelectSlot(GetItemInfo(id).homeSlot);
+}
+
+void GameSession::InventoryMove(int from, int to) {
+    player_.Items().Move(from, to);
+    RefreshHeld();
+}
+
+void GameSession::InventoryQuickMove(int from) {
+    player_.Items().QuickMove(from);
+    RefreshHeld();
+}
+
+void GameSession::InventorySplit(int from) {
+    player_.Items().Split(from);
+    RefreshHeld();
+}
+
+void GameSession::InventorySort() {
+    player_.Items().SortBackpack();
+    RefreshHeld();
+}
+
+void GameSession::GiveItem(ItemId item, int amount, Vector2 where, bool showText) {
+    if (item == ItemId::None || amount <= 0) return;
+    const int left = player_.Items().Add(item, amount);
+    if (showText && amount - left > 0) {
+        effects_.Text({where.x, where.y - 30.0f}, "+" + std::to_string(amount - left) + " " + GetItemInfo(item).name, kGoodText);
+    }
+    RefreshHeld();
+    if (left <= 0) return;
+    // Q6: nothing is lost silently. What does not fit drops as a bag (joins a bag lying close by).
+    LootBag* bag = nullptr;
+    for (LootBag& b : bags_) {
+        if (Distance(b.position, where) < 90.0f) bag = &b;
+    }
+    if (bag == nullptr) {
+        bags_.push_back(LootBag{});
+        bag = &bags_.back();
+        bag->position = where;
+    }
+    bag->life = config_.items.bagLifetime;
+    bag->pickupDelay = 1.0f;
+    bool merged = false;
+    for (ItemStack& st : bag->items) {
+        if (st.id == item) {
+            st.count += left;
+            merged = true;
+        }
+    }
+    if (!merged) bag->items.push_back(ItemStack{item, left});
+    if (fullDenyTimer_ <= 0.0f) {
+        notifications_.Push("Inventory full: dropped a bag on the ground.", kWarnText, 2.5f);
+        Play(SoundId::Deny, 0.5f);
+        fullDenyTimer_ = 3.0f;
+    }
+}
+
+void GameSession::UpdateBags(float dt) {
+    fullDenyTimer_ = std::max(0.0f, fullDenyTimer_ - dt);
+    for (LootBag& b : bags_) {
+        b.life -= dt;
+        b.bob += dt;
+        b.pickupDelay -= dt;
+        if (b.pickupDelay > 0.0f || Distance(b.position, player_.Position()) > player_.Radius() + 46.0f) continue;
+        bool took = false;
+        for (ItemStack& st : b.items) {
+            const int left = player_.Items().Add(st.id, st.count);
+            took = took || left < st.count;
+            st.count = left;
+        }
+        b.items.erase(std::remove_if(b.items.begin(), b.items.end(), [](const ItemStack& st) { return st.count <= 0; }), b.items.end());
+        if (took) {
+            Play(SoundId::Craft, 0.4f);
+            RefreshHeld();
+        }
+        if (!b.items.empty()) b.pickupDelay = 2.0f;  // still full: try again later, without spam
+    }
+    bags_.erase(std::remove_if(bags_.begin(), bags_.end(), [](const LootBag& b) { return b.life <= 0.0f || b.items.empty(); }),
+                bags_.end());
+}
+
+void GameSession::EatFood(ItemId food, int heal) {
+    if (appleCooldown_ > 0.0f) return;
+    Inventory& items = player_.Items();
+    if (!items.Has(food)) return Deny("You have no " + GetItemInfo(food).name + ".");
+    if (player_.IsFullHealth()) return Deny("You are already at full health.");
+    items.Remove(food, 1);
+    appleCooldown_ = config_.items.appleCooldown;
+    eatAnim_ = 1.0f;
+    const float healed = player_.Heal(static_cast<float>(heal));
+    const Vector2 p = player_.Position();
+    effects_.Text({p.x, p.y - 46.0f}, "+" + std::to_string(static_cast<int>(healed + 0.5f)) + " HP", Color{120, 240, 130, 255}, 24.0f, 1.0f);
+    BurstStyle crumbs;
+    crumbs.colorA = Color{196, 92, 70, 255};
+    crumbs.colorB = Color{255, 214, 170, 255};
+    crumbs.speedMin = 30.0f;
+    crumbs.speedMax = 110.0f;
+    crumbs.life = 0.5f;
+    effects_.Burst(Add(p, Scale(FromAngle(player_.Facing()), player_.Radius())), 8, crumbs);
+    Play(SoundId::Craft, 0.5f);
+    RefreshHeld();
+}
+
+void GameSession::UpdateBow(float dt, const FrameInput& input) {
+    bowCooldown_ = std::max(0.0f, bowCooldown_ - dt);
+    const bool holding = equipment_.SelectedItem() == HeldItem::Bow;
+    const ItemsConfig& cfg = config_.items;
+    if (!holding) {
+        bowDraw_ = 0.0f;
+        wasDrawing_ = false;
+        return;
+    }
+    // Hold to draw (a creak at the start), release to shoot. No Arrows: a hint instead.
+    if (input.useHeld && bowCooldown_ <= 0.0f) {
+        if (!player_.Items().Has(ItemId::Arrow)) {
+            if (input.usePressed) Deny("No Arrows. Craft them with Wood and Stone (C).");
+            return;
+        }
+        if (!wasDrawing_) PlaySfx("bow/draw", player_.Position(), SoundPriority::Basic, 0.6f, 0.2f);
+        wasDrawing_ = true;
+        bowDraw_ = std::min(1.0f, bowDraw_ + dt / std::max(0.05f, cfg.bowDrawTime));
+        return;
+    }
+    if (!wasDrawing_) return;
+    wasDrawing_ = false;
+    const float power = bowDraw_;
+    bowDraw_ = 0.0f;
+    if (power < 0.08f || player_.Items().Remove(ItemId::Arrow, 1) <= 0) return;
+    ArrowShot a;
+    const Vector2 dir = Normalize(Sub(input.aimWorld, player_.Position()));
+    a.position = Add(player_.Position(), Scale(dir, player_.Radius() + 18.0f));
+    a.velocity = Scale(dir, cfg.arrowSpeed * (0.7f + 0.3f * power));
+    a.range = cfg.bowRange * (0.6f + 0.4f * power);
+    a.damage = Lerp(cfg.bowMinDamage, cfg.bowMaxDamage, power) + player_.AttackBonus();
+    arrows_.push_back(a);
+    bowCooldown_ = cfg.bowCooldown;
+    feederAnim_ = 1.0f;  // the same recoil pose drives the bow release
+    PlaySfx("bow/shoot", player_.Position(), SoundPriority::Basic, 0.7f + 0.3f * power);
+    RefreshHeld();
+}
+
+void GameSession::UpdateArrows(float dt, World& world) {
+    std::vector<int> nearby;
+    for (ArrowShot& a : arrows_) {
+        if (a.stuck >= 0.0f) {
+            a.stuck += dt;
+            continue;
+        }
+        const Vector2 step = Scale(a.velocity, dt);
+        a.position = Add(a.position, step);
+        a.travelled += Length(step);
+        // Animals and training targets.
+        int hit = -1;
+        for (const Unit& u : units_.Units()) {
+            if (!u.alive || (u.kind == UnitKind::Wild && (u.dormant || u.wildState == WildState::Leaving))) continue;
+            if (Distance(u.position, a.position) < u.radius + 8.0f) {
+                hit = u.id;
+                break;
+            }
+        }
+        if (hit >= 0) {
+            Unit* u = units_.Get(hit);
+            units_.Damage(hit, a.damage, Color{255, 236, 200, 255}, effects_, false, DamageSource::Player);
+            if (u != nullptr && u->alive) u->knockVelocity = Add(u->knockVelocity, Scale(Normalize(a.velocity), 120.0f));
+            PlaySfx("bow/hit", a.position, SoundPriority::Impact, 0.8f, 0.04f);
+            a.stuck = 10.0f;  // gone at once
+            continue;
+        }
+        // Trees, rocks and the world border stop it (it stays stuck for a moment).
+        bool blocked = world.GetTerrain().Edge(a.position) < 0.0f;
+        if (!blocked) {
+            world.QueryColliders(a.position, 6.0f, nearby);
+            for (int id : nearby) {
+                const WorldProp& p = world.Props()[static_cast<std::size_t>(id)];
+                if (p.active && p.colliderRadius > 0.0f && Distance(p.position, a.position) < p.colliderRadius + 4.0f) blocked = true;
+            }
+        }
+        if (blocked || a.travelled >= a.range) {
+            a.stuck = 0.0f;
+            if (blocked) PlaySfx("bow/hit", a.position, SoundPriority::Basic, 0.5f, 0.04f);
+        }
+    }
+    arrows_.erase(std::remove_if(arrows_.begin(), arrows_.end(), [](const ArrowShot& a) { return a.stuck > 1.5f; }), arrows_.end());
+}
+
+bool GameSession::CanCraftItem(ItemId item) const {
+    const Inventory& inv = player_.Items();
+    const ItemsConfig& cfg = config_.items;
+    if (item == ItemId::Bow) {
+        return player_.Level() >= cfg.bowMinLevel && !inv.Has(ItemId::Bow) && inv.Count(ItemId::Wood) >= cfg.bowWood &&
+               inv.Count(ItemId::Stone) >= cfg.bowStone;
+    }
+    if (item == ItemId::Arrow) return inv.Count(ItemId::Wood) >= cfg.arrowWood && inv.Count(ItemId::Stone) >= cfg.arrowStone;
     return false;
+}
+
+CraftResult GameSession::CraftItem(ItemId item) {
+    Inventory& inv = player_.Items();
+    const ItemsConfig& cfg = config_.items;
+    const bool bow = item == ItemId::Bow;
+    if (!bow && item != ItemId::Arrow) return CraftResult::NotCraftable;
+    const int wood = bow ? cfg.bowWood : cfg.arrowWood;
+    const int stone = bow ? cfg.bowStone : cfg.arrowStone;
+    const int yield = bow ? 1 : cfg.arrowYield;
+    CraftResult result = CraftResult::Crafted;
+    if (bow && inv.Has(ItemId::Bow)) result = CraftResult::AlreadyOwned;
+    else if (bow && player_.Level() < cfg.bowMinLevel) result = CraftResult::LevelTooLow;
+    else if (inv.Count(ItemId::Wood) < wood) result = CraftResult::NotEnoughWood;
+    else if (inv.Count(ItemId::Stone) < stone) result = CraftResult::NotEnoughStone;
+    else if (inv.SpaceFor(item) < yield) result = CraftResult::NoSpace;
+    const std::string name = GetItemInfo(item).name;
+    switch (result) {
+        case CraftResult::Crafted:
+            inv.Remove(ItemId::Wood, wood);
+            inv.Remove(ItemId::Stone, stone);
+            inv.Add(item, yield);
+            notifications_.Push(bow ? "Crafted a Bow!" : "Crafted " + std::to_string(yield) + " Arrows!", kGoodText, 3.0f);
+            effects_.Ring(player_.Position(), 90.0f, Color{214, 170, 110, 255}, 0.5f);
+            Play(SoundId::Craft);
+            RefreshHeld();
+            break;
+        case CraftResult::AlreadyOwned: Deny("You already have a Bow."); break;
+        case CraftResult::LevelTooLow: Deny("The Bow unlocks at Level " + std::to_string(cfg.bowMinLevel) + "."); break;
+        case CraftResult::NotEnoughWood: Deny("Not enough Wood: " + name + " needs " + std::to_string(wood) + "."); break;
+        case CraftResult::NotEnoughStone: Deny("Not enough Stone: " + name + " needs " + std::to_string(stone) + "."); break;
+        case CraftResult::NoSpace: Deny("Inventory full."); break;
+        default: break;
+    }
+    return result;
 }
 
 void GameSession::DevGrantResources(int amount) {
     Inventory& items = player_.Items();
-    items.wood += amount;
-    items.stone += amount;
+    items.Add(ItemId::Wood, amount);
+    items.Add(ItemId::Stone, amount);
     items.gold += amount * 5;
-    items.apples = std::min(config_.items.appleMaxStack, items.apples + amount / 4);
+    items.Add(ItemId::Apple, std::min(config_.items.appleMaxStack - items.Count(ItemId::Apple), amount / 4));
+    RefreshHeld();
     notifications_.Push("[Dev] +" + std::to_string(amount) + " Wood and Stone, +" + std::to_string(amount / 4) + " Apples",
                         kExpText, 2.0f);
 }

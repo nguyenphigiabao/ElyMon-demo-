@@ -20,7 +20,7 @@ struct HudInfo {
     float frameMs = 0.0f;
     bool showFps = true;
     bool debug = false;
-    bool showStats = false;  // TAB held
+    bool showStats = false;  // inventory open (Tab): the statistics tables are part of it
     Biome biome = Biome::VerdantForest;
     float hintAlpha = 0.0f;  // controls reminder, fades out after a few seconds
     int propsDrawn = 0;
@@ -35,7 +35,7 @@ struct HudInfo {
 
 class HUD {
 public:
-    // Keys 1-6: Sword, Axe, Pickaxe, Hands, Apple, Feeder (Design Update 1, section 1).
+    // Keys 1-9 = inventory slots 0-8 (Phase 4C-1).
     static constexpr int kHotbarSlots = kHotbarSlotCount;
 
     void Init(const AssetManager& assets);

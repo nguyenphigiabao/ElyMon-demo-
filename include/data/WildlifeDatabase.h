@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "core/Inventory.h"
 #include "data/PetDatabase.h"
 #include "world/Biome.h"
 
@@ -16,6 +17,14 @@ enum class WildAttack { None, Bite, Charge, Swipe, Sting, Spit, Web, Pounce };
 inline bool IsDashAttack(WildAttack a) { return a == WildAttack::Charge || a == WildAttack::Pounce; }
 // Spit (ember glob) and Web (sticky strand, slows) are shot from range; up close these animals bite.
 inline bool IsRangedAttack(WildAttack a) { return a == WildAttack::Spit || a == WildAttack::Web; }
+
+// Phase 4C-1: what a defeated animal leaves (rolled once per kill).
+struct WildDrop {
+    ItemId item = ItemId::None;
+    int min = 1;
+    int max = 1;
+    float chance = 1.0f;
+};
 
 struct WildSpecies {
     std::string id;
@@ -47,6 +56,7 @@ struct WildSpecies {
     bool enabled = true;
     float pitch = 1.0f;         // voice pitch of its sounds
     PetData visual;             // proxy for the SVG rig renderer (id = art, element Neutral)
+    std::vector<WildDrop> drops;
 };
 
 struct WildlifeRules {

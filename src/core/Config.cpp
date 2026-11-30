@@ -262,6 +262,20 @@ bool LoadGameConfig(const std::string& path, GameConfig& config) {
     Read(it, "feederProjectileSpeed", items.feederProjectileSpeed);
     Read(it, "feedHeal", items.feedHeal);
     Read(it, "feedExp", items.feedExp);
+    Read(it, "meatHeal", items.meatHeal);
+    Read(it, "bowMinLevel", items.bowMinLevel);
+    Read(it, "bowWood", items.bowWood);
+    Read(it, "bowStone", items.bowStone);
+    Read(it, "arrowWood", items.arrowWood);
+    Read(it, "arrowStone", items.arrowStone);
+    Read(it, "arrowYield", items.arrowYield);
+    Read(it, "bowDrawTime", items.bowDrawTime);
+    Read(it, "bowMinDamage", items.bowMinDamage);
+    Read(it, "bowMaxDamage", items.bowMaxDamage);
+    Read(it, "bowRange", items.bowRange);
+    Read(it, "bowCooldown", items.bowCooldown);
+    Read(it, "arrowSpeed", items.arrowSpeed);
+    Read(it, "bagLifetime", items.bagLifetime);
 
     const json& pe = Child(root, "pets");
     PetRulesConfig& pets = config.pets;

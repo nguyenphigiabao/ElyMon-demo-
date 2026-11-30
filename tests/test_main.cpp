@@ -235,7 +235,7 @@ void TestExperience() {
 
     Player p;
     p.Reset(PlayerConfig{}, prog, {0.0f, 0.0f});
-    Check(p.Level() == 1 && p.Experience() == 0 && p.Items().wood == 0, "starts at Level 1 with empty hands");
+    Check(p.Level() == 1 && p.Experience() == 0 && p.Items().Count(ItemId::Wood) == 0, "starts at Level 1 with empty hands");
     const float hp1 = p.MaxHp();
     Check(p.AddExperience(99) == 0 && p.Level() == 1, "99 EXP is not enough");
     Check(p.AddExperience(1) == 1 && p.Level() == 2 && p.Experience() == 0, "100 EXP reaches Level 2");
@@ -262,16 +262,16 @@ void TestEquipment() {
     Check(!eq.Owns(ToolKind::Sword), "reaching a level never grants a free tool");
 
     Inventory inv;
-    inv.wood = 29;
-    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::NotEnoughWood && inv.wood == 29, "29 Wood cannot craft an Axe");
-    inv.wood = 30;
-    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::Crafted && inv.wood == 0, "30 Wood crafts a Wooden Axe");
+    inv.Set(ItemId::Wood, 29);
+    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::NotEnoughWood && inv.Count(ItemId::Wood) == 29, "29 Wood cannot craft an Axe");
+    inv.Set(ItemId::Wood, 30);
+    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::Crafted && inv.Count(ItemId::Wood) == 0, "30 Wood crafts a Wooden Axe");
     Check(eq.Owns(ToolKind::Axe) && eq.Selected() == ToolKind::Axe, "the crafted Axe is equipped");
-    inv.wood = 100;
-    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::AlreadyOwned && inv.wood == 100, "no duplicate crafting");
+    inv.Set(ItemId::Wood, 100);
+    Check(eq.Craft(ToolKind::Axe, inv) == CraftResult::AlreadyOwned && inv.Count(ItemId::Wood) == 100, "no duplicate crafting");
     Check(eq.Craft(ToolKind::Hands, inv) == CraftResult::NotCraftable, "bare hands are not craftable");
-    Check(eq.Craft(ToolKind::Sword, inv) == CraftResult::Crafted && inv.wood == 80, "Sword costs 20 Wood");
-    Check(eq.Craft(ToolKind::Pickaxe, inv) == CraftResult::Crafted && inv.wood == 55, "Pickaxe costs 25 Wood");
+    Check(eq.Craft(ToolKind::Sword, inv) == CraftResult::Crafted && inv.Count(ItemId::Wood) == 80, "Sword costs 20 Wood");
+    Check(eq.Craft(ToolKind::Pickaxe, inv) == CraftResult::Crafted && inv.Count(ItemId::Wood) == 55, "Pickaxe costs 25 Wood");
 
     Check(eq.ToolName(ToolKind::Axe, 25) == "Iron Axe", "Axe becomes an Iron Axe at Level 25");
     Check(static_cast<int>(eq.Stats(ToolKind::Axe, 25).woodGathering) == 8, "Iron Axe gathers 8 Wood");
@@ -372,14 +372,14 @@ void TestSessionLoop() {
     for (int frame = 0; frame < 60 * 4; ++frame) session.Update(1.0f / 60.0f, in, world);
 
     const Inventory& items = session.GetPlayer().Items();
-    Check(items.wood == cfg.resources.log.maxDurability, "punching a log for 4 s collects all of its Wood (" +
-                                                             std::to_string(items.wood) + ")");
+    Check(items.Count(ItemId::Wood) == cfg.resources.log.maxDurability, "punching a log for 4 s collects all of its Wood (" +
+                                                             std::to_string(items.Count(ItemId::Wood)) + ")");
     Check(items.gold == cfg.resources.log.goldOnDeplete, "using up the log pays Gold");
-    Check(session.GetPlayer().Experience() == items.wood * 3, "Wood gives 3 EXP each");
+    Check(session.GetPlayer().Experience() == items.Count(ItemId::Wood) * 3, "Wood gives 3 EXP each");
     Check(!log->active, "the log is gone after it was used up");
 
     // Crafting through the session.
-    session.GetPlayer().Items().wood = 30;
+    session.GetPlayer().Items().Set(ItemId::Wood, 30);
     Check(session.Craft(ToolKind::Axe) == CraftResult::Crafted && session.Equipment().Selected() == ToolKind::Axe,
           "crafting from the session equips the new Axe");
     in.useHeld = false;
@@ -389,7 +389,7 @@ void TestSessionLoop() {
           "selecting an uncrafted Pickaxe keeps the Axe and shows a hint");
 
     session.StartNewRun(world);
-    Check(log->active && session.GetPlayer().Items().wood == 0 && !session.Equipment().HasAnyCraftedTool(),
+    Check(log->active && session.GetPlayer().Items().Count(ItemId::Wood) == 0 && !session.Equipment().HasAnyCraftedTool(),
           "a new run restores the forest and starts with bare hands");
 }
 
@@ -582,7 +582,7 @@ void TestItemsAndPet(const PetDatabase& db) {
     session.StartNewRun(world, "red_fox", "Tester");
     Check(session.HasPet() && session.ActivePet().Level() == 1, "the chosen starter joins at Level 1");
     Check(session.GetPlayer().Name() == "Tester", "the typed name is used");
-    Check(session.Equipment().OwnsItem(HeldItem::Feeder) && session.GetPlayer().Items().apples == 0,
+    Check(session.Equipment().OwnsItem(HeldItem::Feeder) && session.GetPlayer().Items().Count(ItemId::Apple) == 0,
           "free Apple Crossbow, no Apples at the start");
     Check(FindUnit(session, UnitKind::TrainingDummy) && FindUnit(session, UnitKind::MovingTarget) &&
               FindUnit(session, UnitKind::SparringDummy),
@@ -594,22 +594,22 @@ void TestItemsAndPet(const PetDatabase& db) {
 
     // Apple
     Inventory& items = session.GetPlayer().Items();
-    items.apples = 3;
+    items.Set(ItemId::Apple, 3);
     in.selectItem = static_cast<int>(HeldItem::Apple);
     Tap(session, world, in);
     in.selectItem = -1;
     Check(session.Equipment().SelectedItem() == HeldItem::Apple, "key 5 selects the Apple");
     in.usePressed = true;
     Tap(session, world, in);
-    Check(items.apples == 3, "no Apple is eaten at full health");
+    Check(items.Count(ItemId::Apple) == 3, "no Apple is eaten at full health");
     session.GetPlayer().TakeDamage(40.0f);
     const float hpBefore = session.GetPlayer().Hp();
     Run(session, world, in, 1.1f);
     Tap(session, world, in);
-    Check(items.apples == 2 && std::fabs(session.GetPlayer().Hp() - std::min(session.GetPlayer().MaxHp(), hpBefore + 15.0f)) < 1.0f,
+    Check(items.Count(ItemId::Apple) == 2 && std::fabs(session.GetPlayer().Hp() - std::min(session.GetPlayer().MaxHp(), hpBefore + 15.0f)) < 1.0f,
           "eating an Apple heals 15 HP");
     Tap(session, world, in);
-    Check(items.apples == 2, "the Apple has a 1 s cooldown");
+    Check(items.Count(ItemId::Apple) == 2, "the Apple has a 1 s cooldown");
     in.usePressed = false;
 
     // Feeder
@@ -621,7 +621,7 @@ void TestItemsAndPet(const PetDatabase& db) {
     in.usePressed = true;
     Tap(session, world, in);
     in.usePressed = false;
-    Check(items.apples == 1 && !session.Combat().Projectiles().empty(), "the Feeder shoots an Apple");
+    Check(items.Count(ItemId::Apple) == 1 && !session.Combat().Projectiles().empty(), "the Feeder shoots an Apple");
     Run(session, world, in, 1.0f);
     Check(pet.Experience() == 40, "feeding gives 40 EXP even at full health");
     pet.KnockOut(75.0f);
@@ -629,9 +629,9 @@ void TestItemsAndPet(const PetDatabase& db) {
     in.usePressed = true;
     Tap(session, world, in);
     in.usePressed = false;
-    Check(items.apples == 1, "no Apple is used without a pet to feed");
+    Check(items.Count(ItemId::Apple) == 1, "no Apple is used without a pet to feed");
     pet.Revive();
-    session.GetPlayer().Items().apples = 0;
+    session.GetPlayer().Items().Set(ItemId::Apple, 0);
 
     // Commands: attack a dummy, recall, move.
     const Unit* dummy = FindUnit(session, UnitKind::TrainingDummy);
@@ -686,7 +686,7 @@ void TestItemsAndPet(const PetDatabase& db) {
     Check(pet.CooldownRemaining(SkillSlot::Q) > 0.0f, "Fireball was cast and went on cooldown");
 
     // Apple drop: chop a standing tree with an Axe.
-    session.GetPlayer().Items().wood = 30;
+    session.GetPlayer().Items().Set(ItemId::Wood, 30);
     session.Craft(ToolKind::Axe);
     const WorldProp* tree = nullptr;
     for (const WorldProp& p : world.Props()) {
@@ -702,11 +702,11 @@ void TestItemsAndPet(const PetDatabase& db) {
         GameSession::FrameInput chop;
         chop.aimWorld = tree->position;
         chop.useHeld = true;
-        const int woodBefore = session.GetPlayer().Items().wood;
+        const int woodBefore = session.GetPlayer().Items().Count(ItemId::Wood);
         Run(session, world, chop, 25.0f);
-        const int hits = (session.GetPlayer().Items().wood - woodBefore);
-        Check(session.GetPlayer().Items().apples > 0 && session.GetPlayer().Items().apples < hits,
-              "trees sometimes drop Apples (" + std::to_string(session.GetPlayer().Items().apples) + ")");
+        const int hits = (session.GetPlayer().Items().Count(ItemId::Wood) - woodBefore);
+        Check(session.GetPlayer().Items().Count(ItemId::Apple) > 0 && session.GetPlayer().Items().Count(ItemId::Apple) < hits,
+              "trees sometimes drop Apples (" + std::to_string(session.GetPlayer().Items().Count(ItemId::Apple)) + ")");
     } else {
         Check(false, "a tree near the spawn");
     }
@@ -2405,11 +2405,11 @@ void TestWildlife(PetDatabase& db) {
     Tap(session, world, idle);
     Check(session.PlayerDead(), "lethal damage at 0 HP kills the player");
     const GameSession::DeathReport& d = session.LastDeath();
-    Check(d.level == levelBefore && d.items.wood >= 1 && d.tools.size() == 1, "the Death Screen lists what was lost");
+    Check(d.level == levelBefore && d.items.Count(ItemId::Wood) >= 1 && d.tools.size() == 1, "the Death Screen lists what was lost");
     const Player& pl = session.GetPlayer();
     Check(pl.Level() == 1 && pl.Experience() == 0, "death: Player Level 1, EXP 0");
-    Check(pl.Items().wood == 0 && pl.Items().stone == 0 && pl.Items().gold == 0 && pl.Items().apples == 0 &&
-              pl.Items().elementalShards == 0,
+    Check(pl.Items().Count(ItemId::Wood) == 0 && pl.Items().Count(ItemId::Stone) == 0 && pl.Items().gold == 0 && pl.Items().Count(ItemId::Apple) == 0 &&
+              pl.Items().Count(ItemId::ElementalShard) == 0,
           "death: inventory and Gold lost");
     Check(!session.Equipment().Owns(ToolKind::Axe), "death: crafted tools lost");
     Check(session.Equipment().OwnsItem(HeldItem::Feeder), "the Apple Crossbow (starter item) stays");
@@ -2459,6 +2459,167 @@ void TestWildlife(PetDatabase& db) {
     Check(newcomers >= 30, "the biome's new home fills up out of sight (" + std::to_string(newcomers) + " animals)");
 }
 
+// ---------------------------------------------------------------------------
+// Phase 4C-1: items, inventory, hotbar, loot bags, food, Bow and Arrows
+// ---------------------------------------------------------------------------
+void TestInventory(PetDatabase& db) {
+    using namespace elymon::math;
+    std::printf("[Phase 4C-1 inventory and items]\n");
+    // --- The container ---
+    Inventory inv;
+    Check(Inventory::kSlots == 33 && Inventory::kHotbar == 9, "one 33-slot container: hotbar 0-8 + backpack 9-32");
+    Check(inv.Add(ItemId::Sword, 1) == 0 && inv.Slot(0).id == ItemId::Sword, "a crafted Sword goes to its home slot (key 1)");
+    inv.Add(ItemId::AppleCrossbow, 1);
+    Check(inv.Slot(5).id == ItemId::AppleCrossbow, "the Apple Crossbow sits on key 6 as before");
+    inv.Add(ItemId::Apple, 3);
+    Check(inv.Slot(4).id == ItemId::Apple && inv.Count(ItemId::Apple) == 3, "Apples land on key 5");
+    inv.Add(ItemId::Wood, 1500);
+    Check(inv.Slot(9).id == ItemId::Wood && inv.Slot(9).count == 999 && inv.Slot(10).count == 501 && inv.Count(ItemId::Wood) == 1500,
+          "materials go to the backpack in stacks of 999");
+    Check(inv.Remove(ItemId::Wood, 600) == 600 && inv.Count(ItemId::Wood) == 900, "removing takes from the stacks");
+    inv.Add(ItemId::Meat, 3);
+    Check(inv.Slot(7).id == ItemId::Meat, "food prefers a free hotbar slot (key 8)");
+    inv.Move(7, 20);
+    Check(inv.Slot(7).Empty() && inv.Slot(20).id == ItemId::Meat, "drag: move to an empty slot");
+    inv.Add(ItemId::Meat, 2);
+    inv.Move(7, 20);
+    Check(inv.Slot(20).count == 5, "drag onto the same item merges");
+    inv.Move(20, 0);
+    Check(inv.Slot(0).id == ItemId::Meat && inv.Slot(20).id == ItemId::Sword, "drag onto another item swaps");
+    inv.Move(20, 0);
+    Check(inv.QuickMove(9) && inv.Count(ItemId::Wood) == 900, "Shift-click moves a stack between backpack and hotbar");
+    const int splitTo = inv.Split(4);
+    Check(splitTo >= 0 && inv.Slot(4).count == 2 && inv.Slot(splitTo).count == 1, "right click splits a stack in half");
+    Inventory messy;
+    messy.Slot(20) = ItemStack{ItemId::Wood, 5};
+    messy.Slot(12) = ItemStack{ItemId::Wood, 7};
+    messy.Slot(15) = ItemStack{ItemId::Stone, 3};
+    messy.Slot(30) = ItemStack{ItemId::Hide, 2};
+    messy.SortBackpack();
+    Check(messy.Slot(9).id == ItemId::Wood && messy.Slot(9).count == 12 && messy.Slot(10).id == ItemId::Stone &&
+              messy.Slot(11).id == ItemId::Hide && messy.Slot(12).Empty(),
+          "Sort merges backpack stacks and groups them by kind");
+    Inventory full;
+    for (int i = 0; i < Inventory::kSlots; ++i) full.Add(ItemId::Hide, 99);
+    Check(full.Full() && full.Add(ItemId::Stone, 10) == 10, "a full inventory refuses (the session drops a bag instead)");
+    Check(ItemFromKey("silk") == ItemId::Silk && GetItemInfo(ItemId::Arrow).stack == 99, "item table: keys and stack sizes");
+
+    // --- In a run ---
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    World world;
+    world.Generate(cfg.world);
+    WildlifeDatabase wdb;
+    wdb.Load(Paths::Data("wildlife.json"));
+    GameSession session;
+    session.SetWildlife(&wdb);
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.StartNewRun(world, "red_fox");
+    session.DevClearWildlife();
+    Player& player = session.GetPlayer();
+    GameSession::FrameInput idle;
+    Check(player.Items().Slot(5).id == ItemId::AppleCrossbow && session.SelectedSlot() == 3 &&
+              session.Equipment().SelectedItem() == HeldItem::Hands,
+          "new run: Apple Crossbow on key 6, empty key 4 in hand (bare hands)");
+    GameSession::FrameInput key1 = idle;
+    key1.selectItem = 0;
+    Tap(session, world, key1);
+    Check(session.SelectedSlot() == 3, "key 1 before crafting a Sword: locked hint, hands stay");
+    player.Items().Set(ItemId::Wood, 30);
+    session.Craft(ToolKind::Axe);
+    Check(player.Items().Slot(1).id == ItemId::Axe && session.SelectedSlot() == 1 && session.Equipment().Selected() == ToolKind::Axe,
+          "a crafted Axe lands on key 2 and goes into the hand");
+    GameSession::FrameInput key9 = idle;
+    key9.selectItem = 8;
+    Tap(session, world, key9);
+    Check(session.SelectedSlot() == 8 && session.Equipment().SelectedItem() == HeldItem::Hands, "key 9 selects slot 9 (empty: hands)");
+
+    // Food.
+    player.Items().Add(ItemId::Meat, 2);
+    player.TakeDamage(60.0f);
+    const float hp0 = player.Hp();
+    int meatSlot = -1;
+    for (int i = 0; i < Inventory::kHotbar; ++i) {
+        if (player.Items().Slot(i).id == ItemId::Meat) meatSlot = i;
+    }
+    GameSession::FrameInput eat = idle;
+    eat.selectItem = meatSlot;
+    Tap(session, world, eat);
+    eat.selectItem = -1;
+    eat.usePressed = true;
+    Tap(session, world, eat);
+    Check(meatSlot >= 0 && player.Hp() > hp0 + 20.0f && player.Items().Count(ItemId::Meat) == 1, "eating Meat heals and uses one");
+
+    // Loot bags (Q6).
+    while (!player.Items().Full()) player.Items().Add(ItemId::Shell, 99);
+    const Vector2 here = player.Position();
+    session.GiveItem(ItemId::Fang, 4, {here.x + 600.0f, here.y});
+    Check(session.Bags().size() == 1 && session.Bags()[0].items.size() == 1 && session.Bags()[0].items[0].count == 4,
+          "inventory full: the rest drops as a bag (nothing lost)");
+    player.Items().Remove(ItemId::Shell, 99 * 4);
+    session.DevTeleport({here.x + 600.0f, here.y}, world);
+    Run(session, world, idle, 1.5f);
+    Check(session.Bags().empty() && player.Items().Count(ItemId::Fang) == 4, "walking over the bag picks it up");
+    while (!player.Items().Full()) player.Items().Add(ItemId::Shell, 99);
+    session.GiveItem(ItemId::Silk, 1, {here.x + 2000.0f, here.y});
+    Run(session, world, idle, cfg.items.bagLifetime + 1.0f);
+    Check(session.Bags().empty(), "a bag nobody picks up disappears after its lifetime");
+    player.Items().Remove(ItemId::Shell, 99 * 33);
+
+    // Bow and Arrows.
+    session.DevTeleport(here, world);
+    player.Items().Set(ItemId::Wood, 200);
+    player.Items().Set(ItemId::Stone, 50);
+    Check(session.CraftItem(ItemId::Bow) == CraftResult::LevelTooLow, "the Bow needs Level 5");
+    session.DevAddLevels(4, world);
+    Check(session.CraftItem(ItemId::Bow) == CraftResult::Crafted && player.Items().Slot(6).id == ItemId::Bow, "Bow crafted, on key 7");
+    Check(player.Items().Count(ItemId::Wood) == 200 - cfg.items.bowWood && player.Items().Count(ItemId::Stone) == 50 - cfg.items.bowStone,
+          "the Bow costs its Wood and Stone");
+    Check(session.CraftItem(ItemId::Bow) == CraftResult::AlreadyOwned, "only one Bow");
+    Check(session.CraftItem(ItemId::Arrow) == CraftResult::Crafted && player.Items().Count(ItemId::Arrow) == cfg.items.arrowYield,
+          "one craft makes a bundle of Arrows");
+    GameSession::FrameInput key7 = idle;
+    key7.selectItem = 6;
+    Tap(session, world, key7);
+    Check(session.Equipment().SelectedItem() == HeldItem::Bow, "key 7: the Bow in hand");
+    const Vector2 p = player.Position();
+    const int rabbit = session.DevSpawnWild("rabbit", {p.x + 300.0f, p.y});
+    GameSession::FrameInput draw = idle;
+    draw.useHeld = true;
+    draw.aimWorld = {p.x + 300.0f, p.y};
+    for (float t = 0.0f; t < cfg.items.bowDrawTime + 0.1f; t += kStep) session.Update(kStep, draw, world);
+    Check(session.BowDraw() >= 1.0f, "holding the button draws the bow to full");
+    GameSession::FrameInput release = idle;
+    release.aimWorld = draw.aimWorld;
+    Tap(session, world, release);
+    Check(session.Arrows().size() == 1 && player.Items().Count(ItemId::Arrow) == cfg.items.arrowYield - 1, "release: one Arrow flies");
+    const Unit* r0 = session.Units().Get(rabbit);
+    const float rabbitHp = r0 != nullptr ? r0->hp : 0.0f;
+    Run(session, world, release, 0.6f);
+    const Unit* r1 = session.Units().Get(rabbit);
+    Check(r1 != nullptr && (!r1->alive || r1->hp < rabbitHp), "the Arrow hits the animal");
+    player.Items().Remove(ItemId::Arrow, 99);
+    for (float t = 0.0f; t < 0.5f; t += kStep) session.Update(kStep, draw, world);
+    Check(session.BowDraw() == 0.0f, "no Arrows: the bow does not draw");
+
+    // Drops.
+    session.DevClearWildlife();
+    const int deer = session.DevSpawnWild("deer", {p.x + 300.0f, p.y + 200.0f});
+    const int meatBefore = player.Items().Count(ItemId::Meat);
+    session.DevDamageWild(deer, 9999.0f, true);
+    Check(player.Items().Count(ItemId::Meat) >= meatBefore + 1, "a defeated Deer leaves Meat");
+    bool allDrops = true;
+    for (const WildSpecies& s : wdb.Species()) allDrops = allDrops && !s.drops.empty();
+    Check(allDrops && wdb.Errors().empty(), "every species has a drop table of known items");
+
+    // Death keeps only the starter item.
+    session.DevKillPlayer();
+    Check(player.Items().Count(ItemId::Bow) == 0 && player.Items().Count(ItemId::Wood) == 0 && player.Items().Slot(5).id == ItemId::AppleCrossbow,
+          "death: the Bow and every item are lost, the Apple Crossbow comes back");
+    session.Respawn(world);
+    Check(session.SelectedSlot() == 3 && session.Equipment().SelectedItem() == HeldItem::Hands, "respawn: bare hands");
+}
+
 int main() {
     TestHexColor();
     TestMoveInput();
@@ -2495,6 +2656,7 @@ int main() {
     TestBiomes();
     TestBiomeRotation();
     TestWildlife(db);
+    TestInventory(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

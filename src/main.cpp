@@ -39,6 +39,7 @@ namespace {
 //   --bench-seconds <s>       quit after s seconds of measuring (after the 120-frame warm-up)
 //   --lab-period <s>          repeat the --lab-cast keys every s seconds (same load capped or not)
 //   --window <w> <h>          start with that window size (UI checks; never below the minimum)
+//   --monitor laptop|primary|N  open the window on that screen (extended desktops; laptop = built-in panel)
 //   --bench-uncapped          no VSync / FPS cap while benchmarking
 //   --bench-walk              the player walks a loop by itself (with --quickstart)
 //   --lab-cycle <frames>      VFX Lab: next pet every n frames (long-session test)
@@ -102,6 +103,8 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.labProfile = true;
         } else if (arg == "--lab-period" && hasValue) {
             options.labPeriod = std::max(0.02f, static_cast<float>(std::atof(argv[++i])));
+        } else if (arg == "--monitor" && hasValue) {
+            options.monitor = argv[++i];
         } else if (arg == "--window" && i + 2 < argc) {
             options.windowWidth = std::atoi(argv[++i]);
             options.windowHeight = std::atoi(argv[++i]);
@@ -125,6 +128,15 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.spawnWild = argv[++i];
         } else if (arg == "--die-at-frame" && hasValue) {
             options.dieAtFrame = std::atoi(argv[++i]);
+        } else if (arg == "--hold-use" && i + 2 < argc) {
+            options.holdUseFrom = std::atoi(argv[++i]);
+            options.holdUseTo = std::atoi(argv[++i]);
+        } else if (arg == "--open-crafting") {
+            options.openCrafting = true;
+        } else if (arg == "--open-inventory") {
+            options.openInventory = true;
+        } else if (arg == "--sample-items") {
+            options.giveSample = 1;
         } else if (arg == "--open-map") {
             options.openMap = true;
         } else if (arg == "--rotation-interval" && hasValue) {
@@ -170,6 +182,7 @@ int main(int argc, char** argv) {
             config.window.width = std::max(config.window.minWidth, options.windowWidth);
             config.window.height = std::max(config.window.minHeight, options.windowHeight);
         }
+        if (!options.monitor.empty()) config.window.monitor = options.monitor;
         if (options.benchUncapped) {  // benchmark only: measure the real frame cost, not the cap
             config.window.vsync = false;
             config.window.targetFps = 0;

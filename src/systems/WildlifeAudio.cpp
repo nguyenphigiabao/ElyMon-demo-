@@ -125,6 +125,40 @@ Buffer Web(Rng& rng) {
     return b;
 }
 
+// Bow draw: a short wooden creak as the string comes back.
+Buffer BowDraw(Rng& rng) {
+    const float length = 0.45f;
+    Buffer b = Make(length);
+    Noise(b, rng, 0.0f, length, 0.35f, {0.05f, 0.25f, 0.12f}, Filter::BandPass, 500.0f, 900.0f, 3.5f);
+    Tremolo(b, 0.0f, length, 38.0f, 0.6f);
+    Tone(b, 0.0f, length, 170.0f, 230.0f, 0.12f, {0.06f, 0.25f, 0.12f}, Wave::Saw);
+    LowPass(b, 2200.0f);
+    FadeOut(b, 0.06f);
+    Normalize(b, 0.35f);
+    return b;
+}
+
+// Bow release: a plucked string twang and a short whoosh.
+Buffer BowShoot(Rng& rng) {
+    Buffer b = Make(0.5f);
+    Tone(b, 0.0f, 0.35f, 196.0f, 188.0f, 0.45f, {0.001f, 0.01f, 0.09f}, Wave::Triangle, 9.0f, 0.01f);
+    Tone(b, 0.0f, 0.2f, 392.0f, 380.0f, 0.18f, {0.001f, 0.005f, 0.05f}, Wave::Saw);
+    Noise(b, rng, 0.02f, 0.3f, 0.3f, {0.01f, 0.05f, 0.12f}, Filter::BandPass, 2800.0f, 900.0f, 1.0f);
+    FadeOut(b, 0.08f);
+    Normalize(b, 0.5f);
+    return b;
+}
+
+// Arrow impact: a dull thunk with a wooden click.
+Buffer BowHit(Rng& rng) {
+    Buffer b = Make(0.22f);
+    Tone(b, 0.0f, 0.12f, 210.0f, 90.0f, 0.55f, {0.001f, 0.01f, 0.04f}, Wave::Sine);
+    Noise(b, rng, 0.0f, 0.05f, 0.4f, {0.001f, 0.005f, 0.02f}, Filter::HighPass, 2600.0f, 1800.0f, 0.8f);
+    FadeOut(b, 0.04f);
+    Normalize(b, 0.5f);
+    return b;
+}
+
 // Gold: two bright pings.
 Buffer Coin(Rng& rng) {
     (void)rng;
@@ -181,6 +215,9 @@ std::vector<SkillSoundRecipe> WildlifeSoundRecipes() {
         {"wild/hit", [](Rng& rng, int) { return Hit(rng); }, 2},
         {"wild/spit", [](Rng& rng, int) { return Spit(rng); }, 2},
         {"wild/web", [](Rng& rng, int) { return Web(rng); }, 2},
+        {"bow/draw", [](Rng& rng, int) { return BowDraw(rng); }, 1},
+        {"bow/shoot", [](Rng& rng, int) { return BowShoot(rng); }, 2},
+        {"bow/hit", [](Rng& rng, int) { return BowHit(rng); }, 2},
         {"ui/coin", [](Rng& rng, int) { return Coin(rng); }, 1},
         {"ui/death", [](Rng& rng, int) { return Death(rng); }, 1},
         {"ui/respawn", [](Rng& rng, int) { return Respawn(rng); }, 1},

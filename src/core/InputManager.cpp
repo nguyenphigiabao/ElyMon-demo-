@@ -29,6 +29,9 @@ InputManager::InputManager() {
     SetBindings(Action::SelectBareHands, {Key(KEY_FOUR)});
     SetBindings(Action::SelectApple, {Key(KEY_FIVE)});
     SetBindings(Action::SelectFeeder, {Key(KEY_SIX)});
+    SetBindings(Action::SelectSlot7, {Key(KEY_SEVEN)});
+    SetBindings(Action::SelectSlot8, {Key(KEY_EIGHT)});
+    SetBindings(Action::SelectSlot9, {Key(KEY_NINE)});
     SetBindings(Action::Statistics, {Key(KEY_TAB)});
     SetBindings(Action::PetCollection, {Key(KEY_P)});
     SetBindings(Action::Crafting, {Key(KEY_C)});

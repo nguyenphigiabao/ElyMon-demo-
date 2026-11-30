@@ -140,7 +140,21 @@
     "feederRange": 650,
     "feederProjectileSpeed": 780,
     "feedHeal": 15,
-    "feedExp": 40
+    "feedExp": 40,
+    "meatHeal": 30,
+    "bowMinLevel": 5,
+    "bowWood": 40,
+    "bowStone": 15,
+    "arrowWood": 10,
+    "arrowStone": 2,
+    "arrowYield": 10,
+    "bowDrawTime": 0.6,
+    "bowMinDamage": 10,
+    "bowMaxDamage": 22,
+    "bowRange": 700,
+    "bowCooldown": 0.8,
+    "arrowSpeed": 1150,
+    "bagLifetime": 600
   },
   "pets": {
     "maxLevel": 50,

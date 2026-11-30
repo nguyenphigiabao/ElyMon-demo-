@@ -11,13 +11,14 @@ namespace elymon {
 class GameSession;
 class InputManager;
 
-// Crafting screen (key C or Pause Menu > Crafting). Shows the three wooden
-// tool recipes; crafted tools then upgrade on their own as the player levels up.
+// Crafting screen (key C or Pause Menu > Crafting). The three wooden tools (they upgrade on their own
+// as the player levels up), the Bow and Arrows (Phase 4C-1).
 class CraftingMenu {
 public:
     struct Result {
         enum class Kind { None, Close, Craft } kind = Kind::None;
         ToolKind tool = ToolKind::Sword;
+        ItemId item = ItemId::None;  // Bow / Arrow (ItemId::None = the tool above)
     };
 
     void Init(const AssetManager& assets);
@@ -29,8 +30,9 @@ private:
     std::array<std::array<SpriteHandle, kTierCount>, 3> tools_{};
     SpriteHandle woodIcon_ = kInvalidSprite;
     int focus_ = 0;
-    std::array<ui::ButtonAnim, 4> anims_{};
-    std::array<float, 3> cardHover_{};
+    SpriteHandle stoneIcon_ = kInvalidSprite;
+    std::array<ui::ButtonAnim, 6> anims_{};
+    std::array<float, 5> cardHover_{};
 };
 
 }  // namespace elymon

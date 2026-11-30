@@ -27,7 +27,7 @@ run() {  # label mode args...
         nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits -lms 500 > "$OUT/smi_tmp.txt" &
         smi=$!
     fi
-    timeout $((SECS + 60)) "$EXE" "$@" $extra --bench-seconds "$SECS" --bench-label "${label}_${mode}" \
+    timeout $((SECS + 60)) "$EXE" --monitor laptop "$@" $extra --bench-seconds "$SECS" --bench-label "${label}_${mode}" \
         --bench-out "$BENCH" > "$OUT/${label}_${mode}.log" 2>&1 < /dev/null
     local rc=$?
     if [ -n "$smi" ]; then

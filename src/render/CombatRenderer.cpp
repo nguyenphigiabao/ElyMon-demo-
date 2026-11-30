@@ -9,6 +9,7 @@
 #include "core/GameSession.h"
 #include "core/MathUtils.h"
 #include "gfx/Palette.h"
+#include "gfx/ItemArt.h"
 #include "gfx/PetArt.h"
 #include "gfx/PetRig.h"
 #include "data/WildlifeDatabase.h"
@@ -247,6 +248,19 @@ void WorldRenderer::DrawIndicators(const GameSession& session, float time) {
 void WorldRenderer::DrawUnits(const GameSession& session, float time) {
     const Rectangle near = {view_.x - 200.0f, view_.y - 200.0f, view_.width + 400.0f, view_.height + 400.0f};
     const bool cull = view_.width > 0.0f;
+    // Phase 4C-1: loot bags lying on the ground (inventory was full). They bob and glint; fade in the last 10 s.
+    if (assets_->Has(sprites::kLootBag)) {
+        const Sprite& bag = assets_->Get(assets_->Find(sprites::kLootBag));
+        for (const GameSession::LootBag& b : session.Bags()) {
+            if (cull && !CheckCollisionPointRec(b.position, near)) continue;
+            const float fade = Clamp(b.life / 10.0f, 0.0f, 1.0f);
+            const float bob = std::sin(b.bob * 3.0f) * 2.5f;
+            DrawShadow({b.position.x + 4.0f, b.position.y + 10.0f}, 22.0f, 0.3f * fade);
+            DrawSprite(bag, {b.position.x, b.position.y + bob}, 22.0f, 0.0f, gfx::WithAlpha(WHITE, fade));
+            const float glint = 0.5f + 0.5f * std::sin(time * 4.0f + b.position.x);
+            FillCircleAlpha({b.position.x + 10.0f, b.position.y - 14.0f + bob}, 3.0f + glint * 2.0f, Color{255, 246, 210, 255}, 0.7f * fade * glint);
+        }
+    }
     // Wild animals' attack telegraphs lie on the ground, under every body.
     for (const Unit& u : session.Units().Units()) {
         if (u.kind != UnitKind::Wild || !u.alive || u.dormant || (u.windup <= 0.0f && u.dash <= 0.0f)) continue;
@@ -261,6 +275,21 @@ void WorldRenderer::DrawUnits(const GameSession& session, float time) {
             continue;
         }
         DrawUnit(u, time);
+    }
+    // Phase 4C-1: arrows (in flight, then stuck in the ground / a tree for a moment).
+    for (const GameSession::ArrowShot& a : session.Arrows()) {
+        if (cull && !CheckCollisionPointRec(a.position, near)) continue;
+        const float alpha = a.stuck < 0.0f ? 1.0f : Clamp(1.0f - (a.stuck - 1.0f) / 0.5f, 0.0f, 1.0f);
+        if (alpha <= 0.0f) continue;
+        const Vector2 d = Normalize(a.velocity), n{-d.y, d.x};
+        const Vector2 tip = a.position, tail = Sub(a.position, Scale(d, 38.0f));
+        DrawLineEx(tail, tip, 4.6f, gfx::WithAlpha(palette::kInk, alpha));
+        DrawLineEx(tail, tip, 2.6f, gfx::WithAlpha(Color{196, 150, 98, 255}, alpha));
+        gfx::FillTriangle(Add(tip, Scale(d, 9.0f)), Add(tip, Scale(n, 5.0f)), Sub(tip, Scale(n, 5.0f)),
+                          gfx::WithAlpha(Color{176, 182, 192, 255}, alpha));
+        gfx::FillTriangle(Add(tail, Scale(n, 5.0f)), Add(tail, Scale(d, 10.0f)), tail, gfx::WithAlpha(Color{214, 72, 64, 255}, alpha));
+        gfx::FillTriangle(Sub(tail, Scale(n, 5.0f)), tail, Add(tail, Scale(d, 10.0f)), gfx::WithAlpha(Color{214, 72, 64, 255}, alpha));
+        if (a.stuck < 0.0f) DrawLineEx(Sub(tail, Scale(d, 26.0f)), tail, 2.0f, Color{255, 250, 230, 70});  // speed streak
     }
     // Phase 4B-2: spit globs and web strands in flight.
     for (const WildlifeSystem::Shot& sh : session.Wildlife().Shots()) {

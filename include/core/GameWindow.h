@@ -24,7 +24,8 @@ public:
     float LayoutScale() const;
 
 private:
-    void FitToMonitor(int width, int height);
+    void FitToMonitor(int width, int height, int monitor, bool forced);
+    static int ResolveMonitor(const std::string& choice);
 };
 
 }  // namespace elymon

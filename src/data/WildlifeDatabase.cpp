@@ -112,6 +112,20 @@ bool WildlifeDatabase::Load(const std::string& path) {
         s.respawn = std::max(5.0f, Num(n, "respawn", s.respawn));
         s.enabled = Bool(n, "enabled", true) && !s.art.empty();
         s.pitch = std::clamp(Num(n, "pitch", 1.0f), 0.4f, 2.5f);
+        if (n.contains("drops") && n.at("drops").is_array()) {
+            for (const json& d : n.at("drops")) {
+                WildDrop drop;
+                drop.item = ItemFromKey(Str(d, "item"));
+                if (drop.item == ItemId::None) {
+                    errors_.push_back(s.id + ": unknown drop item '" + Str(d, "item") + "'");
+                    continue;
+                }
+                drop.min = std::max(0, static_cast<int>(Num(d, "min", 1.0f)));
+                drop.max = std::max(drop.min, static_cast<int>(Num(d, "max", static_cast<float>(drop.min))));
+                drop.chance = std::clamp(Num(d, "chance", 1.0f), 0.0f, 1.0f);
+                s.drops.push_back(drop);
+            }
+        }
         s.visual.id = s.art;
         s.visual.name = s.name;
         s.visual.element = Element::Neutral;

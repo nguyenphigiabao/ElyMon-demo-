@@ -38,7 +38,7 @@ public:
         Vector2 aimWorld{0.0f, 0.0f};
         bool useHeld = false;        // left mouse button held (tools)
         bool usePressed = false;     // left mouse button pressed this frame (Apple, Feeder)
-        int selectItem = -1;         // HeldItem index chosen this frame, or -1
+        int selectItem = -1;         // hotbar slot (0-8, keys 1-9) chosen this frame, or -1
         bool commandPressed = false; // right mouse button
         bool recallPressed = false;  // Space
         std::array<bool, kSkillSlotCount> skillPressed{};
@@ -75,6 +75,7 @@ public:
     // explorer with resources and two tools, killed by a Wolf (a filled-in Death Screen).
     void DevKillPlayer(bool sample = false);
     int DevSpawnWild(const std::string& speciesId, Vector2 at);
+    void DevSampleItems();  // screenshots: Lv 6, three tools, a Bow + Arrows, food and animal materials
     void DevDamageWild(int unitId, float damage, bool byPlayer);  // tests: a hit as if from the player / pet
     void DevClearWildlife();  // tests: no nests, no animals (isolated AI checks)
     void RebuildWildlife(World& world);  // fresh nests for the current layout (dev jumps)
@@ -83,8 +84,41 @@ public:
     void Update(float dt, const FrameInput& input, World& world);
 
     CraftResult Craft(ToolKind kind);
-    bool SelectItem(HeldItem item);
-    bool SelectTool(ToolKind kind) { return SelectItem(ItemOf(kind)); }
+    // Phase 4C-1: Bow and Arrows (Crafting menu).
+    CraftResult CraftItem(ItemId item);
+    bool CanCraftItem(ItemId item) const;
+    // Hotbar: slot 0-8 in hand. Empty slot or a material = bare hands. Slots 1-3 of tools not crafted yet
+    // are locked hints (Q7): selecting one explains how to craft it.
+    bool SelectSlot(int slot);
+    int SelectedSlot() const { return selectedSlot_; }
+    bool SelectTool(ToolKind kind);
+    // Inventory screen operations (they keep the hand in sync).
+    void InventoryMove(int from, int to);
+    void InventoryQuickMove(int from);
+    void InventorySplit(int from);
+    void InventorySort();
+    // Gives items to the player; what does not fit drops as a loot bag at `where` (Q6).
+    void GiveItem(ItemId item, int amount, Vector2 where, bool showText = true);
+
+    struct LootBag {
+        Vector2 position{0.0f, 0.0f};
+        std::vector<ItemStack> items;
+        float life = 600.0f;
+        float pickupDelay = 1.0f;  // a fresh bag waits a moment (and until the player has room)
+        float bob = 0.0f;
+    };
+    const std::vector<LootBag>& Bags() const { return bags_; }
+    struct ArrowShot {
+        Vector2 position{0.0f, 0.0f};
+        Vector2 velocity{0.0f, 0.0f};
+        float travelled = 0.0f;
+        float range = 700.0f;
+        float damage = 10.0f;
+        float stuck = -1.0f;  // >= 0: stuck in the ground / a tree, fading out
+    };
+    const std::vector<ArrowShot>& Arrows() const { return arrows_; }
+    float BowDraw() const { return bowDraw_; }       // 0..1 while drawing
+    float BowCooldown() const { return bowCooldown_; }
     bool UpgradeSkill(SkillSlot slot);  // spends a Skill Point (Ctrl+Q/E/F/R or the + button)
 
     // Skill aiming (Quick Cast with Indicator).
@@ -178,6 +212,12 @@ public:
 
 private:
     void PerformImpact(World& world);
+    void RefreshHeld();
+    void UpdateBow(float dt, const FrameInput& input);
+    void UpdateArrows(float dt, World& world);
+    void UpdateBags(float dt);
+    void EatFood(ItemId food, int heal);
+    void GiveStarterItems();
     bool HitWildAnimal(Vector2 hitCenter, const ToolStats& stats);
     void HandleWildDeaths();
     void RewardKill(const UnitSystem::Death& death);
@@ -224,6 +264,13 @@ private:
     WildlifeSystem wildlife_;
     Pet pet_;
     bool dead_ = false;
+    int selectedSlot_ = 3;
+    std::vector<LootBag> bags_;
+    std::vector<ArrowShot> arrows_;
+    float bowDraw_ = 0.0f;
+    float bowCooldown_ = 0.0f;
+    bool wasDrawing_ = false;
+    float fullDenyTimer_ = 0.0f;
     DeathReport death_;
     int deaths_ = 0;
     float protection_ = 0.0f;

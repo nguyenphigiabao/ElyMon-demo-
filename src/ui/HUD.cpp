@@ -16,6 +16,7 @@
 #include "render/PetPortrait.h"
 #include "render/SpriteDraw.h"
 #include "gfx/SkillIcons.h"
+#include "ui/ItemIcon.h"
 #include "ui/SkillSlot.h"
 
 namespace elymon {
@@ -24,8 +25,7 @@ using namespace elymon::math;
 namespace theme = ui::theme;
 
 namespace {
-constexpr const char* kSlotLabels[HUD::kHotbarSlots] = {"Sword", "Axe", "Pickaxe", "Hands", "Apple", "Feeder"};
-constexpr float kSlotSize = 74.0f;
+constexpr float kSlotSize = 70.0f;
 constexpr float kSlotGap = 10.0f;
 constexpr float kPanelPad = 12.0f;
 constexpr float kLabelH = 28.0f;
@@ -267,7 +267,8 @@ void HUD::DrawPlayerPanel(ui::Context& ctx, const GameSession& session) {
 void HUD::DrawResources(ui::Context& ctx, const GameSession& session, const HudInfo& info) {
     const Inventory& items = session.GetPlayer().Items();
     const float W = static_cast<float>(ctx.screenWidth);
-    const int values[5] = {items.wood, items.stone, items.gold, items.elementalShards, items.bossCores};
+    const int values[5] = {items.Count(ItemId::Wood), items.Count(ItemId::Stone), items.gold, items.Count(ItemId::ElementalShard),
+                           items.Count(ItemId::BossCore)};
     const char* names[5] = {"Wood", "Stone", "Gold", "Elemental Shards", "Boss Cores"};
 
     const float rowH = ctx.S(38.0f);
@@ -373,22 +374,34 @@ void HUD::DrawItemIcon(HeldItem item, int tier, Vector2 center, float size, Colo
 }
 
 void HUD::DrawHotbar(ui::Context& ctx, const GameSession& session) {
+    // Phase 4C-1: nine slots = inventory slots 0-8 (keys 1-9). Empty slot = bare hands. The home slots of
+    // tools not crafted yet show a locked hint (Q7); the Apple slot keeps its counter even when empty.
     const EquipmentSystem& equipment = session.Equipment();
     const Player& player = session.GetPlayer();
+    const Inventory& inv = player.Items();
     const int level = player.Level();
     const int tier = session.CurrentTier();
     const ItemsConfig& items = session.Items();
 
-    // Dark rounded panel behind the six slots (hotbar mockup).
     const Rectangle panel = HotbarPanelRect(ctx);
     DrawRectangleRounded({panel.x, panel.y + ctx.S(6.0f), panel.width, panel.height}, ui::Roundness(panel, ctx.S(20.0f)),
                          12, Color{0, 0, 0, 80});
     ui::DrawPanel(panel, ctx.S(20.0f), ctx.S(2.0f), Color{14, 16, 22, 225}, Color{70, 74, 86, 255});
 
     for (int i = 0; i < kHotbarSlots; ++i) {
-        const HeldItem item = static_cast<HeldItem>(i);
-        const bool owned = equipment.OwnsItem(item);
-        const bool selected = equipment.SelectedItem() == item;
+        const ItemStack& stack = inv.Slot(i);
+        ItemId shown = stack.Empty() ? ItemId::None : stack.id;
+        bool locked = false;
+        if (stack.Empty()) {
+            for (ToolKind kind : {ToolKind::Sword, ToolKind::Axe, ToolKind::Pickaxe}) {
+                if (GetItemInfo(ToolItem(kind)).homeSlot == i && !equipment.Owns(kind)) {
+                    shown = ToolItem(kind);
+                    locked = true;
+                }
+            }
+            if (i == GetItemInfo(ItemId::Apple).homeSlot) shown = ItemId::Apple;  // empty Apple slot: count 0
+        }
+        const bool selected = session.SelectedSlot() == i;
         float& anim = slotAnim_[static_cast<std::size_t>(i)];
         anim = Approach(anim, selected ? 1.0f : 0.0f, ctx.dt * 9.0f);
 
@@ -397,11 +410,11 @@ void HUD::DrawHotbar(ui::Context& ctx, const GameSession& session) {
         const bool hovered = CheckCollisionPointRec(ctx.mouse, r);
         const float radius = ctx.S(14.0f);
 
-        const Color fill = gfx::Mix(owned ? kSlotFill : Color{18, 20, 24, 220}, kSlotFillSelected, anim);
+        const Color fill = gfx::Mix(locked ? Color{18, 20, 24, 220} : kSlotFill, kSlotFillSelected, anim);
         DrawRectangleRounded(r, ui::Roundness(r, radius), 12, fill);
         DrawRectangleRounded({r.x + ctx.S(3.0f), r.y + ctx.S(3.0f), r.width - ctx.S(6.0f), r.height * 0.42f},
                              ui::Roundness(r, radius), 12, Color{255, 255, 255, static_cast<unsigned char>(hovered ? 18 : 9)});
-        if (anim > 0.01f) {  // soft golden glow behind the selected slot
+        if (anim > 0.01f) {
             ui::DrawRoundedBorder({r.x - ctx.S(3.0f), r.y - ctx.S(3.0f), r.width + ctx.S(6.0f), r.height + ctx.S(6.0f)},
                                   radius + ctx.S(3.0f), ctx.S(3.0f), gfx::WithAlpha(kGoldBorder, 0.35f * anim));
         }
@@ -409,80 +422,100 @@ void HUD::DrawHotbar(ui::Context& ctx, const GameSession& session) {
         ui::DrawRoundedBorder(r, radius, ctx.S(selected ? 3.5f : 2.0f), border);
 
         const Vector2 center{r.x + r.width * 0.5f, r.y + r.height * 0.5f + ctx.S(3.0f)};
-        bool dim = !owned;
-        if (item == HeldItem::Apple && player.Items().apples <= 0) dim = true;
-        DrawItemIcon(item, tier, center, r.width, dim ? Color{90, 90, 90, 200} : WHITE);
+        const bool dim = locked || (shown == ItemId::Apple && stack.Empty());
+        if (shown != ItemId::None && assets_ != nullptr) {
+            elymon::DrawItemIcon(*assets_, shown, locked ? 0 : tier, center, r.width, dim ? Color{90, 90, 90, 200} : WHITE);
+        } else if (selected) {
+            DrawItemIcon(HeldItem::Hands, tier, center, r.width, Color{200, 200, 200, 160});  // empty slot in hand = fists
+        }
 
-        // Cooldown sweep for Apple and Feeder.
-        float cd = 0.0f;
-        float cdTotal = 1.0f;
-        if (item == HeldItem::Apple) {
+        // Cooldown sweeps: Apple / Meat (eating) and Feeder.
+        float cd = 0.0f, cdTotal = 1.0f;
+        if (shown == ItemId::Apple || shown == ItemId::Meat) {
             cd = session.AppleCooldown();
             cdTotal = items.appleCooldown;
-        } else if (item == HeldItem::Feeder) {
+        } else if (shown == ItemId::AppleCrossbow) {
             cd = session.FeederCooldown();
             cdTotal = items.feederCooldown;
+        } else if (shown == ItemId::Bow) {
+            cd = session.BowCooldown();
+            cdTotal = items.bowCooldown;
         }
         if (cd > 0.0f && cdTotal > 0.0f) {
             const float k = Clamp(cd / cdTotal, 0.0f, 1.0f);
             DrawRectangleRounded({r.x, r.y + r.height * (1.0f - k), r.width, r.height * k}, ui::Roundness(r, radius), 12,
                                  Color{0, 0, 0, 120});
         }
-
-        if (!owned) {
+        if (shown == ItemId::Bow && session.BowDraw() > 0.0f) {  // draw strength
+            DrawRectangleRec({r.x + ctx.S(8.0f), r.y + r.height - ctx.S(9.0f), (r.width - ctx.S(16.0f)) * session.BowDraw(), ctx.S(4.0f)},
+                             session.BowDraw() >= 1.0f ? theme::kGold : Color{255, 240, 200, 220});
+        }
+        if (locked) {
             const Vector2 lc{r.x + r.width - ctx.S(16.0f), r.y + r.height - ctx.S(16.0f)};
             DrawRing({lc.x, lc.y - ctx.S(5.0f)}, ctx.S(3.5f), ctx.S(6.0f), 180.0f, 360.0f, 12, theme::kTextMuted);
-            DrawRectangleRounded({lc.x - ctx.S(7.0f), lc.y - ctx.S(5.0f), ctx.S(14.0f), ctx.S(11.0f)}, 0.3f, 6,
-                                 theme::kTextMuted);
+            DrawRectangleRounded({lc.x - ctx.S(7.0f), lc.y - ctx.S(5.0f), ctx.S(14.0f), ctx.S(11.0f)}, 0.3f, 6, theme::kTextMuted);
         }
 
-        // Number top-left
         ui::DrawTextOutlined(*ctx.font, std::to_string(i + 1), {r.x + ctx.S(8.0f), r.y + ctx.S(4.0f)}, ctx.S(19.0f),
                              selected ? theme::kGold : theme::kText, theme::kOutline, ctx.S(2.0f));
-        // Apple count bottom-right
-        if (item == HeldItem::Apple) {
-            const std::string count = std::to_string(player.Items().apples);
-            const Vector2 m = ui::MeasureText(*ctx.font, count, ctx.S(19.0f));
-            ui::DrawTextOutlined(*ctx.font, count, {r.x + r.width - m.x - ctx.S(7.0f), r.y + r.height - m.y - ctx.S(4.0f)},
-                                 ctx.S(19.0f), player.Items().apples > 0 ? theme::kText : theme::kBad, theme::kOutline,
-                                 ctx.S(2.0f));
+        // Counts: stacks of more than one, Apples always (0 in red), Arrows always.
+        const int count = stack.Empty() ? 0 : stack.count;
+        if (count > 1 || shown == ItemId::Apple || (shown == ItemId::Arrow)) {
+            const std::string text = std::to_string(count);
+            const Vector2 m = ui::MeasureText(*ctx.font, text, ctx.S(19.0f));
+            ui::DrawTextOutlined(*ctx.font, text, {r.x + r.width - m.x - ctx.S(7.0f), r.y + r.height - m.y - ctx.S(4.0f)},
+                                 ctx.S(19.0f), count > 0 ? theme::kText : theme::kBad, theme::kOutline, ctx.S(2.0f));
         }
-        // Label under the slot
+        if (shown == ItemId::Bow) {  // arrows left, small, top-right
+            const std::string text = std::to_string(inv.Count(ItemId::Arrow));
+            const Vector2 m = ui::MeasureText(*ctx.font, text, ctx.S(15.0f));
+            ui::DrawTextOutlined(*ctx.font, text, {r.x + r.width - m.x - ctx.S(6.0f), r.y + ctx.S(5.0f)}, ctx.S(15.0f),
+                                 inv.Has(ItemId::Arrow) ? Color{236, 214, 176, 255} : theme::kBad, theme::kOutline, ctx.S(1.5f));
+        }
+        const char* label = shown != ItemId::None ? ItemShortName(shown) : (selected ? "Hands" : "");
         const Vector2 lp{r.x + r.width * 0.5f, HotbarSlotRect(ctx, i).y + r.width + ctx.S(kLabelH * 0.5f + 1.0f)};
-        ui::DrawTextCentered(*ctx.font, kSlotLabels[i], lp, ctx.S(17.0f), selected ? theme::kGold : theme::kTextMuted,
-                             theme::kOutline, ctx.S(1.5f));
+        ui::DrawTextCentered(*ctx.font, label, lp, ctx.S(16.0f), selected ? theme::kGold : theme::kTextMuted, theme::kOutline,
+                             ctx.S(1.5f));
 
-        if (hovered) {
-            ctx.wantsHandCursor = owned;
-            char text[200];
-            if (item == HeldItem::Apple) {
-                std::snprintf(text, sizeof(text), "Apple x%d - LMB: eat to heal %d HP (%.0fs cooldown)", player.Items().apples,
-                              static_cast<int>(items.appleHeal), items.appleCooldown);
-                ctx.tooltip = text;
-            } else if (item == HeldItem::Feeder) {
-                std::snprintf(text, sizeof(text), "Apple Crossbow - LMB: shoot an Apple at your pet (+%d HP, +%d Pet EXP)",
-                              static_cast<int>(items.feedHeal), items.feedExp);
-                ctx.tooltip = text;
+        if (!hovered) continue;
+        ctx.wantsHandCursor = !locked;
+        char text[220];
+        if (locked) {
+            const ToolConfig& cfg = equipment.Config().Tool(ToolOf(HeldOf(shown)));
+            ctx.tooltip = cfg.name + " - craft it with " + std::to_string(cfg.recipeWood) + " Wood (C)";
+        } else if (shown == ItemId::Apple) {
+            std::snprintf(text, sizeof(text), "Apple x%d - LMB: eat to heal %d HP (%.0fs cooldown)", inv.Count(ItemId::Apple),
+                          items.appleHeal, items.appleCooldown);
+            ctx.tooltip = text;
+        } else if (shown == ItemId::AppleCrossbow) {
+            std::snprintf(text, sizeof(text), "Apple Crossbow - LMB: shoot an Apple at your pet (+%d HP, +%d Pet EXP)",
+                          items.feedHeal, items.feedExp);
+            ctx.tooltip = text;
+        } else if (shown == ItemId::Meat) {
+            std::snprintf(text, sizeof(text), "Meat x%d - LMB: eat to heal %d HP", count, items.meatHeal);
+            ctx.tooltip = text;
+        } else if (shown == ItemId::Bow) {
+            std::snprintf(text, sizeof(text), "Bow - hold LMB to draw, release to shoot (%d-%d damage). Arrows: %d",
+                          static_cast<int>(items.bowMinDamage + player.AttackBonus()), static_cast<int>(items.bowMaxDamage + player.AttackBonus()),
+                          inv.Count(ItemId::Arrow));
+            ctx.tooltip = text;
+        } else if (shown == ItemId::Sword || shown == ItemId::Axe || shown == ItemId::Pickaxe) {
+            const ToolKind kind = ToolOf(HeldOf(shown));
+            const ToolStats stats = equipment.Stats(kind, level);
+            if (kind == ToolKind::Sword) {
+                std::snprintf(text, sizeof(text), "%s - %d damage", equipment.ToolName(kind, level).c_str(), static_cast<int>(stats.damage));
+            } else if (kind == ToolKind::Pickaxe) {
+                std::snprintf(text, sizeof(text), "%s - +%d Stone per hit", equipment.ToolName(kind, level).c_str(),
+                              static_cast<int>(stats.stoneGathering));
             } else {
-                const ToolKind kind = ToolOf(item);
-                const ToolConfig& cfg = equipment.Config().Tool(kind);
-                if (!owned) {
-                    ctx.tooltip = cfg.name + " - craft it with " + std::to_string(cfg.recipeWood) + " Wood (C)";
-                } else {
-                    const ToolStats stats = equipment.Stats(kind, level);
-                    if (kind == ToolKind::Sword) {
-                        std::snprintf(text, sizeof(text), "%s - %d damage", equipment.ToolName(kind, level).c_str(),
-                                      static_cast<int>(stats.damage));
-                    } else if (kind == ToolKind::Pickaxe) {
-                        std::snprintf(text, sizeof(text), "%s - +%d Stone per hit", equipment.ToolName(kind, level).c_str(),
-                                      static_cast<int>(stats.stoneGathering));
-                    } else {
-                        std::snprintf(text, sizeof(text), "%s - +%d Wood per hit", equipment.ToolName(kind, level).c_str(),
-                                      static_cast<int>(stats.woodGathering));
-                    }
-                    ctx.tooltip = text;
-                }
+                std::snprintf(text, sizeof(text), "%s - +%d Wood per hit", equipment.ToolName(kind, level).c_str(),
+                              static_cast<int>(stats.woodGathering));
             }
+            ctx.tooltip = text;
+        } else if (shown != ItemId::None) {
+            ctx.tooltip = GetItemInfo(shown).name + " x" + std::to_string(count) + " - " + GetItemInfo(shown).description;
+        } else {
+            ctx.tooltip = "Empty slot - bare hands (Tab: Inventory)";
         }
     }
 }
@@ -868,8 +901,8 @@ void HUD::DrawNotifications(ui::Context& ctx, const GameSession& session, float 
 
 void HUD::DrawControlsHint(ui::Context& ctx, float alpha) {
     const char* hint =
-        "WASD Move   LMB Use   1-6 Items   RMB Command Pet   Space Recall   Q/E/F Skills   Ctrl+Q/E/F Rank Up   "
-        "C Crafting   M Map   TAB Stats";
+        "WASD Move   LMB Use   1-9 Items   RMB Command Pet   Space Recall   Q/E/F Skills   Ctrl+Q/E/F Rank Up   "
+        "C Crafting   M Map   Tab Inventory";
     const float W = static_cast<float>(ctx.screenWidth);
     float size = ctx.S(20.0f);
     Vector2 m = ui::MeasureText(*ctx.font, hint, size);

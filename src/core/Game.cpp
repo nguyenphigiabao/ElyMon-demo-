@@ -11,6 +11,7 @@
 #include "core/MathUtils.h"
 #include "core/Paths.h"
 #include "gfx/PetArt.h"
+#include "gfx/ItemArt.h"
 #include "gfx/PetRig.h"
 #include "gfx/ProceduralArt.h"
 #include "gfx/Shapes.h"
@@ -31,6 +32,8 @@ EquipmentConfig LoadEquipment() {
 }
 
 WildlifeDatabase LoadWildlife() {
+    std::string itemError;  // Phase 4C-1: item names / stacks (code keeps the defaults if the file is missing)
+    if (!LoadItemTable(Paths::Data("items.json"), &itemError)) TraceLog(LOG_WARNING, "ELYMON: %s", itemError.c_str());
     WildlifeDatabase db;
     db.Load(Paths::Data("wildlife.json"));
     for (const std::string& e : db.Errors()) TraceLog(LOG_WARNING, "ELYMON: %s", e.c_str());
@@ -78,6 +81,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     RegisterSkillIcons(assets_, pets_, Paths::Assets());  // before RegisterPetArt: SVG icons win
     RegisterPetArt(assets_, pets_);
     RegisterPetRigs(assets_, Paths::Assets());
+    RegisterItemArt(assets_);  // Phase 4C-1 item icons + loot bag
     phase("register sprites");
     assets_.LoadFonts();
     phase("fonts");
@@ -102,6 +106,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     phase("renderer + VFX atlas");
     for (const auto& [petId, variant] : options_.petVariants) worldRenderer_.SetPetVariant(petId, variant);
     hud_.Init(assets_);
+    inventoryScreen_.Init(assets_);
     craftingMenu_.Init(assets_);
     starterSelect_.Init(assets_, pets_);
 
@@ -168,7 +173,16 @@ Game::Game(GameConfig config, LaunchOptions options)
                 session_.DevSpawnWild(ids[i], {p.x + std::cos(a) * 300.0f, p.y + std::sin(a) * 300.0f});
             }
         }
+        if (options_.giveSample > 0) session_.DevSampleItems();
+        if (options_.openInventory) {
+            inventoryOpen_ = true;
+            inventoryScreen_.Reset();
+        }
         if (options_.openMap) states_.Push(GameState::WorldMap);
+        if (options_.openCrafting) {
+            craftingMenu_.Reset();
+            states_.Push(GameState::Crafting);
+        }
     }
     if (options_.vfxLab && !galleryActive_) SetUpVfxLab(options_.vfxLabPet);
     if (options_.openSettings && !galleryActive_) {
@@ -564,6 +578,17 @@ void Game::Update(float dt) {
     }
     switch (states_.Current()) {
         case GameState::Playing:
+            if (input_.IsPressed(Action::Statistics) && !labActive_) {  // Tab: inventory (Phase 4C-1)
+                inventoryOpen_ = !inventoryOpen_;
+                if (inventoryOpen_) inventoryScreen_.Reset();
+                session_.CancelAim();
+            }
+            if (input_.IsPressed(Action::Pause) && inventoryOpen_) {
+                inventoryOpen_ = false;  // Esc closes the inventory first
+                HandleDevTools();
+                UpdateGameplay(dt);
+                break;
+            }
             if (input_.IsPressed(Action::Pause) && session_.IsAiming()) {
                 session_.CancelAim();  // ESC cancels a skill indicator first
                 break;
@@ -617,7 +642,8 @@ void Game::Update(float dt) {
 void Game::UpdateGameplay(float dt) {
     const ui::Context ctx = MakeUIContext(dt);
     const Vector2 mouse = input_.MouseScreen();
-    const bool overHud = HUD::IsOverHud(ctx, mouse, session_.HasPet());
+    const bool overHud = HUD::IsOverHud(ctx, mouse, session_.HasPet()) ||
+                         (inventoryOpen_ && (CheckCollisionPointRec(mouse, InventoryScreen::PanelRect(ctx)) || inventoryScreen_.Dragging()));
     const int hoveredSlot = HUD::HotbarSlotAt(ctx, mouse);
     const bool leftPressed = input_.IsPressed(Action::UseTool);
 
@@ -630,11 +656,21 @@ void Game::UpdateGameplay(float dt) {
     frame.aimWorld = camera_.ScreenToWorld(mouse);
     frame.useHeld = input_.IsDown(Action::UseTool) && !overHud;  // clicks on the HUD never swing
     frame.usePressed = leftPressed && !overHud;
+    if (options_.holdUseFrom >= 0 && frameIndex_ >= options_.holdUseFrom && frameIndex_ < options_.holdUseTo) {
+        frame.useHeld = true;
+        frame.usePressed = frameIndex_ == options_.holdUseFrom;
+        const Vector2 p = session_.GetPlayer().Position();
+        frame.aimWorld = {p.x + 450.0f, p.y - 40.0f};
+    } else if (options_.holdUseFrom >= 0 && frameIndex_ >= options_.holdUseTo && frameIndex_ < options_.holdUseTo + 120) {
+        const Vector2 p = session_.GetPlayer().Position();
+        frame.aimWorld = {p.x + 450.0f, p.y - 40.0f};
+    }
 
     const Action itemKeys[HUD::kHotbarSlots] = {Action::SelectSword,     Action::SelectAxe,   Action::SelectPickaxe,
-                                                Action::SelectBareHands, Action::SelectApple, Action::SelectFeeder};
+                                                Action::SelectBareHands, Action::SelectApple, Action::SelectFeeder,
+                                                Action::SelectSlot7,     Action::SelectSlot8, Action::SelectSlot9};
     for (int i = 0; i < HUD::kHotbarSlots; ++i) {
-        if (input_.IsPressed(itemKeys[i])) frame.selectItem = i;  // slot index == HeldItem index
+        if (input_.IsPressed(itemKeys[i])) frame.selectItem = i;  // hotbar slot (keys 1-9)
     }
     if (hoveredSlot >= 0 && leftPressed) frame.selectItem = hoveredSlot;
 
@@ -760,7 +796,8 @@ void Game::Render(float dt) {
         info.frameMs = lastFrameMs_;
         info.showFps = settings_.showFps;
         info.debug = settings_.showDebug;
-        info.showStats = states_.Current() == GameState::Playing && input_.IsDown(Action::Statistics);
+        info.showStats = states_.Current() == GameState::Playing && inventoryOpen_ &&
+                         inventoryScreen_.CurrentTab() == InventoryScreen::Tab::Statistics;
         info.biome = world_.BiomeAt(session_.GetPlayer().Position());
         info.hintAlpha = Clamp(hintTimer_, 0.0f, 1.0f);
         info.propsDrawn = worldRenderer_.Stats().drawn;
@@ -785,6 +822,17 @@ void Game::Render(float dt) {
                                                world_.Settled() ? "0" : "yes");
         }
         hud_.Draw(ctx, session_, info);
+        if (inventoryOpen_ && states_.Current() == GameState::Playing) {
+            const InventoryScreen::Request r = inventoryScreen_.Draw(ctx, input_, session_);
+            switch (r.kind) {
+                case InventoryScreen::Request::Kind::Move: session_.InventoryMove(r.from, r.to); break;
+                case InventoryScreen::Request::Kind::QuickMove: session_.InventoryQuickMove(r.from); break;
+                case InventoryScreen::Request::Kind::Split: session_.InventorySplit(r.from); break;
+                case InventoryScreen::Request::Kind::Sort: session_.InventorySort(); break;
+                case InventoryScreen::Request::Kind::Close: inventoryOpen_ = false; break;
+                case InventoryScreen::Request::Kind::None: break;
+            }
+        }
         if (!labActive_) {
             // Under the resources panel, the FPS badge and the region badge (HUD right column).
             const float W = static_cast<float>(GetScreenWidth());
@@ -840,6 +888,7 @@ void Game::Render(float dt) {
             if (result.kind == CraftingMenu::Result::Kind::Craft) {
                 pending_ = Command::Craft;
                 pendingTool_ = result.tool;
+                pendingItem_ = result.item;
             }
             break;
         }
@@ -903,9 +952,13 @@ void Game::ExecuteCommand() {
             if (states_.Current() == GameState::Settings) SaveSettingsNow();  // keep choices after quitting
             states_.Pop();
             break;
-        case Command::Craft: session_.Craft(pendingTool_); break;
+        case Command::Craft:
+            if (pendingItem_ != ItemId::None) session_.CraftItem(pendingItem_);
+            else session_.Craft(pendingTool_);
+            break;
         case Command::ToMainMenu:
             session_.SilenceWorld();  // zones of the abandoned run must not keep sounding
+            inventoryOpen_ = false;
             states_.Reset(GameState::MainMenu);
             mainMenu_.ResetIntro();
             fade_ = 1.0f;
@@ -927,6 +980,7 @@ void Game::ExecuteCommand() {
 }
 
 void Game::StartNewGame(const std::string& petId, const std::string& playerName) {
+    inventoryOpen_ = false;
     // A fresh run starts at the Green Forest spawn with bare hands, a free Apple
     // Crossbow and the chosen starter pet at Level 1 (Phase 3).
     session_.StartNewRun(world_, petId, playerName);
