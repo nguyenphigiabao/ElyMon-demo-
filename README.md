@@ -28,7 +28,31 @@ Gameplay:
 <tr>
    <td align="center"><img src="https://i.postimg.cc/x1R5vxMP/Elymondem3.png" width="1766" height="989" alt="2DGAME" />
 </tr>
-## 2. Build and run
+## 2. Download And Play (Step by step)
+
+-Step 1: Download the .ZIP file
+
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/NMMNb5XB/guide1.png" width="589" height="521" alt="Tutor" />
+</tr>
+
+-Step 2: Extract the .ZIP file
+
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/fLLH5JdM/guide2.png" width="636" height="501" alt="Tutor" />
+</tr>
+
+-Step 3: Find the "ELYMON-v0.4.0-alpha-Windows-x64" game folder
+
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/LXXyvnPR/guide3.png" width="738" height="380" alt="Tutor" />
+</tr>
+
+-Step 4: Open the .exe game file and enjoy the gameplay 🎉🎉
+
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/500Pp6zd/guide4.png" width="801" height="349" alt="Tuto" />
+</tr>
 
 In PowerShell, from the project directory:
 
