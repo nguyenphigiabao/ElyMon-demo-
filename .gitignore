@@ -31,3 +31,6 @@ Thumbs.db
 
 # Generated screenshots (recreate with ELYMON.exe --shot ...)
 Claude outputs/
+
+# Release packages (tools/package_release.sh)
+dist/

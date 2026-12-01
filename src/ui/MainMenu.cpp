@@ -170,7 +170,7 @@ MainMenu::Action MainMenu::Draw(ui::Context& ctx, const InputManager& input, boo
     }
 
     // Footer
-    const std::string version = std::string("Version ") + ELYMON_VERSION_STRING + "  -  Phase 1 Prototype";
+    const std::string version = std::string("Version ") + ELYMON_VERSION_STRING + "  -  Playable Demo";
     const Vector2 vm = ui::MeasureText(*ctx.font, version, ctx.S(20.0f));
     ui::DrawTextOutlined(*ctx.font, version, {W - vm.x - ctx.S(24.0f), H - vm.y - ctx.S(18.0f)}, ctx.S(20.0f),
                          ui::theme::kTextMuted, ui::theme::kOutline, ctx.S(1.5f));

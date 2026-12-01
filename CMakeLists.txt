@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(ELYMON
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "ELYMON - 2D top-down open-world survival RPG"
     LANGUAGES C CXX)
 
@@ -18,6 +18,7 @@ option(ELYMON_FETCH_DEPS   "Download raylib / nlohmann_json when they are not in
 option(ELYMON_BUILD_TESTS  "Build the unit test executable" ON)
 option(ELYMON_HIDE_CONSOLE "Hide the console window for Release builds on Windows" OFF)
 option(ELYMON_DEV_TOOLS    "Enable testing shortcuts (F6 resources, F7/F8 levels)" OFF)
+set(ELYMON_VERSION_SUFFIX "alpha" CACHE STRING "Release label shown after the version (empty for a final release)")
 
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
@@ -62,7 +63,7 @@ add_library(elymon_engine STATIC ${ELYMON_ENGINE_SOURCES})
 target_include_directories(elymon_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(elymon_engine PUBLIC raylib nlohmann_json::nlohmann_json)
 target_compile_definitions(elymon_engine PUBLIC
-    ELYMON_VERSION_STRING="${PROJECT_VERSION}")
+    ELYMON_VERSION_STRING="${PROJECT_VERSION}$<$<BOOL:${ELYMON_VERSION_SUFFIX}>:-${ELYMON_VERSION_SUFFIX}>")
 if(ELYMON_DEV_TOOLS)
     target_compile_definitions(elymon_engine PUBLIC ELYMON_DEV_TOOLS=1)
 endif()

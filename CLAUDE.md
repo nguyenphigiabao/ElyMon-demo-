@@ -90,6 +90,7 @@ ctest --preset release                # 1062 checks in tests/test_main.cpp
 Rebuild **both** release and debug after code changes (the owner sometimes runs Debug from VS Code).
 Dev-tools build: `cmake --preset mingw-debug -DELYMON_DEV_TOOLS=ON` (F6 resources, F7/F8 player levels, F9/F10 pet levels).
 `data/*.json` and `assets/` are read from the project root at startup (no rebuild needed for data/SVG edits, just restart).
+Portable demo: `bash tools/package_release.sh [--suffix alpha] [--skip-build]` → `dist/ELYMON-v<VERSION>-<suffix>-Windows-x64(.zip)` (build/package, no console, bundles libraylib/glfw3/libwinpthread DLLs, README + LICENSES from `tools/release/`). Version = CMake `project VERSION` + `ELYMON_VERSION_SUFFIX`. Details: `docs/RELEASE_PACKAGING.md`. Never push or publish a release without the owner.
 
 ## Visual verification (never claim a visual result without looking)
 ```
