@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-190 -20 64 40" data-units="4" data-pivot="-132 0">
+  <!-- Wild Boar - thin tail with a dark tuft. -->
+  <defs>
+    <path id="sil" d="M -130,-3 L -166,-4 C -176,-10 -186,-6 -186,0 C -186,6 -176,10 -166,4 L -130,3 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#563B2B"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-176" cy="0" rx="12" ry="9" fill="#3E2A1F"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="7"/>
+</svg>

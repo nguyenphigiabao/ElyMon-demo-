@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "_comment": "Phase 4C-1 items. The code decides which items exist (core/Inventory ItemId); this file may change names, descriptions and stack sizes. category is informational (Tool, Weapon, Food, Resource, Material, Special). The Apple stack comes from balance.json items.appleMaxStack.",
+  "items": [
+    {"id": "wood", "name": "Wood", "category": "Resource", "stack": 999, "description": "Building and crafting material. Chop trees and logs."},
+    {"id": "stone", "name": "Stone", "category": "Resource", "stack": 999, "description": "Building and crafting material. Mine rocks with a Pickaxe."},
+    {"id": "apple", "name": "Apple", "category": "Food", "description": "Eat to heal, or shoot it to your pet with the Apple Crossbow."},
+    {"id": "elemental_shard", "name": "Elemental Shard", "category": "Special", "stack": 99, "description": "A rare crystal of elemental power."},
+    {"id": "boss_core", "name": "Boss Core", "category": "Special", "stack": 99, "description": "The heart of a defeated biome boss."},
+    {"id": "sword", "name": "Sword", "category": "Weapon", "stack": 1, "description": "Your weapon. Upgrades with your level."},
+    {"id": "axe", "name": "Axe", "category": "Tool", "stack": 1, "description": "Chops trees and logs faster. Upgrades with your level."},
+    {"id": "pickaxe", "name": "Pickaxe", "category": "Tool", "stack": 1, "description": "Mines stone. Upgrades with your level."},
+    {"id": "apple_crossbow", "name": "Apple Crossbow", "category": "Tool", "stack": 1, "description": "Shoots an Apple to your pet: heals it and gives Pet EXP."},
+    {"id": "bow", "name": "Bow", "category": "Weapon", "stack": 1, "description": "Hold to draw, release to shoot an Arrow. A full draw hits hardest."},
+    {"id": "arrow", "name": "Arrow", "category": "Weapon", "stack": 99, "description": "Ammunition for the Bow."},
+    {"id": "meat", "name": "Meat", "category": "Food", "stack": 50, "description": "Eat to heal. Wild animals may like it too."},
+    {"id": "hide", "name": "Hide", "category": "Material", "stack": 99, "description": "Tough animal hide. A crafting material."},
+    {"id": "fang", "name": "Fang", "category": "Material", "stack": 99, "description": "A sharp fang from a predator."},
+    {"id": "feather", "name": "Feather", "category": "Material", "stack": 99, "description": "A soft feather."},
+    {"id": "silk", "name": "Silk", "category": "Material", "stack": 99, "description": "Strong spider silk."},
+    {"id": "chitin", "name": "Chitin", "category": "Material", "stack": 99, "description": "Hard plates from armoured creatures."},
+    {"id": "shell", "name": "Shell", "category": "Material", "stack": 99, "description": "A smooth shell from the coast."},
+    {"id": "ember", "name": "Ember", "category": "Material", "stack": 99, "description": "A warm glowing stone from Inferno creatures."}
+  ]
+}

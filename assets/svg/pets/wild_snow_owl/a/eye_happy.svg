@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="34 -46 46 46" data-units="4" data-pivot="57 -23">
+  <!-- Snowy Owl - left eye, happy (^). -->
+  <ellipse cx="70" cy="-34" rx="7" ry="4.5" fill="#FFA0B0" opacity="0.85"/>
+  <path d="M 64,-39 Q 46,-23 64,-7" fill="none" stroke="#2B1D1A" stroke-width="6"/>
+</svg>

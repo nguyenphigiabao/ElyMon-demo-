@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-62 -116 106 98" data-units="4" data-pivot="14 -38">
+  <!-- Red Fox C - large rounded left ear with a glowing flame-shaped inner ear. -->
+  <defs>
+    <path id="sil" d="M 34,-32 C 26,-56 4,-82 -24,-98 C -38,-106 -52,-96 -44,-84 C -32,-62 -16,-44 -4,-30 C 6,-22 28,-20 34,-32 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#F5A43C"/>
+  <g clip-path="url(#clip)">
+    <path d="M 40,-60 C 16,-76 -10,-96 -56,-112 L -56,-82 C -24,-68 6,-52 30,-42 Z" fill="#D97A22"/>
+    <path d="M 24,-32 C 16,-46 2,-62 -20,-80 C -18,-70 -24,-66 -28,-60 C -16,-50 -8,-40 -2,-32 C 6,-26 18,-26 24,-32 Z" fill="#FFE27A"/>
+    <path d="M 14,-32 C 8,-42 0,-52 -12,-64 C -10,-54 -6,-44 0,-33 Z" fill="#FFF6C2"/>
+    <circle cx="-38" cy="-92" r="18" fill="#D9362B"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="12"/>
+</svg>

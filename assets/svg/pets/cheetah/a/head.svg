@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -58 124 116" data-units="4" data-pivot="8 0">
+  <!-- ELYMON Cheetah - small round skull, short muzzle, cream mask, black tear lines and a
+       lightning mark on the brow. Pivot = neck. -->
+  <defs>
+    <path id="sil" d="M 94,0 C 94,-12 88,-20 78,-24 C 72,-38 58,-46 40,-46 C 14,-46 -6,-32 -6,0
+      C -6,32 14,46 40,46 C 58,46 72,38 78,24 C 88,20 94,12 94,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#F2BE4E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="26" cy="-44" rx="54" ry="16" fill="#D69A30"/>
+    <ellipse cx="26" cy="44" rx="54" ry="16" fill="#D69A30"/>
+    <ellipse cx="26" cy="0" rx="30" ry="20" fill="#FFD77A"/>
+    <!-- cream mask around the muzzle and under the eyes -->
+    <path d="M 104,-40 C 84,-38 70,-32 62,-22 C 56,-14 54,-6 54,0 C 54,6 56,14 62,22 C 70,32 84,38 104,40 Z" fill="#FFF3D6"/>
+    <path d="M 54,-8 C 60,-4 60,4 54,8 L 44,6 C 48,2 48,-2 44,-6 Z" fill="#F2BE4E"/>
+    <!-- black tear lines -->
+    <path d="M 64,-14 C 70,-10 76,-10 82,-14" fill="none" stroke="#2B1D1A" stroke-width="4.5"/>
+    <path d="M 64,14 C 70,10 76,10 82,14" fill="none" stroke="#2B1D1A" stroke-width="4.5"/>
+    <circle cx="18" cy="-24" r="3" fill="#3A2A20"/>
+    <circle cx="10" cy="-12" r="2.6" fill="#3A2A20"/>
+    <circle cx="18" cy="24" r="3" fill="#3A2A20"/>
+    <circle cx="10" cy="12" r="2.6" fill="#3A2A20"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="13"/>
+  <path d="M 84,-6 C 90,-6 96,-3 96,0 C 96,3 90,6 84,6 C 81,4 81,-4 84,-6 Z" fill="#5A3428"/>
+  <ellipse cx="89" cy="-2" rx="2.6" ry="1.5" fill="#FFFFFF" opacity="0.7"/>
+</svg>

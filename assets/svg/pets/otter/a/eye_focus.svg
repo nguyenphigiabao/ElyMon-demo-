@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 -44 42 42" data-units="4" data-pivot="59 -23">
+  <!-- Otter - left eye, focused. -->
+  <circle cx="59" cy="-23" r="14.5" fill="#2B1D1A"/>
+  <circle cx="60" cy="-23" r="11" fill="#F4B640"/>
+  <circle cx="62" cy="-23" r="5" fill="#1A1210"/>
+  <path d="M 40,-40 L 57,-35 Q 53,-23 57,-11 L 40,-6 Z" fill="#EAF7FD"/>
+  <path d="M 57,-36 Q 53,-23 58,-10" fill="none" stroke="#2B1D1A" stroke-width="4.5"/>
+  <circle cx="66" cy="-18" r="1.8" fill="#FFFFFF"/>
+</svg>

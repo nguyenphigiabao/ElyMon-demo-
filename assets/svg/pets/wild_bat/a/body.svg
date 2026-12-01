@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-64 -44 100 88" data-units="4" data-pivot="0 0">
+  <!-- ELYMON Bat - small furry body (wings are separate parts). -->
+  <defs>
+    <path id="sil" d="M 30,0 C 30,-22 14,-36 -10,-36 C -36,-36 -56,-20 -56,0 C -56,20 -36,36 -10,36 C 14,36 30,22 30,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#4E3E58"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-14" cy="-30" rx="40" ry="10" fill="#3A2E44"/>
+    <ellipse cx="-14" cy="30" rx="40" ry="10" fill="#3A2E44"/>
+    <ellipse cx="-12" cy="0" rx="28" ry="14" fill="#6A587A"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="11"/>
+</svg>

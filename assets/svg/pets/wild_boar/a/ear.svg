@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -70 62 44" data-units="4" data-pivot="30 -34">
+  <!-- Wild Boar - small pointed ear. -->
+  <defs>
+    <path id="sil" d="M 38,-30 C 30,-44 18,-58 2,-62 C -6,-64 -8,-56 -4,-50 C 4,-40 14,-32 24,-26 C 30,-23 40,-24 38,-30 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#6E4C38"/>
+  <g clip-path="url(#clip)">
+    <path d="M 30,-30 C 24,-40 14,-50 4,-54 C 8,-46 14,-38 22,-30 Z" fill="#A27A62"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>

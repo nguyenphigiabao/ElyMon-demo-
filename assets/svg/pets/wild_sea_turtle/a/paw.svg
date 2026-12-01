@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -24 80 48" data-units="4" data-pivot="0 0">
+  <!-- Sea Turtle - long paddle flipper. -->
+  <defs>
+    <path id="sil" d="M -10,0 C -10,-10 0,-16 14,-18 C 34,-20 52,-12 58,-4 C 60,0 58,4 52,6 C 40,14 20,16 6,12 C -4,10 -10,6 -10,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#9AAE7A"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="20" cy="-6" rx="18" ry="5" fill="#B4C696"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="8"/>
+</svg>

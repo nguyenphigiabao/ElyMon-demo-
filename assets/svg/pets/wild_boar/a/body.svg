@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-148 -72 196 144" data-units="4" data-pivot="0 0">
+  <!-- ELYMON Wild Boar - heavy barrel body with a dark bristle ridge. -->
+  <defs>
+    <path id="sil" d="M 36,0 C 36,-34 20,-58 -20,-60 C -70,-62 -112,-50 -128,-28 C -136,-14 -138,-6 -138,0 C -138,6 -136,14 -128,28 C -112,50 -70,62 -20,60 C 20,58 36,34 36,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#6E4C38"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-50" cy="-56" rx="100" ry="22" fill="#563B2B"/>
+    <ellipse cx="-50" cy="56" rx="100" ry="22" fill="#563B2B"/>
+    <ellipse cx="-54" cy="-66" rx="88" ry="9" fill="#3E2A1F"/>
+    <ellipse cx="-54" cy="66" rx="88" ry="9" fill="#3E2A1F"/>
+    <ellipse cx="-50" cy="0" rx="72" ry="24" fill="#8C6649"/>
+    <path d="M 24,0 L 16,-7 L 6,7 L -4,-7 L -14,7 L -24,-7 L -34,7 L -44,-7 L -54,7 L -64,-7 L -74,7 L -84,-7 L -94,7 L -104,-7 L -114,7 L -126,0" fill="none" stroke="#2E1E14" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M 24,0 L 16,-7 L 6,7 L -4,-7 L -14,7 L -24,-7 L -34,7 L -44,-7 L -54,7 L -64,-7 L -74,7 L -84,-7 L -94,7 L -104,-7 L -114,7 L -126,0" fill="none" stroke="#4A3324" stroke-width="4" stroke-linejoin="round"/>
+    <ellipse cx="26" cy="0" rx="20" ry="44" fill="#3E2A1F" opacity="0.45"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="13"/>
+</svg>
