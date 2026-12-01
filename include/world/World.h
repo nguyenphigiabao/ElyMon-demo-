@@ -8,6 +8,7 @@
 #include "core/Config.h"
 #include "raylib.h"
 #include "world/Biome.h"
+#include "world/Building.h"
 #include "world/Scenery.h"
 #include "world/SpatialGrid.h"
 #include "world/Terrain.h"
@@ -79,6 +80,12 @@ struct ClearCircle {
 class World {
 public:
     void Generate(const WorldConfig& config);
+    void SetBuildingsConfig(const BuildingsConfig& buildings) { buildingsConfig_ = buildings; }
+    const BuildingsConfig& BuildingRules() const { return buildingsConfig_; }
+    const BuildingSpec& BuildingSpecOf(BuildingKind kind) const { return buildingsConfig_.Spec(kind); }
+    const std::vector<Building>& Buildings() const { return buildings_; }
+    std::vector<Building>& Buildings() { return buildings_; }
+    const Building* FindBuilding(int id) const;
 
     const std::vector<WorldProp>& Props() const { return props_; }
     const WorldConfig& Config() const { return config_; }
@@ -140,7 +147,9 @@ private:
     void AddToGrids(int id);
 
     WorldConfig config_;
+    BuildingsConfig buildingsConfig_ = BuildingsConfig::Defaults();
     Terrain terrain_;
+    std::vector<Building> buildings_;
     std::vector<WorldProp> props_;
     std::size_t staticCount_ = 0;
     SpatialGrid visualGrid_;

@@ -1,4 +1,5 @@
 #include "render/WorldRenderer.h"
+#include "render/BuildingArt.h"
 
 #include "gfx/ItemArt.h"
 
@@ -313,6 +314,10 @@ void WorldRenderer::Render(const World& world, const CameraController& camera, c
     // 4. Training targets, pet, player, projectiles, particles and pulses
     if (scene.effects != nullptr) DrawVfx(*scene.effects, VfxLayer::Under);
     if (scene.session != nullptr) {
+        for (const auto& b : world.Buildings()) {
+            const float maxHp = static_cast<float>(std::max(1, world.BuildingSpecOf(b.kind).hp));
+            if (CheckCollisionCircleRec(b.position, 95, view)) DrawBuildingArt(b.kind, b.position, 1, b.millSeconds, b.hp / maxHp);
+        }
         view_ = view;
         DrawUnits(*scene.session, time);
         if (scene.session->HasPet() && !scene.session->ActivePet().IsKnockedOut()) {

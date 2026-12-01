@@ -221,9 +221,34 @@ bool Inventory::Full() const {
 }
 
 void Inventory::Move(int from, int to) {
-    if (from == to || from < 0 || to < 0 || from >= kSlots || to >= kSlots) return;
-    ItemStack& a = slots_[static_cast<std::size_t>(from)];
-    ItemStack& b = slots_[static_cast<std::size_t>(to)];
+    items::MoveSlot(slots_.data(), kSlots, from, slots_.data(), kSlots, to);
+}
+
+bool Inventory::QuickMove(int from) {
+    if (from < 0 || from >= kSlots) return false;
+    const bool toHotbar = !IsHotbar(from);
+    return items::QuickTransferTo(slots_.data(), kSlots, from, slots_.data(), toHotbar ? 0 : kHotbar,
+                                  toHotbar ? kHotbar : kSlots);
+}
+
+int Inventory::Split(int from) {
+    const int firstBegin = IsHotbar(from) ? 0 : kHotbar;
+    const int firstEnd = IsHotbar(from) ? kHotbar : kSlots;
+    const int secondBegin = IsHotbar(from) ? kHotbar : 0;
+    const int secondEnd = IsHotbar(from) ? kSlots : kHotbar;
+    return items::SplitSlot(slots_.data(), kSlots, from, firstBegin, firstEnd, secondBegin, secondEnd);
+}
+
+void Inventory::SortBackpack() { items::SortSlotRange(slots_.data(), kHotbar, kSlots); }
+
+namespace items {
+
+void MoveSlot(ItemStack* fromSlots, int fromCount, int from, ItemStack* toSlots, int toCount, int to) {
+    if (fromSlots == nullptr || toSlots == nullptr) return;
+    if (from < 0 || from >= fromCount || to < 0 || to >= toCount) return;
+    if (fromSlots == toSlots && from == to) return;
+    ItemStack& a = fromSlots[from];
+    ItemStack& b = toSlots[to];
     if (a.Empty()) return;
     if (b.id == a.id && !b.Empty()) {
         const int stack = std::max(1, GetItemInfo(a.id).stack);
@@ -238,62 +263,59 @@ void Inventory::Move(int from, int to) {
     std::swap(a, b);
 }
 
-bool Inventory::QuickMove(int from) {
-    if (from < 0 || from >= kSlots) return false;
-    ItemStack& a = slots_[static_cast<std::size_t>(from)];
+bool QuickTransferTo(ItemStack* fromSlots, int fromCount, int from, ItemStack* toSlots, int toBegin, int toEnd) {
+    if (fromSlots == nullptr || toSlots == nullptr || from < 0 || from >= fromCount || toBegin >= toEnd) return false;
+    ItemStack& a = fromSlots[from];
     if (a.Empty()) return false;
-    const bool toHotbar = !IsHotbar(from);
-    const int begin = toHotbar ? 0 : kHotbar;
-    const int end = toHotbar ? kHotbar : kSlots;
     const int stack = std::max(1, GetItemInfo(a.id).stack);
     const int before = a.count;
-    for (int i = begin; i < end && a.count > 0; ++i) {
-        ItemStack& b = slots_[static_cast<std::size_t>(i)];
+    for (int i = toBegin; i < toEnd && a.count > 0; ++i) {
+        ItemStack& b = toSlots[i];
         if (b.id != a.id || b.Empty() || b.count >= stack) continue;
         const int take = std::min(a.count, stack - b.count);
         b.count += take;
         a.count -= take;
     }
-    for (int i = begin; i < end && a.count > 0; ++i) {
-        ItemStack& b = slots_[static_cast<std::size_t>(i)];
+    for (int i = toBegin; i < toEnd && a.count > 0; ++i) {
+        ItemStack& b = toSlots[i];
         if (!b.Empty()) continue;
-        b = a;
-        a = ItemStack{};
+        const int put = std::min(a.count, stack);
+        b.id = a.id;
+        b.count = put;
+        a.count -= put;
     }
-    const bool moved = a.Empty() || a.count != before;
+    const bool moved = a.count <= 0 || a.count != before;
     if (a.count <= 0) a = ItemStack{};
     return moved;
 }
 
-int Inventory::Split(int from) {
-    if (from < 0 || from >= kSlots) return -1;
-    ItemStack& a = slots_[static_cast<std::size_t>(from)];
+int SplitSlot(ItemStack* slots, int count, int from, int firstBegin, int firstEnd, int secondBegin, int secondEnd) {
+    if (slots == nullptr || from < 0 || from >= count) return -1;
+    ItemStack& a = slots[from];
     if (a.Empty() || a.count < 2) return -1;
-    auto freeIn = [this](int begin, int end) {
-        for (int i = begin; i < end; ++i) {
-            if (slots_[static_cast<std::size_t>(i)].Empty()) return i;
+    auto freeIn = [&](int begin, int end) {
+        for (int i = std::max(0, begin); i < std::min(count, end); ++i) {
+            if (slots[i].Empty()) return i;
         }
         return -1;
     };
-    int to = IsHotbar(from) ? freeIn(0, kHotbar) : freeIn(kHotbar, kSlots);
-    if (to < 0) to = IsHotbar(from) ? freeIn(kHotbar, kSlots) : freeIn(0, kHotbar);
+    int to = freeIn(firstBegin, firstEnd);
+    if (to < 0) to = freeIn(secondBegin, secondEnd);
     if (to < 0) return -1;
     const int half = a.count / 2;
-    slots_[static_cast<std::size_t>(to)] = ItemStack{a.id, half};
+    slots[to] = ItemStack{a.id, half};
     a.count -= half;
     return to;
 }
 
-void Inventory::SortBackpack() {
-    std::vector<ItemStack> items;
-    for (int i = kHotbar; i < kSlots; ++i) {
-        ItemStack& s = slots_[static_cast<std::size_t>(i)];
-        if (!s.Empty()) items.push_back(s);
+void SortSlotRange(ItemStack* slots, int begin, int end) {
+    if (slots == nullptr || begin >= end) return;
+    std::array<int, kItemCount> totals{};
+    for (int i = begin; i < end; ++i) {
+        ItemStack& s = slots[i];
+        if (!s.Empty()) totals[static_cast<std::size_t>(s.id)] += s.count;
         s = ItemStack{};
     }
-    // Merge totals per item, then lay them out again in full stacks.
-    std::array<int, kItemCount> totals{};
-    for (const ItemStack& s : items) totals[static_cast<std::size_t>(s.id)] += s.count;
     std::vector<ItemId> order;
     for (int i = 1; i < kItemCount; ++i) {
         if (totals[static_cast<std::size_t>(i)] > 0) order.push_back(static_cast<ItemId>(i));
@@ -302,17 +324,19 @@ void Inventory::SortBackpack() {
         const int ca = CategoryOrder(GetItemInfo(a).category), cb = CategoryOrder(GetItemInfo(b).category);
         return ca != cb ? ca < cb : static_cast<int>(a) < static_cast<int>(b);
     });
-    int slot = kHotbar;
+    int slot = begin;
     for (ItemId id : order) {
         int left = totals[static_cast<std::size_t>(id)];
         const int stack = std::max(1, GetItemInfo(id).stack);
-        while (left > 0 && slot < kSlots) {
-            ItemStack& s = slots_[static_cast<std::size_t>(slot++)];
+        while (left > 0 && slot < end) {
+            ItemStack& s = slots[slot++];
             s.id = id;
             s.count = std::min(left, stack);
             left -= s.count;
         }
     }
 }
+
+}  // namespace items
 
 }  // namespace elymon

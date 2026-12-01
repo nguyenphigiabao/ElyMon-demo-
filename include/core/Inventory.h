@@ -82,4 +82,12 @@ private:
     std::array<ItemStack, kSlots> slots_{};
 };
 
+// Shared stack operations reused by both Player Inventory and Storage Chests (Phase 4C-2).
+namespace items {
+void MoveSlot(ItemStack* fromSlots, int fromCount, int from, ItemStack* toSlots, int toCount, int to);
+bool QuickTransferTo(ItemStack* fromSlots, int fromCount, int from, ItemStack* toSlots, int toBegin, int toEnd);
+int SplitSlot(ItemStack* slots, int count, int from, int firstBegin, int firstEnd, int secondBegin = 0, int secondEnd = 0);
+void SortSlotRange(ItemStack* slots, int begin, int end);
+}  // namespace items
+
 }  // namespace elymon

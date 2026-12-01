@@ -33,6 +33,7 @@ std::string Article(const std::string& word) {
 void GameSession::Init(const GameConfig& config, const EquipmentConfig& equipment, const PetDatabase* pets,
                        World& world, AudioSystem* audio) {
     config_ = config;
+    world.SetBuildingsConfig(config.buildings);
     petDb_ = pets;
     audio_ = audio;
     equipment_.Init(equipment);
@@ -49,6 +50,8 @@ void GameSession::StartNewRun(World& world, const std::string& starterPetId, con
     equipment_.Reset();
     MutableItemInfo(ItemId::Apple).stack = std::max(1, config_.items.appleMaxStack);
     GiveStarterItems();
+    world.Buildings().clear();
+    nextBuildingId_ = 1;
     bags_.clear();
     arrows_.clear();
     bowDraw_ = bowCooldown_ = 0.0f;
@@ -312,8 +315,9 @@ bool GameSession::CollectPrepared(bool wait) {
     return true;
 }
 
-std::vector<ClearCircle> GameSession::Occupied() const {
+std::vector<ClearCircle> GameSession::Occupied(const World& world) const {
     std::vector<ClearCircle> out{{player_.Position(), player_.Radius() + 8.0f}};
+    for (const Building& b : world.Buildings()) out.push_back({b.position, world.BuildingSpecOf(b.kind).radius + world.BuildingRules().placement.protectedPadding});
     if (pet_.Valid() && !pet_.IsKnockedOut()) out.push_back({pet_.position, pet_.Radius() + 8.0f});
     for (const Unit& u : units_.Units()) {
         if (u.alive) out.push_back({u.position, u.radius + 8.0f});
@@ -328,6 +332,15 @@ void GameSession::ApplyRemap(World& world, const std::vector<int>& remap) {
 
 void GameSession::BeginShift(World& world) {
     CollectPrepared(true);  // normally ready long before; waits only if the warning was skipped
+    // Buildings can be placed after the worker captured its protected areas.
+    if (!world.Buildings().empty()) {
+        prepared_.erase(std::remove_if(prepared_.begin(), prepared_.end(), [&](const WorldProp& prop) {
+            if (prop.colliderRadius <= 0) return false;
+            for (const Building& b : world.Buildings())
+                if (Distance(prop.position, b.position) < world.BuildingSpecOf(b.kind).radius + world.BuildingRules().placement.protectedPadding + prop.colliderRadius) return true;
+            return false;
+        }), prepared_.end());
+    }
     world.BeginShift(std::move(prepared_), pendingAssignment_);
     prepared_.clear();
     preparedReady_ = false;
@@ -344,7 +357,7 @@ void GameSession::UpdateRotation(float dt, World& world) {
     auto busy = [this](int id) { return resources_.Busy(id); };
     if (shiftPhase_ == ShiftPhase::Shifting) {
         shiftProgress_ = frozenShift_ >= 0.0f ? frozenShift_ : shiftProgress_ + dt / std::max(0.1f, rc.transitionSeconds);
-        world.UpdateShift(shiftProgress_, Occupied(), player_.Position(), busy);
+        world.UpdateShift(shiftProgress_, Occupied(world), player_.Position(), busy);
         if (shiftProgress_ >= 1.0f) {
             ApplyRemap(world, world.EndShift());
             shiftPhase_ = ShiftPhase::Calm;
@@ -363,7 +376,7 @@ void GameSession::UpdateRotation(float dt, World& world) {
         settleTimer_ -= dt;
         if (settleTimer_ <= 0.0f) {
             settleTimer_ = 0.5f;
-            const std::vector<int> remap = world.SettleShift(Occupied(), player_.Position(), busy);
+            const std::vector<int> remap = world.SettleShift(Occupied(world), player_.Position(), busy);
             if (!remap.empty()) ApplyRemap(world, remap);
         }
     }
@@ -433,6 +446,10 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
     UpdateExploration(world);
     UpdateRotation(dt, world);
 
+    if (input.cancelBowDraw) {
+        bowDraw_ = 0;
+        wasDrawing_ = false;
+    }
     // Tools: hold the left mouse button to keep swinging.
     if (IsTool(equipment_.SelectedItem()) && input.useHeld && !player_.IsSwinging()) {
         const ToolStats stats = SelectedToolStats();
@@ -474,6 +491,7 @@ void GameSession::Update(float dt, const FrameInput& input, World& world) {
             notifications_.Push(pet_.Data()->name + " was knocked out!", kWarnText, 3.0f);
         }
     }
+    UpdateBuildings(dt, world);
     units_.Update(dt, world, collision_, player_, effects_);
     const CombatEvents events = combat_.Update(dt, world, units_, pet_.Valid() ? &pet_ : nullptr, effects_);
     for (int i = 0; i < events.applesDelivered; ++i) FeedPet();
@@ -1139,6 +1157,7 @@ void GameSession::GiveItem(ItemId item, int amount, Vector2 where, bool showText
         if (st.id == item) {
             st.count += left;
             merged = true;
+            break;
         }
     }
     if (!merged) bag->items.push_back(ItemStack{item, left});

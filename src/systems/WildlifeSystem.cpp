@@ -97,17 +97,22 @@ bool WildlifeSystem::NestSpot(const World& world, int region, const WildSpecies&
 
 bool WildlifeSystem::MemberSpot(const World& world, const Nest& nest, const WildSpecies& s, Vector2& out) {
     const Terrain& t = world.GetTerrain();
+    auto clear = [&](Vector2 p) {
+        for (const Building& b : world.Buildings())
+            if (Distance(p, b.position) <= world.BuildingSpecOf(b.kind).radius + s.radius) return false;
+        return true;
+    };
     for (int attempt = 0; attempt < 16; ++attempt) {
         const float a = Rand(rng_, 0.0f, kTau);
         const float r = Rand(rng_, 0.0f, 150.0f);
         const Vector2 p{nest.center.x + std::cos(a) * r, nest.center.y + std::sin(a) * r};
-        if (t.Free(p) > s.radius + 12.0f) {
+        if (t.Free(p) > s.radius + 12.0f && clear(p)) {
             out = p;
             return true;
         }
     }
     out = nest.center;
-    return t.Free(nest.center) > s.radius;
+    return t.Free(nest.center) > s.radius && clear(out);
 }
 
 void WildlifeSystem::BuildNests(const World& world, const BiomeAssignment& assignment, bool keepExisting) {
@@ -317,6 +322,7 @@ WildlifeSystem::Report WildlifeSystem::Update(float dt, const Context& ctx) {
         if (d > rules.lazyRange) {
             if (!u.dormant) {
                 u.dormant = true;
+                u.buildingTarget = -1;
                 u.threat = 0;
                 u.windup = u.dash = 0.0f;
                 u.velocity = {0.0f, 0.0f};
@@ -404,9 +410,12 @@ void WildlifeSystem::UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const
         if (!u.status.CanAct()) {
             u.windup = 0.0f;
             u.dash = 0.0f;
+            u.buildingTarget = -1;
         }
         return;
     }
+
+    if (BiteBuilding(u, s, dt, ctx)) return;
 
     // Charging: a straight dash that hits once.
     if (u.dash > 0.0f) {
@@ -508,6 +517,40 @@ void WildlifeSystem::UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const
             Voice(u, s, "wild/call", fx, 0.35f, 2.0f);
         }
     }
+}
+
+bool WildlifeSystem::BiteBuilding(Unit& u, const WildSpecies& species, float dt, const Context& ctx) {
+    if (species.behavior != WildBehavior::Aggressive || u.dash > 0 || !u.status.CanAct()) return false;
+    const bool pending = u.buildingTarget >= 0;
+    if (!pending && (u.windup > 0 || u.attackCooldown > 0)) return false;
+    for (Building& b : ctx.world->Buildings()) {
+        if (b.hp <= 0 || (pending && u.buildingTarget != b.id)) continue;
+        const float reach = u.radius + ctx.world->BuildingSpecOf(b.kind).radius + 4;
+        if (DistanceSq(b.position, u.position) > reach * reach) continue;
+        const Vector2 toward = Sub(b.position, u.position);
+        u.velocity = {};
+        u.facing = std::atan2(toward.y, toward.x);
+        if (!pending) {
+            u.buildingTarget = b.id;
+            u.windup = 0.35f;
+            return true;
+        }
+        u.windup = std::max(0.0f, u.windup - dt);
+        if (u.windup == 0) {
+            b.hp -= species.damage;
+            u.attackCooldown = species.attackInterval;
+            u.attackAnim = 1;
+            u.buildingTarget = -1;
+            ctx.effects->Text(b.position, "-" + std::to_string(static_cast<int>(species.damage)), ORANGE);
+            Voice(u, species, "wild/bite", *ctx.effects, 0.8f);
+        }
+        return true;
+    }
+    if (pending) {
+        u.buildingTarget = -1;
+        u.windup = 0;
+    }
+    return false;
 }
 
 void WildlifeSystem::StartChase(Unit& u, int threat, const Context& ctx, bool callPack) {

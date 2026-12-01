@@ -43,6 +43,7 @@ public:
         bool recallPressed = false;  // Space
         std::array<bool, kSkillSlotCount> skillPressed{};
         std::array<bool, kSkillSlotCount> skillReleased{};
+        bool cancelBowDraw = false;  // building and storage consume the mouse
         bool ctrlDown = false;
         CastMode castMode = CastMode::Indicator;
     };
@@ -83,6 +84,11 @@ public:
     void StartNewRun(World& world, const std::string& starterPetId = {}, const std::string& playerName = {});
     void Update(float dt, const FrameInput& input, World& world);
 
+    const char* PlacementIssue(const World& world, BuildingKind kind, Vector2 position) const;
+    bool PlaceBuilding(World& world, BuildingKind kind, Vector2 position);
+    bool RemoveBuilding(World& world, int id);
+    int NearbyChest(const World& world) const;
+    void TransferChest(World& world, int id, bool deposit, int slot);
     CraftResult Craft(ToolKind kind);
     // Phase 4C-1: Bow and Arrows (Crafting menu).
     CraftResult CraftItem(ItemId item);
@@ -237,7 +243,10 @@ private:
     bool CollectPrepared(bool wait);
     void BeginShift(World& world);
     void ApplyRemap(World& world, const std::vector<int>& remap);
-    std::vector<ClearCircle> Occupied() const;
+    std::vector<ClearCircle> Occupied(const World& world) const;
+    void UpdateBuildings(float dt, World& world);
+    void DropBuilding(World& world, int id, bool refund);
+    int nextBuildingId_ = 1;
     void ResetRotation(World& world);
 
     // Looping sound beds started by effects (SoundCue::loopSeconds), stopped after their game time.

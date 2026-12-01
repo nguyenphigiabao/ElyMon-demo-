@@ -76,6 +76,7 @@ DeathScreen::Action DeathScreen::Draw(ui::Context& ctx, const InputManager& inpu
     }
     kept.push_back("Apple Crossbow (starter item)");
     kept.push_back("World map: " + std::to_string(d.discoveredBiomes) + " / 6 biomes discovered");
+    kept.push_back("Buildings and stored items");
     kept.push_back("Biome Rotation timer and Settings");
 
     const float a = ui;

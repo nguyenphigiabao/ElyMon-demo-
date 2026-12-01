@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "placement": {
+    "maxRange": 390,
+    "snapGrid": 8,
+    "chestInteractRange": 112,
+    "landmarkClearance": 220,
+    "spawnClearPadding": 8,
+    "protectedPadding": 12,
+    "refundRatio": 0.5
+  },
+  "buildings": {
+    "spike_block": {
+      "name": "Spike Block",
+      "description": "Damages nearby wildlife",
+      "cost": { "wood": 20, "stone": 10, "gold": 0 },
+      "maxHp": 300,
+      "limit": 30,
+      "radius": 26,
+      "solid": false,
+      "selectionBox": { "offsetX": 0, "offsetY": -8, "width": 54, "height": 44 },
+      "damage": 20,
+      "hitCooldown": 0.8,
+      "knockback": 85,
+      "triggerPadding": 4
+    },
+    "wooden_wall": {
+      "name": "Wooden Wall",
+      "description": "Blocks movement",
+      "cost": { "wood": 15, "stone": 0, "gold": 0 },
+      "maxHp": 400,
+      "limit": 80,
+      "radius": 30,
+      "solid": true,
+      "selectionBox": { "offsetX": 0, "offsetY": -15, "width": 64, "height": 58 }
+    },
+    "windmill": {
+      "name": "Windmill",
+      "description": "+6 Gold per minute",
+      "cost": { "wood": 60, "stone": 40, "gold": 20 },
+      "maxHp": 250,
+      "limit": 4,
+      "radius": 36,
+      "solid": true,
+      "selectionBox": { "offsetX": 0, "offsetY": -31, "width": 76, "height": 92 },
+      "productionInterval": 60,
+      "goldPerCycle": 6
+    },
+    "storage_chest": {
+      "name": "Storage Chest",
+      "description": "Stores 16 stacks",
+      "cost": { "wood": 40, "stone": 10, "gold": 0 },
+      "maxHp": 200,
+      "limit": 10,
+      "radius": 26,
+      "solid": true,
+      "selectionBox": { "offsetX": 0, "offsetY": -7, "width": 56, "height": 44 },
+      "storageSlots": 16
+    }
+  }
+}

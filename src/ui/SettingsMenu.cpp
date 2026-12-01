@@ -18,10 +18,11 @@ float StepScale(float value, float dir) {
     return std::clamp(next, kMinUiScale, kMaxUiScale);
 }
 
-// Focus order (keyboard): left column 0-3, right column 4-9, Back 10.
+// Keyboard navigation follows the two columns, then Back.
 enum Row {
     kDisplay = 0,
     kFps,
+    kUnlock,
     kScale,
     kCasting,
     kVfx,
@@ -102,6 +103,8 @@ SettingsMenu::Action SettingsMenu::Draw(ui::Context& ctx, const InputManager& in
         result = Action::ToggleFullscreen;
     }
     if (toggle(kFps, 1, "Show FPS", settings.showFps ? "On" : "Off", nullptr)) settings.showFps = !settings.showFps;
+    if (toggle(kUnlock, 10, "Unlock FPS", settings.unlockFps ? "On" : "Off",
+               "Let the game render as fast as your computer allows.")) settings.unlockFps = !settings.unlockFps;
     {
         label(kScale, "Interface Scale");
         const Rectangle r = rowRect(kScale);

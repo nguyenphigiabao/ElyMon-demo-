@@ -23,7 +23,7 @@ public:
 
 private:
     int focus_ = 0;
-    std::array<ui::ButtonAnim, 10> anims_{};
+    std::array<ui::ButtonAnim, 11> anims_{};
     std::array<bool, 4> dragging_{};  // shake intensity, master, sfx, music
 };
 

@@ -44,6 +44,7 @@ bool LoadSettings(const std::string& path, GameSettings& s) {
         return false;
     }
     if (!j.is_object()) return false;
+    ReadValue(j, "unlockFps", s.unlockFps);
     ReadValue(j, "showFps", s.showFps);
     ReadValue(j, "fullscreen", s.fullscreen);
     ReadValue(j, "uiScale", s.uiScale);
@@ -68,6 +69,7 @@ bool LoadSettings(const std::string& path, GameSettings& s) {
 bool SaveSettings(const std::string& path, const GameSettings& s) {
     json j;
     j["version"] = 1;
+    j["unlockFps"] = s.unlockFps;
     j["showFps"] = s.showFps;
     j["fullscreen"] = s.fullscreen;
     j["uiScale"] = s.uiScale;

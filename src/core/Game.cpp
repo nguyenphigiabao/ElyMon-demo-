@@ -75,6 +75,7 @@ Game::Game(GameConfig config, LaunchOptions options)
     settings_.uiScale = config_.ui.baseScale;
     LoadSettings(Paths::Saves("settings.json"), settings_);  // saved choices override the defaults
     if (settings_.fullscreen != window_.IsFullscreen()) window_.ToggleFullscreen();
+    ApplyFrameLimit();
     phase("settings");
 
     RegisterProceduralArt(assets_, config_.world.greenForest, equipmentConfig_);
@@ -174,6 +175,22 @@ Game::Game(GameConfig config, LaunchOptions options)
             }
         }
         if (options_.giveSample > 0) session_.DevSampleItems();
+        if (options_.sampleBuildings) {
+            session_.DevGrantResources(140);
+            const Vector2 p = session_.GetPlayer().Position();
+            session_.PlaceBuilding(world_, BuildingKind::Spike, Add(p, {-160, 120}));
+            session_.PlaceBuilding(world_, BuildingKind::Wall, Add(p, {-130, -95}));
+            session_.PlaceBuilding(world_, BuildingKind::Windmill, Add(p, {0, -128}));
+            if (session_.PlaceBuilding(world_, BuildingKind::Chest, Add(p, {92, 0}))) {
+                const int id = session_.NearbyChest(world_);
+                for (int i = 0; i < Inventory::kSlots; ++i) {
+                    const ItemId item = session_.GetPlayer().Items().Slot(i).id;
+                    if (item == ItemId::Stone || item == ItemId::Hide) session_.TransferChest(world_, id, true, i);
+                }
+            }
+        }
+        if (options_.openChest && (chestId_ = session_.NearbyChest(world_)) >= 0) buildMode_ = BuildMode::Chest;
+        if (options_.openBuild) buildMode_ = BuildMode::Menu;
         if (options_.openInventory) {
             inventoryOpen_ = true;
             inventoryScreen_.Reset();
@@ -189,6 +206,13 @@ Game::Game(GameConfig config, LaunchOptions options)
         settingsMenu_.Reset();
         states_.Push(GameState::Settings);
     }
+}
+
+void Game::ApplyFrameLimit() {
+    const bool unlock = settings_.unlockFps || options_.benchUncapped;
+    if (!unlock && config_.window.vsync) SetWindowState(FLAG_VSYNC_HINT);
+    else if (IsWindowState(FLAG_VSYNC_HINT)) ClearWindowState(FLAG_VSYNC_HINT);
+    SetTargetFPS(unlock ? 0 : config_.window.targetFps);
 }
 
 void Game::SaveSettingsNow() {
@@ -535,7 +559,7 @@ void Game::WriteBenchReport(std::vector<float>& frameMs, std::vector<float>& upd
                   low1, pct(0.5), pct(0.95), pct(0.99), frameMs.back(), over16, over33, meanUpdate, cpuOneCore,
                   cpuOneCore / std::max(1, cores), peaks.memStartMB, peaks.memEndMB, peaks.memPeakMB, peaks.privateStartMB,
                   peaks.privateEndMB, peaks.privatePeakMB, peaks.particles, peaks.voices, peaks.projectiles, peaks.zones,
-                  peaks.decals, session_.Effects().OverwrittenAlive(), peaks.stalls, peaks.stallSeconds, startupMs_, assets_.TextureBytes() / (1024.0 * 1024.0), options_.benchUncapped ? 1 : 0,
+                  peaks.decals, session_.Effects().OverwrittenAlive(), peaks.stalls, peaks.stallSeconds, startupMs_, assets_.TextureBytes() / (1024.0 * 1024.0), (options_.benchUncapped || settings_.unlockFps) ? 1 : 0,
                   labActive_ && options_.labQuality >= 0 ? options_.labQuality : static_cast<int>(settings_.vfxQuality));
     TraceLog(LOG_INFO, "LAB PROFILE: %s", summary);
     if (options_.benchOut.empty()) return;
@@ -578,6 +602,24 @@ void Game::Update(float dt) {
     }
     switch (states_.Current()) {
         case GameState::Playing:
+            if (!labActive_ && IsKeyPressed(KEY_B)) {
+                buildMode_ = buildMode_ == BuildMode::Closed ? BuildMode::Menu : BuildMode::Closed;
+                inventoryOpen_ = false;
+                session_.CancelAim();
+            } else if (!labActive_ && !inventoryOpen_ && IsKeyPressed(KEY_G)) {
+                if (buildMode_ == BuildMode::Chest) buildMode_ = BuildMode::Closed;
+                else if (buildMode_ == BuildMode::Closed && (chestId_ = session_.NearbyChest(world_)) >= 0) {
+                    buildMode_ = BuildMode::Chest;
+                    session_.CancelAim();
+                }
+            }
+            if (buildMode_ != BuildMode::Closed) {
+                const bool cancel = input_.IsPressed(Action::Pause) || input_.IsPressed(Action::CommandPet);
+                HandleDevTools();
+                UpdateGameplay(dt);
+                if (cancel) buildMode_ = BuildMode::Closed;
+                break;
+            }
             if (input_.IsPressed(Action::Statistics) && !labActive_) {  // Tab: inventory (Phase 4C-1)
                 inventoryOpen_ = !inventoryOpen_;
                 if (inventoryOpen_) inventoryScreen_.Reset();
@@ -672,10 +714,10 @@ void Game::UpdateGameplay(float dt) {
     for (int i = 0; i < HUD::kHotbarSlots; ++i) {
         if (input_.IsPressed(itemKeys[i])) frame.selectItem = i;  // hotbar slot (keys 1-9)
     }
-    if (hoveredSlot >= 0 && leftPressed) frame.selectItem = hoveredSlot;
+    if (buildMode_ == BuildMode::Closed && hoveredSlot >= 0 && leftPressed) frame.selectItem = hoveredSlot;
 
     // "+" buttons on the skill bar spend a Skill Point (same as Ctrl+key).
-    if (leftPressed) {
+    if (leftPressed && buildMode_ == BuildMode::Closed) {
         const int plus = HUD::SkillPlusAt(ctx, mouse, session_);
         if (plus >= 0) session_.UpgradeSkill(static_cast<SkillSlot>(plus));
     }
@@ -690,13 +732,32 @@ void Game::UpdateGameplay(float dt) {
     frame.ctrlDown = input_.CtrlDown();
     frame.castMode = settings_.castWithIndicator ? CastMode::Indicator : CastMode::Instant;
 
+    if (buildMode_ != BuildMode::Closed) {
+        const Vector2 move = frame.move;
+        frame = {};
+        frame.cancelBowDraw = true;
+        frame.aimWorld = camera_.ScreenToWorld(mouse);
+        if (buildMode_ == BuildMode::Place || buildMode_ == BuildMode::Remove) frame.move = move;
+        if (leftPressed && !overHud) {
+            if (buildMode_ == BuildMode::Place) session_.PlaceBuilding(world_, buildKind_, BuildPoint());
+            if (buildMode_ == BuildMode::Remove) {
+                for (const auto& b : world_.Buildings()) {
+                    if (!CheckCollisionPointRec(frame.aimWorld, BuildingSelectionRect(b, world_.BuildingSpecOf(b.kind)))) continue;
+                    session_.RemoveBuilding(world_, b.id);
+                    break;
+                }
+            }
+        }
+    }
     session_.Update(dt, frame, world_);
+    if (buildMode_ == BuildMode::Chest && session_.NearbyChest(world_) != chestId_) buildMode_ = BuildMode::Closed;
     // --rotate-at-frame N: start a biome shift at that frame (screenshots of the transition).
     if (options_.rotateAtFrame >= 0 && frameIndex_ == options_.rotateAtFrame) session_.DevForceShift(world_);
     if (options_.dieAtFrame >= 0 && frameIndex_ == options_.dieAtFrame) session_.DevKillPlayer(true);
     if (session_.PlayerDead() && states_.Current() == GameState::Playing) {
         // Phase 4B: the world stops under the Death Screen (simulation and world sounds).
         session_.CancelAim();
+        buildMode_ = BuildMode::Closed;
         deathScreen_.Reset();
         states_.Push(GameState::Dead);
         SoundParams p;
@@ -851,6 +912,7 @@ void Game::Render(float dt) {
             minimap_.Draw(ctx, {W - ctx.S(24.0f) - size, top, size, size}, m, 3200.0f);
         }
         if (labActive_) DrawVfxLabOverlay(ctx);
+        else if (states_.Current() == GameState::Playing) DrawBuildingUI(ctx);
     }
 
     switch (states_.Current()) {
@@ -877,7 +939,12 @@ void Game::Render(float dt) {
         }
         case GameState::Settings: {
             if (!inSession) ui::DimScreen(ctx, 0.35f);
+            const bool wasUnlocked = settings_.unlockFps;
             const SettingsMenu::Action action = settingsMenu_.Draw(ctx, input_, settings_, window_.IsFullscreen());
+            if (wasUnlocked != settings_.unlockFps) {
+                ApplyFrameLimit();
+                SaveSettingsNow();
+            }
             if (action == SettingsMenu::Action::Back) pending_ = Command::CloseOverlay;
             if (action == SettingsMenu::Action::ToggleFullscreen) pending_ = Command::ToggleFullscreen;
             break;
@@ -981,6 +1048,7 @@ void Game::ExecuteCommand() {
 
 void Game::StartNewGame(const std::string& petId, const std::string& playerName) {
     inventoryOpen_ = false;
+    buildMode_ = BuildMode::Closed;
     // A fresh run starts at the Green Forest spawn with bare hands, a free Apple
     // Crossbow and the chosen starter pet at Level 1 (Phase 3).
     session_.StartNewRun(world_, petId, playerName);

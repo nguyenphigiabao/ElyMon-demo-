@@ -31,6 +31,17 @@ CollisionResult CollisionSystem::ResolveCircle(const World& world, Vector2& posi
             ++result.contacts;
             moved = true;
         }
+        for (const Building& b : world.Buildings()) {
+            const BuildingSpec& spec = world.BuildingSpecOf(b.kind);
+            if (!spec.solid) continue;
+            const float reach = radius + spec.radius;
+            const Vector2 delta = Sub(position, b.position);
+            if (LengthSq(delta) >= reach * reach) continue;
+            const Vector2 normal = LengthSq(delta) > 0.0001f ? Normalize(delta) : Vector2{1, 0};
+            position = Add(b.position, Scale(normal, reach));
+            ++result.contacts;
+            moved = true;
+        }
         ClampToBounds(world, position, radius);
         if (!moved) break;
     }
@@ -55,6 +66,10 @@ bool CollisionSystem::PushOutOfTerrain(const World& world, Vector2& position, fl
 }
 
 bool CollisionSystem::Overlaps(const World& world, Vector2 position, float radius, float tolerance) {
+    for (const Building& b : world.Buildings()) {
+        const BuildingSpec& spec = world.BuildingSpecOf(b.kind);
+        if (spec.solid && Distance(position, b.position) < radius + spec.radius - tolerance) return true;
+    }
     if (world.GetTerrain().Valid() && world.GetTerrain().Free(position) < radius - tolerance) return true;
     world.QueryColliders(position, radius, scratch_);
     for (int id : scratch_) {

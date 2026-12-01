@@ -462,6 +462,7 @@ std::vector<WorldProp> World::BuildEcology(const WorldConfig& config, const Terr
 // ---------------------------------------------------------------------------------------------
 
 void World::Generate(const WorldConfig& config) {
+    buildings_.clear();
     config_ = config;
     props_.clear();
     spawn_ = {config_.width * 0.5f, config_.height * 0.5f};
@@ -539,7 +540,10 @@ void World::PlaceStatics() {
 std::vector<ClearCircle> World::ProtectedAreas() const {
     std::vector<ClearCircle> areas{{spawn_, config_.spawnClearRadius}};
     if (config_.training.enabled) areas.push_back({TrainingCenter(), config_.training.radius});
-    for (int r = 1; r < kRegionCount; ++r) areas.push_back({terrain_.RegionLandmark(r), 220.0f});
+    for (int r = 1; r < kRegionCount; ++r) areas.push_back({terrain_.RegionLandmark(r), buildingsConfig_.placement.landmarkClearance});
+    for (const Building& b : buildings_) {
+        areas.push_back({b.position, BuildingSpecOf(b.kind).radius + buildingsConfig_.placement.protectedPadding});
+    }
     return areas;
 }
 
@@ -743,6 +747,11 @@ void World::QueryColliders(Vector2 center, float radius, std::vector<int>& out) 
     out.clear();
     const float reach = radius + maxColliderRadius_;
     colliderGrid_.Query({center.x - reach, center.y - reach, reach * 2.0f, reach * 2.0f}, out);
+}
+
+const Building* World::FindBuilding(int id) const {
+    for (const Building& b : buildings_) if (b.id == id) return &b;
+    return nullptr;
 }
 
 int World::CountOf(PropKind kind) const {

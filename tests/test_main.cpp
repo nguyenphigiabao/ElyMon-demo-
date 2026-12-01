@@ -1594,6 +1594,7 @@ void TestD7Regression(const PetDatabase& db) {
     {
         const std::string path = Paths::Saves("d7_settings_test.json");
         GameSettings a;
+        a.unlockFps = true;
         a.vfxQuality = VfxQuality::Low;
         a.screenShake = false;
         a.shakeIntensity = 0.25f;
@@ -1603,7 +1604,7 @@ void TestD7Regression(const PetDatabase& db) {
         a.castWithIndicator = false;
         Check(SaveSettings(path, a), "settings are saved");
         GameSettings b;
-        Check(LoadSettings(path, b) && b.vfxQuality == VfxQuality::Low && !b.screenShake && !b.castWithIndicator &&
+        Check(LoadSettings(path, b) && b.unlockFps && b.vfxQuality == VfxQuality::Low && !b.screenShake && !b.castWithIndicator &&
                   std::fabs(b.shakeIntensity - 0.25f) < 1e-4f && std::fabs(b.masterVolume - 0.4f) < 1e-4f &&
                   std::fabs(b.sfxVolume - 0.3f) < 1e-4f && std::fabs(b.musicVolume - 0.2f) < 1e-4f,
               "saved settings are restored");
@@ -1613,7 +1614,7 @@ void TestD7Regression(const PetDatabase& db) {
         }
         GameSettings c;
         LoadSettings(path, c);
-        Check(c.vfxQuality == VfxQuality::Ultra && c.masterVolume == 1.0f && c.sfxVolume == GameSettings{}.sfxVolume &&
+        Check(!c.unlockFps && c.vfxQuality == VfxQuality::Ultra && c.masterVolume == 1.0f && c.sfxVolume == GameSettings{}.sfxVolume &&
                   c.shakeIntensity == 0.0f,
               "out-of-range and wrong-type settings are clamped or ignored");
         if (FILE* f = std::fopen(path.c_str(), "w")) {
@@ -2620,6 +2621,96 @@ void TestInventory(PetDatabase& db) {
     Check(session.SelectedSlot() == 3 && session.Equipment().SelectedItem() == HeldItem::Hands, "respawn: bare hands");
 }
 
+void TestBuildings(PetDatabase& db) {
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    Check(LoadBuildingsConfig(Paths::Data("buildings.json"), cfg.buildings), "load building recipes and rules");
+    World world;
+    world.Generate(cfg.world);
+    WildlifeDatabase wdb;
+    wdb.Load(Paths::Data("wildlife.json"));
+    GameSession session;
+    session.SetWildlife(&wdb);
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.DevClearWildlife();
+    auto& player = session.GetPlayer();
+    auto& inv = player.Items();
+    const Vector2 home = world.SpawnPoint();
+    const Vector2 chestPoint = Add(home,{92,0});
+    Check(!session.PlaceBuilding(world,BuildingKind::Chest,chestPoint), "building requires resources");
+    session.DevGrantResources(500);
+    const int wood = inv.Count(ItemId::Wood);
+    Check(!session.PlaceBuilding(world,BuildingKind::Wall,home) && inv.Count(ItemId::Wood)==wood,
+          "invalid placement never spends materials or blocks respawn");
+    Check(session.PlaceBuilding(world,BuildingKind::Chest,chestPoint), "place a chest on dry ground");
+    if (world.Buildings().empty()) return;
+    const int chest = world.Buildings().front().id;
+    Check(session.NearbyChest(world)==chest && inv.Count(ItemId::Wood)==wood-40, "nearby chest has an ID and exact recipe cost");
+    Check(!session.PlaceBuilding(world,BuildingKind::Spike,chestPoint), "cannot overlap a chest");
+    inv.Slot(14) = {ItemId::Feather,12};
+    session.TransferChest(world,chest,true,14);
+    Check(inv.Slot(14).Empty() && world.FindBuilding(chest)->contents[0].count==12,"deposit into chest");
+    session.TransferChest(world,chest,false,0);
+    Check(inv.Count(ItemId::Feather)==12 && world.FindBuilding(chest)->contents[0].Empty(),"withdraw the same stack");
+    for (auto& stack : world.Buildings()[0].contents) stack = {ItemId::Feather,GetItemInfo(ItemId::Feather).stack};
+    inv.Slot(14) = {ItemId::Stone,8};
+    session.TransferChest(world,chest,true,14);
+    Check(inv.Slot(14).count==8,"a full chest leaves the source intact");
+    world.Buildings()[0].contents = {};
+    session.TransferChest(world,chest,true,14);
+    session.DevForceShift(world);
+    Run(session,world,{},7);
+    Check(world.FindBuilding(chest) && world.FindBuilding(chest)->contents[0].count==8 &&
+          world.FindBuilding(chest)->hp==200, "rotation preserves the chest, HP and contents");
+    session.DevKillPlayer();
+    session.Respawn(world);
+    Check(world.FindBuilding(chest)->contents[0].count==8 && !inv.Has(ItemId::Stone), "chest survives death with all stored items");
+    Check(session.RemoveBuilding(world,chest) && inv.Count(ItemId::Wood)==20 && inv.Count(ItemId::Stone)==5 &&
+          !world.FindBuilding(chest) && !session.Bags().empty() && session.Bags().back().items[0].count==8,
+          "removal gives half materials and spills stored items once");
+    Check(!session.RemoveBuilding(world,chest), "a second removal gives no refund");
+    session.DevGrantResources(500);
+    Check(session.PlaceBuilding(world,BuildingKind::Windmill,chestPoint),"build a windmill");
+    if (world.Buildings().empty()) return;
+    world.Buildings().front().millSeconds = 59.99f;
+    const int gold = inv.gold;
+    session.Update(0,{},world);
+    Check(inv.gold==gold,"stopped game time produces no gold");
+    session.Update(0.02f,{},world);
+    Check(inv.gold==gold+6 && world.Buildings().front().millSeconds<0.02f,"mill pays once and carries the remainder");
+    CollisionSystem collision;
+    Check(collision.Overlaps(world,chestPoint,12),"solid building blocks movement");
+    session.RemoveBuilding(world,world.Buildings()[0].id);
+    Check(session.PlaceBuilding(world,BuildingKind::Spike,chestPoint) && !collision.Overlaps(world,chestPoint,12),
+          "spikes are a walkable trap");
+    const int animal = session.DevSpawnWild("rabbit",chestPoint);
+    const Unit* rabbit = session.Units().Get(animal);
+    if (!rabbit) { Check(false,"spawn spike target"); return; }
+    const float fullHp = rabbit->hp;
+    Tap(session,world,{});
+    const float hitHp = rabbit->hp;
+    Tap(session,world,{});
+    Check(hitHp<fullHp && rabbit->hp==hitHp,"spikes hit wildlife with a per-animal cooldown");
+    session.DevClearWildlife();
+    session.RemoveBuilding(world,world.Buildings()[0].id);
+    session.PlaceBuilding(world,BuildingKind::Chest,chestPoint);
+    if (world.Buildings().empty()) return;
+    auto& fragile = world.Buildings()[0];
+    fragile.hp = 1;
+    fragile.contents[0] = {ItemId::Ember,3};
+    const auto bagCount = session.Bags().size();
+    session.DevSpawnWild("wolf",chestPoint);
+    Run(session,world,{},0.2f);
+    Check(!world.Buildings().empty() && world.Buildings()[0].hp==1,"building bite winds up before dealing damage");
+    Run(session,world,{},0.3f);
+    Check(world.Buildings().empty() && session.Bags().size()==bagCount+1 &&
+          session.Bags().back().items[0].id==ItemId::Ember,"aggressive wildlife breaks a chest and spills its contents");
+    session.DevClearWildlife();
+    Check(session.PlaceBuilding(world,BuildingKind::Wall,chestPoint), "build a wall in the cleared space");
+    session.StartNewRun(world);
+    Check(world.Buildings().empty() && session.Bags().empty(),"new game clears structures and dropped contents");
+}
+
 int main() {
     TestHexColor();
     TestMoveInput();
@@ -2657,6 +2748,7 @@ int main() {
     TestBiomeRotation();
     TestWildlife(db);
     TestInventory(db);
+    TestBuildings(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

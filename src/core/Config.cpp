@@ -599,4 +599,142 @@ void ValidateEquipmentConfig(EquipmentConfig& config) {
     }
 }
 
+bool LoadBuildingsConfig(const std::string& path, BuildingsConfig& config) {
+    std::ifstream file(path);
+    if (!file) {
+        TraceLog(LOG_WARNING, "CONFIG: Could not open '%s', using built-in building defaults", path.c_str());
+        return false;
+    }
+    const json root = json::parse(file, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        TraceLog(LOG_ERROR, "CONFIG: '%s' is not valid JSON, using built-in building defaults", path.c_str());
+        return false;
+    }
+    Read(root, "version", config.version);
+
+    const json& pl = Child(root, "placement");
+    BuildingPlacementConfig& placement = config.placement;
+    Read(pl, "maxRange", placement.maxRange);
+    Read(pl, "snapGrid", placement.snapGrid);
+    Read(pl, "chestInteractRange", placement.chestInteractRange);
+    Read(pl, "landmarkClearance", placement.landmarkClearance);
+    Read(pl, "spawnClearPadding", placement.spawnClearPadding);
+    Read(pl, "protectedPadding", placement.protectedPadding);
+    Read(pl, "refundRatio", placement.refundRatio);
+
+    if (root.contains("buildings") && !root.at("buildings").is_object()) {
+        TraceLog(LOG_WARNING, "CONFIG: 'buildings' in '%s' must be an object, keeping defaults", path.c_str());
+    }
+    const json& bmap = Child(root, "buildings");
+    const std::array<std::pair<BuildingKind, const char*>, kBuildingKindCount> keys{{
+        {BuildingKind::Spike, "spike_block"},
+        {BuildingKind::Wall, "wooden_wall"},
+        {BuildingKind::Windmill, "windmill"},
+        {BuildingKind::Chest, "storage_chest"},
+    }};
+    for (const auto& [kind, expectedKey] : keys) {
+        if (!bmap.contains(expectedKey)) continue;
+        if (!bmap.at(expectedKey).is_object()) {
+            TraceLog(LOG_WARNING, "CONFIG: building '%s' must be an object, keeping default", expectedKey);
+            continue;
+        }
+        const json& node = bmap.at(expectedKey);
+        BuildingSpec& s = config.specs[static_cast<std::size_t>(kind)];
+        s.id = expectedKey;
+        Read(node, "name", s.name);
+        Read(node, "description", s.description);
+        const json& cost = Child(node, "cost");
+        Read(cost, "wood", s.wood);
+        Read(cost, "stone", s.stone);
+        Read(cost, "gold", s.gold);
+        Read(node, "maxHp", s.hp);
+        Read(node, "limit", s.limit);
+        Read(node, "radius", s.radius);
+        Read(node, "solid", s.solid);
+        if (node.contains("selectionBox")) {
+            if (!node.at("selectionBox").is_object()) {
+                TraceLog(LOG_WARNING, "CONFIG: '%s.selectionBox' must be an object, keeping default", expectedKey);
+            } else {
+                const json& box = node.at("selectionBox");
+                Read(box, "offsetX", s.selectionBox.offsetX);
+                Read(box, "offsetY", s.selectionBox.offsetY);
+                Read(box, "width", s.selectionBox.width);
+                Read(box, "height", s.selectionBox.height);
+            }
+        }
+        Read(node, "damage", s.damage);
+        Read(node, "hitCooldown", s.hitCooldown);
+        Read(node, "knockback", s.knockback);
+        Read(node, "triggerPadding", s.triggerPadding);
+        Read(node, "productionInterval", s.productionInterval);
+        Read(node, "goldPerCycle", s.goldPerCycle);
+        Read(node, "storageSlots", s.storageSlots);
+    }
+    for (const auto& [key, val] : bmap.items()) {
+        (void)val;
+        bool known = false;
+        for (const auto& [k, expectedKey] : keys) {
+            (void)k;
+            if (key == expectedKey) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) TraceLog(LOG_WARNING, "CONFIG: Unknown building key '%s' in '%s' (ignored)", key.c_str(), path.c_str());
+    }
+
+    ValidateBuildingsConfig(config);
+    TraceLog(LOG_INFO, "CONFIG: Loaded '%s' (version %d)", path.c_str(), config.version);
+    return true;
+}
+
+void ValidateBuildingsConfig(BuildingsConfig& config) {
+    BuildingPlacementConfig& p = config.placement;
+    p.maxRange = std::clamp(p.maxRange, 40.0f, 2000.0f);
+    p.snapGrid = std::clamp(p.snapGrid, 1.0f, 128.0f);
+    p.chestInteractRange = std::clamp(p.chestInteractRange, 32.0f, 600.0f);
+    p.landmarkClearance = std::clamp(p.landmarkClearance, 0.0f, 1500.0f);
+    p.spawnClearPadding = std::clamp(p.spawnClearPadding, 0.0f, 300.0f);
+    p.protectedPadding = std::clamp(p.protectedPadding, 0.0f, 300.0f);
+    p.refundRatio = std::clamp(p.refundRatio, 0.0f, 1.0f);
+
+    const BuildingsConfig defaults = BuildingsConfig::Defaults();
+    for (int i = 0; i < kBuildingKindCount; ++i) {
+        const BuildingKind kind = static_cast<BuildingKind>(i);
+        BuildingSpec& s = config.specs[static_cast<std::size_t>(i)];
+        const BuildingSpec& def = defaults.Spec(kind);
+        if (s.id.empty()) s.id = def.id;
+        if (s.name.empty()) {
+            TraceLog(LOG_WARNING, "CONFIG: Building '%s' had empty name, restoring default", s.id.c_str());
+            s.name = def.name;
+        }
+        if (s.description.empty()) s.description = def.description;
+        s.wood = std::max(0, s.wood);
+        s.stone = std::max(0, s.stone);
+        s.gold = std::max(0, s.gold);
+        if (s.hp <= 0) {
+            TraceLog(LOG_WARNING, "CONFIG: Building '%s' maxHp <= 0, clamping to 1", s.id.c_str());
+            s.hp = 1;
+        }
+        s.limit = std::clamp(s.limit, 0, 500);
+        s.radius = std::clamp(s.radius, 6.0f, 200.0f);
+        s.selectionBox.width = std::clamp(s.selectionBox.width, s.radius * 1.5f, 400.0f);
+        s.selectionBox.height = std::clamp(s.selectionBox.height, s.radius * 1.5f, 400.0f);
+        s.damage = std::max(0.0f, s.damage);
+        s.hitCooldown = std::clamp(s.hitCooldown, 0.05f, 60.0f);
+        s.knockback = std::clamp(s.knockback, 0.0f, 1000.0f);
+        s.triggerPadding = std::clamp(s.triggerPadding, 0.0f, 120.0f);
+        s.productionInterval = std::clamp(s.productionInterval, 1.0f, 3600.0f);
+        s.goldPerCycle = std::max(0, s.goldPerCycle);
+        if (kind == BuildingKind::Chest) {
+            if (s.storageSlots < 1 || s.storageSlots > kMaxChestSlots) {
+                TraceLog(LOG_WARNING, "CONFIG: Chest storageSlots %d out of 1..%d, clamping", s.storageSlots, kMaxChestSlots);
+            }
+            s.storageSlots = std::clamp(s.storageSlots, 1, kMaxChestSlots);
+        } else {
+            s.storageSlots = std::clamp(s.storageSlots, 0, kMaxChestSlots);
+        }
+    }
+}
+
 }  // namespace elymon

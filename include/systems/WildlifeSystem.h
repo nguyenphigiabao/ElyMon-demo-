@@ -50,7 +50,7 @@ public:
         int species = -1;
     };
     struct Context {
-        const World* world = nullptr;
+        World* world = nullptr;
         CollisionSystem* collision = nullptr;
         UnitSystem* units = nullptr;
         EffectsSystem* effects = nullptr;
@@ -93,6 +93,7 @@ private:
     bool NestSpot(const World& world, int region, const WildSpecies& s, Vector2& out);
     bool MemberSpot(const World& world, const Nest& nest, const WildSpecies& s, Vector2& out);
     void UpdateAnimal(Unit& u, const WildSpecies& s, float dt, const Context& ctx, Report& report);
+    bool BiteBuilding(Unit& u, const WildSpecies& species, float dt, const Context& ctx);
     void Think(Unit& u, const WildSpecies& s, float dt, const Context& ctx);
     void Move(Unit& u, const WildSpecies& s, Vector2 desired, float speed, float dt, const Context& ctx, bool avoidCamp);
     void StartChase(Unit& u, int threat, const Context& ctx, bool callPack);

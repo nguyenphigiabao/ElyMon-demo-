@@ -924,3 +924,20 @@ Storage Chest, vùng bảo vệ công trình khi xoay biome, thú phá công tr�
 - Bảng túi đồ nằm giữa màn hình nên che nhân vật khi mở (thế giới vẫn chạy).
 - Vật liệu thú chưa có công thức dùng ngoài thịt — dành cho Shop (4D), thuần hoá (4E), chế tạo sau này.
 - Túi đồ trên đất và túi đồ chưa lưu (4C-3). Chưa có nút vứt vật phẩm.
+
+## 21. Phase 4C-2 — Công trình và cài đặt FPS (2026-12-01)
+
+**B** mở Build. Chọn một thẻ rồi di chuột để xem vị trí đặt. Vòng xanh báo có thể xây, vòng đỏ kèm lý do. Chuột trái đặt liên tiếp, chuột phải hoặc Esc kết thúc. Remove cho phép nhấp lên hình công trình để tháo và hoàn 50% chi phí, làm tròn xuống từng loại.
+
+| Công trình | Khi chơi |
+|---|---|
+| Spike Block | Thú giẫm gai nhận 20 sát thương cơ bản và bị đẩy nhẹ. Mỗi con chịu tối đa một lần trong 0,8 giây trên cả cụm gai. Player và pet đi qua được. |
+| Wooden Wall | Chặn di chuyển. Thú hung dữ tiếp xúc có thể cắn sau khi báo đòn. Công trình hết HP sẽ vỡ. |
+| Windmill | Cánh quay và tạo 6 Gold mỗi 60 giây trong thế giới, tối đa 4 cối. Thời gian lẻ được chuyển sang chu kỳ kế tiếp. |
+| Storage Chest | G mở rương gần nhất trong tầm 112. Nhấp một chồng vật phẩm để gửi hoặc rút. Khi hết chỗ, phần còn dư ở ô nguồn. Khi tháo hoặc phá rương, đồ đang cất rơi vào túi tại chân rương. |
+
+- Dùng tầm xây/tháo 390 và lưới căn 8 đơn vị. Bảng giá, HP, giới hạn, vùng chọn và kích thước nằm trong `data/buildings.json`. Vị trí xây cần nằm trên đất khô và chừa chỗ cho thực thể, tài nguyên, điểm hồi sinh, sân tập và landmark.
+- Công trình, HP, đồng hồ cối và vật phẩm trong rương thuộc thế giới hiện tại. Khi xoay biome, vùng sinh cây đá chừa khoảng trống quanh công trình, kể cả công trình vừa đặt trong thời gian cảnh báo. Lưu thế giới xuống đĩa là phần 4C-3.
+- Settings → General → Unlock FPS có hiệu lực ngay khi nhấn. Bật sẽ gỡ giới hạn khung hình và VSync của game. Tắt sẽ khôi phục cấu hình cửa sổ. Tệp settings cũ dùng mặc định Off.
+- Mã chính nằm ở `src/core/BuildingActions.cpp`, `src/ui/BuildMenu.cpp`, `src/render/BuildingArt.cpp`, các hệ thống va chạm, thú hoang và xoay biome. Cờ xem thử với `--quickstart otter --monitor laptop` gồm `--open-build`, `--sample-buildings` và `--open-chest`.
+- Release và Debug đạt 1.015 kiểm tra mỗi bản. Các trường hợp mới gồm tính phí xây, va chạm, rương đầy, gửi/rút, đồ rơi, tử vong, xoay biome, chu kỳ Gold, hồi chiêu gai, đòn cắn công trình và đọc/ghi cài đặt. Trên màn hình Settings của laptop, bộ đếm hiển thị 141 FPS khi khóa và 644 FPS khi mở. Đây là số đọc tại thời điểm chụp.

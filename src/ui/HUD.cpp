@@ -902,7 +902,7 @@ void HUD::DrawNotifications(ui::Context& ctx, const GameSession& session, float 
 void HUD::DrawControlsHint(ui::Context& ctx, float alpha) {
     const char* hint =
         "WASD Move   LMB Use   1-9 Items   RMB Command Pet   Space Recall   Q/E/F Skills   Ctrl+Q/E/F Rank Up   "
-        "C Crafting   M Map   Tab Inventory";
+        "B Build   C Crafting   M Map   Tab Inventory";
     const float W = static_cast<float>(ctx.screenWidth);
     float size = ctx.S(20.0f);
     Vector2 m = ui::MeasureText(*ctx.font, hint, size);

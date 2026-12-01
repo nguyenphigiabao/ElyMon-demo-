@@ -133,6 +133,13 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.holdUseTo = std::atoi(argv[++i]);
         } else if (arg == "--open-crafting") {
             options.openCrafting = true;
+        } else if (arg == "--open-chest") {
+            options.sampleBuildings = true;
+            options.openChest = true;
+        } else if (arg == "--sample-buildings") {
+            options.sampleBuildings = true;
+        } else if (arg == "--open-build") {
+            options.openBuild = true;
         } else if (arg == "--open-inventory") {
             options.openInventory = true;
         } else if (arg == "--sample-items") {
@@ -170,6 +177,7 @@ int main(int argc, char** argv) {
 
     elymon::GameConfig config;
     elymon::LoadGameConfig(elymon::Paths::Data("balance.json"), config);
+    elymon::LoadBuildingsConfig(elymon::Paths::Data("buildings.json"), config.buildings);
 
     try {
         const elymon::LaunchOptions options = ParseArgs(argc, argv);

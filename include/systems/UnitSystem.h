@@ -82,6 +82,8 @@ struct Unit {
     float seenHit = -1000.0f;     // newest hit the AI has already reacted to
     float tired = 0.0f;           // seconds spent running (flee bursts slow down)
     float voiceTimer = 0.0f;      // idle calls
+    int buildingTarget = -1;      // stable ID while winding up a bite on a structure
+    float nextSpikeHit = 0.0f;
     float lazyAcc = 0.0f;         // far animals think less often
 
     float EffectiveDefense() const { return (defense + status.DefenseBonus()) * status.DefenseMultiplier(); }

@@ -6,6 +6,7 @@
 
 #include "core/GameTypes.h"
 #include "raylib.h"
+#include "world/Building.h"
 
 // Gameplay / engine tuning values loaded from data/balance.json.
 // Every field has a sensible default so the game still runs if the file is
@@ -261,6 +262,7 @@ struct GameConfig {
     ItemsConfig items;
     PetRulesConfig pets;
     UIConfig ui;
+    BuildingsConfig buildings = BuildingsConfig::Defaults();
 };
 
 // ---------------------------------------------------------------------------
@@ -307,6 +309,10 @@ void ValidateGameConfig(GameConfig& config);
 // Loads data/equipment.json on top of EquipmentConfig::Defaults().
 bool LoadEquipmentConfig(const std::string& path, EquipmentConfig& config);
 void ValidateEquipmentConfig(EquipmentConfig& config);
+
+// Loads data/buildings.json on top of BuildingsConfig::Defaults().
+bool LoadBuildingsConfig(const std::string& path, BuildingsConfig& config);
+void ValidateBuildingsConfig(BuildingsConfig& config);
 
 // EXP needed to go from `level` to `level + 1`.
 int ExpRequiredForLevel(const ProgressionConfig& progression, int level);

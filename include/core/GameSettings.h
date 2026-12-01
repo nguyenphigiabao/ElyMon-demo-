@@ -13,6 +13,7 @@ const char* VfxQualityName(VfxQuality quality);
 // (owner request in Phase 3.5H-D, ahead of the full Save System of Phase 8).
 struct GameSettings {
     bool showFps = true;
+    bool unlockFps = false;
     bool showDebug = false;    // F3, not saved
     bool fullscreen = false;
     float uiScale = 1.0f;      // multiplier on top of the window layout scale

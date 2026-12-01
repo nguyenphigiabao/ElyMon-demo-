@@ -77,6 +77,9 @@ struct LaunchOptions {
     bool openSettings = false;    // --open-settings: start on the Settings screen (screenshots)
     bool openMap = false;         // --open-map: with --quickstart, open the World Map (screenshots)
     bool openInventory = false;   // --open-inventory: with --quickstart, open the inventory (screenshots)
+    bool openBuild = false;       // --open-build: preview the build menu
+    bool openChest = false;       // --open-chest: show a stocked chest for UI review
+    bool sampleBuildings = false; // --sample-buildings: populated camp for screenshots
     bool openCrafting = false;    // --open-crafting: with --quickstart, open the Crafting screen (screenshots)
     int giveSample = 0;
     int holdUseFrom = -1;         // --hold-use FROM TO: dev, hold the left mouse button over these frames,
@@ -123,6 +126,7 @@ private:
     void UpdateVfxLab();
     void DrawVfxLabOverlay(ui::Context& ctx);
     void SaveSettingsNow();
+    void ApplyFrameLimit();
     void CaptureScreenshotIfRequested();
     void HandleGlobalInput();
     void HandleDevTools();
@@ -167,6 +171,12 @@ private:
     CraftingMenu craftingMenu_;
     DeathScreen deathScreen_;
     InventoryScreen inventoryScreen_;
+    enum class BuildMode { Closed, Menu, Place, Remove, Chest };
+    BuildMode buildMode_ = BuildMode::Closed;
+    BuildingKind buildKind_ = BuildingKind::Spike;
+    int chestId_ = -1;
+    void DrawBuildingUI(ui::Context& ctx);
+    Vector2 BuildPoint() const;
     bool inventoryOpen_ = false;  // Phase 4C-1: an overlay that does not pause the world
     StarterSelect starterSelect_;
     HUD hud_;
