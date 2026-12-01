@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 -40 52 52" data-units="4" data-pivot="56 -14">
+  <!-- Salamander - left eye, open. -->
+  <ellipse cx="56" cy="-14" rx="9.5" ry="8.0" fill="#2B1D1A"/>
+  <ellipse cx="57.5" cy="-14" rx="5.5" ry="4.5" fill="#E8A02C"/>
+  <ellipse cx="53" cy="-14" rx="3.375" ry="4.875" fill="#F8D27A"/>
+  <ellipse cx="59" cy="-14" rx="3.15" ry="3.0" fill="#2B1D1A"/>
+  <ellipse cx="50" cy="-19" rx="2.5500000000000003" ry="2.175" fill="#FFFFFF"/>
+  <circle cx="64" cy="-9" r="2.2" fill="#FFFFFF"/>
+</svg>

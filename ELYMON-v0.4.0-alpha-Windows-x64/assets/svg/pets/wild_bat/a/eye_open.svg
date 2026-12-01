@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 -42 52 52" data-units="4" data-pivot="56 -16">
+  <!-- Bat - left eye, open. -->
+  <ellipse cx="56" cy="-16" rx="9.5" ry="8.0" fill="#2B1D1A"/>
+  <ellipse cx="57.5" cy="-16" rx="5.5" ry="4.5" fill="#1E1418"/>
+  <ellipse cx="53" cy="-16" rx="3.375" ry="4.875" fill="#4A3A44"/>
+  <ellipse cx="59" cy="-16" rx="3.15" ry="3.0" fill="#0A0608"/>
+  <ellipse cx="50" cy="-21" rx="2.5500000000000003" ry="2.175" fill="#FFFFFF"/>
+  <circle cx="64" cy="-11" r="2.2" fill="#FFFFFF"/>
+</svg>

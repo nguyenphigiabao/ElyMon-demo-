@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "tiers": [
+    { "name": "Wooden",  "minLevel": 1,  "color": "#C08A52" },
+    { "name": "Stone",   "minLevel": 10, "color": "#9CA3AA" },
+    { "name": "Iron",    "minLevel": 20, "color": "#DCE2E8" },
+    { "name": "Golden",  "minLevel": 30, "color": "#FFCF3F" },
+    { "name": "Diamond", "minLevel": 50, "color": "#59E3DD" }
+  ],
+  "tools": {
+    "sword": {
+      "name": "Sword",
+      "description": "A blade made for fighting monsters.",
+      "recipe": { "wood": 20 },
+      "swingsPerSecond": 2.0,
+      "reach": 46,
+      "hitRadius": 36,
+      "impactTime": 0.42,
+      "damage":         [15, 25, 40, 60, 100],
+      "woodGathering":  [1, 1, 1, 1, 1],
+      "stoneGathering": [0, 0, 0, 0, 0]
+    },
+    "axe": {
+      "name": "Axe",
+      "description": "Chops trees and logs for more Wood.",
+      "recipe": { "wood": 30 },
+      "swingsPerSecond": 1.6,
+      "reach": 36,
+      "hitRadius": 30,
+      "impactTime": 0.5,
+      "damage":         [8, 12, 18, 26, 40],
+      "woodGathering":  [3, 5, 8, 12, 18],
+      "stoneGathering": [0, 0, 0, 0, 0]
+    },
+    "pickaxe": {
+      "name": "Pickaxe",
+      "description": "Mines Stone from rocks.",
+      "recipe": { "wood": 25 },
+      "swingsPerSecond": 1.5,
+      "reach": 36,
+      "hitRadius": 30,
+      "impactTime": 0.55,
+      "damage":         [7, 11, 16, 24, 36],
+      "woodGathering":  [1, 1, 1, 1, 1],
+      "stoneGathering": [2, 4, 7, 10, 15]
+    },
+    "hands": {
+      "name": "Bare Hands",
+      "description": "Punch trees and logs to gather Wood.",
+      "swingsPerSecond": 2.6,
+      "reach": 22,
+      "hitRadius": 26,
+      "impactTime": 0.4,
+      "damage": 5,
+      "woodGathering": 1,
+      "stoneGathering": 0
+    }
+  }
+}

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -58 108 116" data-units="4" data-pivot="12 0">
+  <!-- Cinder Toad - wide flat head, long mouth line. -->
+  <defs>
+    <path id="sil" d="M 96,0 C 96,-26 80,-44 54,-46 C 28,-48 12,-30 12,0 C 12,30 28,48 54,46 C 80,44 96,26 96,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#6A5A50"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="50" cy="-40" rx="40" ry="10" fill="#54463E"/>
+    <ellipse cx="50" cy="40" rx="40" ry="10" fill="#54463E"/>
+    <ellipse cx="64" cy="0" rx="26" ry="20" fill="#86746A"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="12"/>
+  <path d="M 92,-18 C 84,-8 84,8 92,18" fill="none" stroke="#3C302A" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="90" cy="-6" rx="2.5" ry="2" fill="#2B1D1A"/>
+  <ellipse cx="90" cy="6" rx="2.5" ry="2" fill="#2B1D1A"/>
+</svg>

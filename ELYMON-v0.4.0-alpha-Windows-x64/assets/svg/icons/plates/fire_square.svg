@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- ELYMON skill icon plate - Fire, Q/E/F/R (rounded square). Deep ember backdrop so the
+       bright flame art reads; a soft lit dome behind the subject, cel shadow bottom-right. -->
+  <defs>
+    <path id="plate" d="M 24,2 L 104,2 C 116.15,2 126,11.85 126,24 L 126,104 C 126,116.15 116.15,126 104,126
+      L 24,126 C 11.85,126 2,116.15 2,104 L 2,24 C 2,11.85 11.85,2 24,2 Z"/>
+    <clipPath id="clip"><use href="#plate"/></clipPath>
+  </defs>
+  <use href="#plate" fill="#6E1E12"/>
+  <g clip-path="url(#clip)">
+    <circle cx="62" cy="60" r="58" fill="#7E2616"/>
+    <circle cx="62" cy="60" r="44" fill="#8E2E19"/>
+    <circle cx="62" cy="60" r="29" fill="#9C371D"/>
+    <path d="M -4,100 C 36,124 96,116 132,64 L 132,132 L -4,132 Z" fill="#3A0C06" fill-opacity="0.38"/>
+    <path d="M 9,46 C 10,24 24,10 46,9 C 30,15 18,27 14,46 Z" fill="#B24A2A"/>
+    <circle cx="20" cy="98" r="2.6" fill="#A8401E"/>
+    <circle cx="106" cy="20" r="2.2" fill="#A8401E"/>
+    <circle cx="98" cy="108" r="1.9" fill="#8E3018"/>
+    <circle cx="26" cy="26" r="1.6" fill="#B24A2A"/>
+  </g>
+  <use href="#plate" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+</svg>

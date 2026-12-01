@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 -46 52 52" data-units="4" data-pivot="64 -20">
+  <!-- Deer - left eye, alarmed / angry: lowered lid, narrow pupil. -->
+  <ellipse cx="64" cy="-20" rx="15.5" ry="14.0" fill="#2B1D1A"/>
+  <ellipse cx="65.5" cy="-20" rx="11.5" ry="10.5" fill="#3A2418"/>
+  <ellipse cx="68" cy="-20" rx="5.67" ry="2.4299999999999997" fill="#140C08"/>
+  <path d="M 42,-39.5 L 63,-31.5 Q 59,-20 63,-8.5 L 42,-0.5 Z" fill="#A06A3C"/>
+  <path d="M 63,-32.5 Q 59,-20 64,-7.5" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="72" cy="-15" r="2" fill="#FFFFFF"/>
+</svg>

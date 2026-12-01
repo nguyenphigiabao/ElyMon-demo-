@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -25 61 49" data-units="4" data-pivot="0 0">
+  <!-- Crocodile - splayed clawed foot. -->
+  <defs>
+    <path id="sil" d="M -17.099999999999998,0 C -17.099999999999998,-13.299999999999999 -5.699999999999999,-16.15 4.75,-15.2 C 12.35,-16.15 19.0,-12.35 20.9,-6.6499999999999995 C 23.75,-2.8499999999999996 23.75,2.8499999999999996 20.9,6.6499999999999995 C 19.0,12.35 12.35,16.15 4.75,15.2 C -5.699999999999999,16.15 -17.099999999999998,13.299999999999999 -17.099999999999998,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#46602E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-3.8" cy="-4.75" rx="8.549999999999999" ry="3.8" fill="#FFFFFF" opacity="0.16"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+  <path d="M 19.0,-8.549999999999999 L 28.5,-10.6875" stroke="#2B1D1A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 19.0,-8.549999999999999 L 27.549999999999997,-10.6875" stroke="#C8C496" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 19.0,0.0 L 28.5,0.0" stroke="#2B1D1A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 19.0,0.0 L 27.549999999999997,0.0" stroke="#C8C496" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 19.0,8.549999999999999 L 28.5,10.6875" stroke="#2B1D1A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 19.0,8.549999999999999 L 27.549999999999997,10.6875" stroke="#C8C496" stroke-width="3" stroke-linecap="round"/>
+</svg>

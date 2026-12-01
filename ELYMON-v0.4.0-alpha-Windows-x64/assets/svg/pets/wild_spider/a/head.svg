@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 -30 80 60" data-units="4" data-pivot="26 0">
+  <!-- Spider - fangs and a cluster of small eyes. -->
+  <defs>
+    <path id="sil" d="M 70,0 C 70,-12 62,-20 50,-20 C 36,-20 26,-12 26,0 C 26,12 36,20 50,20 C 62,20 70,12 70,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#3E3442"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="44" cy="0" rx="16" ry="10" fill="#5A4C60"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+  <path d="M 66,-10 C 76,-12 82,-6 80,0 M 66,10 C 76,12 82,6 80,0" fill="none" stroke="#2B1D1A" stroke-width="7" stroke-linecap="round"/>
+  <path d="M 66,-10 C 76,-12 82,-6 80,0 M 66,10 C 76,12 82,6 80,0" fill="none" stroke="#7A6A70" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="42" cy="-6" r="2.6" fill="#C0303A"/>
+  <circle cx="42" cy="6" r="2.6" fill="#C0303A"/>
+  <circle cx="36" cy="-10" r="2.6" fill="#C0303A"/>
+  <circle cx="36" cy="10" r="2.6" fill="#C0303A"/>
+</svg>

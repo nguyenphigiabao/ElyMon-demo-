@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- ELYMON skill icon - Flame Shot (Red Fox, basic attack). A small, fast flame bolt:
+       a teardrop of fire with a forked tail. Slimmer and simpler than Fireball on purpose. -->
+  <defs>
+    <path id="bolt" d="M 102,64 C 102,75 93,83 82,83 C 66,83 46,77 18,73 C 30,69 36,66 41,64
+      C 31,60 22,54 9,47 C 34,45 60,45 82,45 C 93,45 102,53 102,64 Z"/>
+    <clipPath id="boltClip"><use href="#bolt"/></clipPath>
+  </defs>
+
+  <g transform="translate(64 64) rotate(-35) scale(0.92) translate(-62 -64)">
+    <g data-layer="bolt">
+      <use href="#bolt" fill="#E04A1C"/>
+      <g clip-path="url(#boltClip)">
+        <ellipse cx="80" cy="63" rx="36" ry="16" fill="#FF8A2A"/>
+        <ellipse cx="85" cy="62" rx="21" ry="12" fill="#FFB23A"/>
+        <ellipse cx="88" cy="61" rx="11" ry="7" fill="#FFDA6A"/>
+        <circle cx="90" cy="60" r="4.5" fill="#FFF6D0"/>
+        <path d="M -4,70 C 40,76 80,86 110,72 L 110,104 L -4,104 Z" fill="#5A1006" fill-opacity="0.34"/>
+        <ellipse cx="92" cy="52" rx="6" ry="2.4" fill="#FFFFFF" transform="rotate(-8 92 52)"/>
+      </g>
+      <use href="#bolt" fill="none" stroke="#2B1D1A" stroke-width="5.4"/>
+    </g>
+  </g>
+
+  <g data-layer="sparks">
+    <path d="M 104,14 Q 105.4,20.6 112,22 Q 105.4,23.4 104,30 Q 102.6,23.4 96,22 Q 102.6,20.6 104,14 Z"
+          fill="#FFF1B0" stroke="#2B1D1A" stroke-width="3"/>
+    <circle cx="26" cy="104" r="3.2" fill="#FFB23A" stroke="#2B1D1A" stroke-width="2.6"/>
+  </g>
+</svg>

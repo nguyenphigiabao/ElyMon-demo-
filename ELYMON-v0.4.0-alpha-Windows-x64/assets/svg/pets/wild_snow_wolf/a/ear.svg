@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -80 64 64" data-units="4" data-pivot="20 -34">
+  <!-- Snow Wolf - tall pointed ear, pale inside, dark rim. -->
+  <defs>
+    <path id="sil" d="M 26,-30 C 18,-48 4,-64 -14,-72 C -22,-74 -26,-66 -22,-58 C -14,-44 -4,-34 8,-24 C 16,-20 28,-22 26,-30 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#E2E7EC"/>
+  <g clip-path="url(#clip)">
+    <path d="M 18,-30 C 12,-42 2,-54 -12,-62 C -10,-52 -4,-42 6,-30 Z" fill="#F2F4F6"/>
+    <path d="M 30,-60 C 10,-72 -10,-80 -30,-80 L -30,-66 C -14,-66 4,-58 22,-44 Z" fill="#96A1AD"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="10"/>
+</svg>

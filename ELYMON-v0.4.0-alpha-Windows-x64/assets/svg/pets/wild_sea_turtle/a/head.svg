@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 -30 80 60" data-units="4" data-pivot="50 0">
+  <!-- Sea Turtle - blunt scaly head. -->
+  <defs>
+    <path id="sil" d="M 104,0 C 104,-14 94,-22 80,-22 C 64,-22 50,-14 50,0 C 50,14 64,22 80,22 C 94,22 104,14 104,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#9AAE7A"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="78" cy="-16" rx="22" ry="7" fill="#7E9460"/>
+    <ellipse cx="78" cy="16" rx="22" ry="7" fill="#7E9460"/>
+    <ellipse cx="70" cy="0" rx="5" ry="4" fill="#7E9460"/>
+    <ellipse cx="84" cy="-6" rx="5" ry="4" fill="#7E9460"/>
+    <ellipse cx="84" cy="6" rx="5" ry="4" fill="#7E9460"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="10"/>
+</svg>

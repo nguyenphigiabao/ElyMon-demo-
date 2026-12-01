@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-262 -30 142 60" data-units="4" data-pivot="-128 0">
+  <!-- Lion - thin tail with a dark tuft. -->
+  <defs>
+    <path id="sil" d="M -126,-5 C -170,-8 -206,-8 -226,-6 C -236,-16 -256,-14 -258,0 C -256,14 -236,16 -226,6 C -206,8 -170,8 -126,5 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#CFA15E"/>
+  <g clip-path="url(#clip)">
+    <path d="M -224,-20 C -236,-20 -262,-16 -262,0 C -262,16 -236,20 -224,20 Z" fill="#6A3E18"/>
+    <ellipse cx="-180" cy="-3" rx="44" ry="2.5" fill="#E3BD7E"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>
