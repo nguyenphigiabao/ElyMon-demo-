@@ -2,34 +2,32 @@
 
 **Explore. Survive. Evolve.**
 
-ELYMON is a 2D top-down open-world survival RPG (single-player, offline) built with **C++17 + raylib + CMake** for Windows.
+ELYMON is a 2D top-down survival RPG developed with C++ and Raylib, inspired by Taming.io. Set in a dynamic world where biomes periodically shift, players can explore diverse environments, gather resources, encounter wildlife, build their own bases, and grow alongside powerful elemental companions.
+
+Each companion features unique abilities, progression mechanics, custom animations, and distinctive visual and sound effects. With its handcrafted cartoon-style graphics, evolving environments, and survival mechanics, ELYMON aims to deliver an immersive, relaxing, yet challenging gameplay experience where every adventure feels different.
+
+ELYMON is currently in active development as an independent game project, with more features, creatures, boss encounters, and elemental evolution mechanics planned for future updates.
+
+Built with **C++17 + raylib + CMake** for Windows.
 Official design documentation: [`GAME_DESIGN.md`](GAME_DESIGN.md). Development progress: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
 > Current status: Phases 1–3 are implemented. **Phase 3.5 — Visual Overhaul**, Round 4 (VFX, SFX, and Ultimates for all 6 pets) has passed D1–D7 and is awaiting the project's final QA approval. Detailed progress: [`docs/PROGRESS.md`](docs/PROGRESS.md). QA and performance: [`docs/D7_QA_REPORT.md`](docs/D7_QA_REPORT.md), [`docs/PERFORMANCE_BENCHMARK.md`](docs/PERFORMANCE_BENCHMARK.md).
 
 ---
 
-## 1. Install the environment (Windows, once)
-
-**MSYS2 UCRT64** is recommended because it installs the compiler, CMake, Ninja, and raylib with one command.
-
-1. Download and install MSYS2 from <https://www.msys2.org> (the default location is `C:\msys64`).
-2. Open **MSYS2 UCRT64** from the Start Menu and run:
-   ```bash
-   pacman -Syu
-   pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake \
-       mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-raylib mingw-w64-ucrt-x86_64-nlohmann-json
-   ```
-3. Add `C:\msys64\ucrt64\bin` to the Windows **PATH** environment variable, then reopen your terminal or VS Code.
-4. Check the installation in PowerShell:
-   ```powershell
-   g++ --version     # GCC 9 or newer (13+ recommended)
-   cmake --version   # 3.21 or newer
-   ninja --version
-   ```
-
-If raylib or nlohmann/json is not installed, CMake will **download** raylib 5.5 and nlohmann/json 3.11.3 during the first build (Internet access required).
-
+## 1. Screenshots
+Menu Screen:
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/Gh6Kqnst/Elymondemo1.png" width="1766" height="989" alt="2DGAME" />
+</tr>
+Picking your pets:
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/Pf9RJRQY/Elymondemo2.png" width="1766" height="989" alt="2DGAME" />
+</tr>
+Gameplay:
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/x1R5vxMP/Elymondem3.png" width="1766" height="989" alt="2DGAME" />
+</tr>
 ## 2. Build and run
 
 In PowerShell, from the project directory:
