@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -40 136 80" data-units="4" data-pivot="8 0">
+  <!-- Reindeer - long muzzle, dark nose, pale eye patches. -->
+  <defs>
+    <path id="sil" d="M 124,0 C 124,-10 116,-16 104,-18 C 86,-22 70,-30 50,-32 C 26,-34 4,-22 4,0 C 4,22 26,34 50,32 C 70,30 86,22 104,18 C 116,16 124,10 124,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#8C7A66"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="40" cy="-30" rx="44" ry="12" fill="#6E5E4E"/>
+    <ellipse cx="40" cy="30" rx="44" ry="12" fill="#6E5E4E"/>
+    <ellipse cx="48" cy="0" rx="40" ry="12" fill="#A8957E"/>
+    <ellipse cx="66" cy="-14" rx="14" ry="9" fill="#F2EEE6"/>
+    <ellipse cx="66" cy="14" rx="14" ry="9" fill="#F2EEE6"/>
+    <ellipse cx="112" cy="0" rx="14" ry="16" fill="#3A2E26"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="12"/>
+  <ellipse cx="118" cy="-4" rx="3.5" ry="2" fill="#FFFFFF" opacity="0.6"/>
+</svg>

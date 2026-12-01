@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- ELYMON skill icon - Burning Touch (Red Fox, passive). A dark fox paw print pressed into
+       a rising three-tongue flame: every basic attack sets the target on fire. -->
+  <defs>
+    <path id="flame" d="M 64,9 C 71,24 83,30 85,44 C 91,38 97,33 101,26 C 106,44 112,62 105,80
+      C 99,99 83,111 64,111 C 45,111 29,99 23,80 C 16,62 22,44 27,26 C 31,33 37,38 43,44
+      C 45,30 57,24 64,9 Z"/>
+    <clipPath id="flameClip"><use href="#flame"/></clipPath>
+    <path id="pad" d="M 64,71 C 77,71 89,81 89,93 C 89,103 79,107 72,105 C 68,104 66,102 64,102
+      C 62,102 60,104 56,105 C 49,107 39,103 39,93 C 39,81 51,71 64,71 Z"/>
+    <ellipse id="toe1" cx="41" cy="65" rx="7.6" ry="9.6" transform="rotate(-28 41 65)"/>
+    <ellipse id="toe2" cx="54.5" cy="52" rx="8.2" ry="10.4" transform="rotate(-9 54.5 52)"/>
+    <ellipse id="toe3" cx="73.5" cy="52" rx="8.2" ry="10.4" transform="rotate(9 73.5 52)"/>
+    <ellipse id="toe4" cx="87" cy="65" rx="7.6" ry="9.6" transform="rotate(28 87 65)"/>
+    <clipPath id="pawClip"><use href="#pad"/><use href="#toe1"/><use href="#toe2"/><use href="#toe3"/><use href="#toe4"/></clipPath>
+  </defs>
+
+  <g data-layer="flame">
+    <use href="#flame" fill="#E04A1C"/>
+    <g clip-path="url(#flameClip)">
+      <use href="#flame" fill="#FF8A2A" transform="translate(64 100) scale(0.78) translate(-64 -100)"/>
+      <use href="#flame" fill="#FFB23A" transform="translate(64 104) scale(0.55) translate(-64 -104)"/>
+      <use href="#flame" fill="#FFDA6A" transform="translate(64 108) scale(0.32) translate(-64 -108)"/>
+      <path d="M -4,84 C 30,104 90,112 132,76 L 132,132 L -4,132 Z" fill="#5A1006" fill-opacity="0.34"/>
+    </g>
+    <use href="#flame" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  </g>
+
+  <g data-layer="paw">
+    <use href="#pad" fill="#4A2218"/>
+    <use href="#toe1" fill="#4A2218"/>
+    <use href="#toe2" fill="#4A2218"/>
+    <use href="#toe3" fill="#4A2218"/>
+    <use href="#toe4" fill="#4A2218"/>
+    <g clip-path="url(#pawClip)">
+      <ellipse cx="64" cy="80" rx="18" ry="7" fill="#7A3A26"/>
+      <ellipse cx="40" cy="60" rx="5" ry="4" fill="#7A3A26"/>
+      <ellipse cx="53" cy="46" rx="5.5" ry="4.2" fill="#7A3A26"/>
+      <ellipse cx="72" cy="46" rx="5.5" ry="4.2" fill="#7A3A26"/>
+      <ellipse cx="85" cy="60" rx="5" ry="4" fill="#7A3A26"/>
+      <ellipse cx="57" cy="78" rx="5" ry="2.2" fill="#C8704A"/>
+      <path d="M 30,98 C 50,112 78,112 98,98 L 98,120 L 30,120 Z" fill="#E2552A" fill-opacity="0.55"/>
+    </g>
+    <use href="#pad" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+    <use href="#toe1" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+    <use href="#toe2" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+    <use href="#toe3" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+    <use href="#toe4" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+  </g>
+
+  <g data-layer="sparks">
+    <path d="M 104,94 Q 105.2,99.8 111,101 Q 105.2,102.2 104,108 Q 102.8,102.2 97,101 Q 102.8,99.8 104,94 Z"
+          fill="#FFF1B0" stroke="#2B1D1A" stroke-width="2.8"/>
+    <circle cx="20" cy="40" r="3" fill="#FFB23A" stroke="#2B1D1A" stroke-width="2.4"/>
+  </g>
+</svg>

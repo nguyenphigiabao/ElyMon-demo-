@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -54 146 108" data-units="4" data-pivot="10 0">
+  <!-- Wild Boar - wedge head, pink-brown snout disc, curved tusks. -->
+  <defs>
+    <path id="sil" d="M 128,0 C 128,-14 120,-22 108,-24 C 92,-28 74,-40 50,-42 C 24,-44 2,-30 2,0 C 2,30 24,44 50,42 C 74,40 92,28 108,24 C 120,22 128,14 128,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#6E4C38"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="44" cy="-40" rx="52" ry="14" fill="#563B2B"/>
+    <ellipse cx="44" cy="40" rx="52" ry="14" fill="#563B2B"/>
+    <ellipse cx="50" cy="0" rx="42" ry="16" fill="#8C6649"/>
+    <path d="M 20,0 L 76,0" stroke="#2E1E14" stroke-width="6"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="13"/>
+  <ellipse cx="124" cy="0" rx="10" ry="17" fill="#2B1D1A"/>
+  <ellipse cx="124" cy="0" rx="7" ry="14" fill="#C48E78"/>
+  <ellipse cx="126" cy="-5" rx="2.2" ry="3" fill="#5A3428"/>
+  <ellipse cx="126" cy="5" rx="2.2" ry="3" fill="#5A3428"/>
+  <path d="M 104,-22 C 116,-30 126,-36 130,-46" fill="none" stroke="#2B1D1A" stroke-width="9" stroke-linecap="round"/>
+  <path d="M 104,-22 C 116,-30 126,-36 130,-46" fill="none" stroke="#F2E8D0" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M 104,22 C 116,30 126,36 130,46" fill="none" stroke="#2B1D1A" stroke-width="9" stroke-linecap="round"/>
+  <path d="M 104,22 C 116,30 126,36 130,46" fill="none" stroke="#F2E8D0" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

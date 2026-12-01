@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -90 172 180" data-units="4" data-pivot="6 0">
+  <!-- ELYMON Red Fox B "Blaze Runner" - narrow skull, long snout, swept cheek tufts. -->
+  <defs>
+    <path id="sil" d="M 136,0 C 136,-10 128,-15 114,-18 C 98,-21 88,-29 80,-39 C 70,-52 54,-58 40,-59
+      Q 34,-71 16,-78 Q 22,-66 14,-58 C -2,-52 -12,-34 -12,0
+      C -12,34 -2,52 14,58 Q 22,66 16,78 Q 34,71 40,59
+      C 54,58 70,52 80,39 C 88,29 98,21 114,18 C 128,15 136,10 136,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#E8561F"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="26" cy="-56" rx="64" ry="22" fill="#BF3A18"/>
+    <ellipse cx="26" cy="56" rx="64" ry="22" fill="#BF3A18"/>
+    <ellipse cx="34" cy="0" rx="40" ry="24" fill="#FF7E36"/>
+    <ellipse cx="40" cy="-7" rx="16" ry="6" fill="#FFB070"/>
+    <!-- cream cheeks swept back, cream lower snout sides -->
+    <path d="M 70,-50 C 56,-64 34,-76 12,-80 L 6,-64 C 28,-60 50,-54 70,-50 Z" fill="#FFEBD2"/>
+    <path d="M 70,50 C 56,64 34,76 12,80 L 6,64 C 28,60 50,54 70,50 Z" fill="#FFEBD2"/>
+    <path d="M 140,-40 C 118,-30 102,-24 92,-14 C 89,-6 89,6 92,14 C 102,24 118,30 140,40 Z" fill="#FFEBD2"/>
+    <path d="M 74,-10 C 92,-9 110,-7 124,-4 C 127,-2 127,2 124,4 C 110,7 92,9 74,10 Z" fill="#E8561F"/>
+    <path d="M 112,-7 C 120,-6 128,-4 132,-2 L 132,2 C 128,4 120,6 112,7 Z" fill="#3A221E"/>
+    <!-- dark brow ridge gives the sly, confident look -->
+    <path d="M 46,-40 C 54,-34 58,-24 60,-12 L 52,-12 C 50,-22 46,-32 40,-38 Z" fill="#BF3A18"/>
+    <path d="M 46,40 C 54,34 58,24 60,12 L 52,12 C 50,22 46,32 40,38 Z" fill="#BF3A18"/>
+    <circle cx="106" cy="-15" r="2" fill="#CDA582"/>
+    <circle cx="110" cy="-20" r="2" fill="#CDA582"/>
+    <circle cx="106" cy="15" r="2" fill="#CDA582"/>
+    <circle cx="110" cy="20" r="2" fill="#CDA582"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="13"/>
+  <path d="M 126,-9 C 134,-10 142,-5 142,0 C 142,5 134,10 126,9 C 121,6 121,-6 126,-9 Z" fill="#2B1D1A"/>
+  <ellipse cx="133" cy="-4" rx="4" ry="2.4" fill="#FFFFFF" opacity="0.75"/>
+</svg>

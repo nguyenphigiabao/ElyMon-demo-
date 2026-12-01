@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-164 -52 216 104" data-units="4" data-pivot="0 0">
+  <!-- ELYMON Crocodile - long armoured body, double row of scutes. -->
+  <defs>
+    <path id="sil" d="M 40,0 C 40,-24 26,-38 0,-40 C -50,-44 -110,-38 -140,-24 C -150,-16 -154,-8 -154,0 C -154,8 -150,16 -140,24 C -110,38 -50,44 0,40 C 26,38 40,24 40,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#5E7A3E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-56" cy="-36" rx="100" ry="10" fill="#46602E"/>
+    <ellipse cx="-56" cy="36" rx="100" ry="10" fill="#46602E"/>
+    <ellipse cx="-56" cy="0" rx="90" ry="22" fill="#7A9650"/>
+    <ellipse cx="-136" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-136" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-120" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-120" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-104" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-104" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-88" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-88" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-72" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-72" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-56" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-56" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-40" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-40" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-24" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-24" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-8" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="-8" cy="11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="8" cy="-11" rx="8" ry="6" fill="#304420"/>
+    <ellipse cx="8" cy="11" rx="8" ry="6" fill="#304420"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="12"/>
+</svg>

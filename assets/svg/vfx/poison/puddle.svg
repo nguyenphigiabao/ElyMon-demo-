@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- ELYMON VFX - venom puddle (ground decal / Toxic Pool surface). Liquid group: dark violet rim,
+       deep lime pool, lighter surface, light crescent, reflections, violet bubble spots and two
+       satellite drops. The main body reaches ~0.9 of the half-size, so a pool drawn at its radius
+       matches the real area. -->
+  <g data-layer="rim" fill="#4E2488">
+    <path d="M 64,6 C 80,6 88,14 100,16 C 114,20 122,34 120,48 C 126,60 124,76 116,86 C 112,100 100,112 86,114
+      C 74,124 56,122 46,116 C 30,116 16,104 12,90 C 4,78 4,62 10,50 C 10,34 22,20 36,16 C 44,8 54,6 64,6 Z"/>
+    <circle cx="118" cy="106" r="6"/>
+    <circle cx="16" cy="22" r="5"/>
+  </g>
+  <g data-layer="pool">
+    <path d="M 64,12 C 78,12 86,19 98,21 C 110,25 116,37 114,49 C 119,61 118,75 111,84 C 107,97 97,107 85,109
+      C 74,117 57,116 48,110 C 33,110 21,100 17,88 C 10,77 10,63 15,52 C 16,37 26,25 38,21 C 46,14 55,12 64,12 Z" fill="#6FA82A"/>
+    <path d="M 62,22 C 84,20 104,36 104,60 C 106,84 88,102 64,100 C 40,102 22,86 24,62 C 22,38 40,22 62,22 Z" fill="#A6E04A"/>
+    <path d="M 36,48 C 44,32 64,26 82,32 C 66,34 50,40 42,54 Z" fill="#C8F070"/>
+    <path d="M 92,76 C 90,86 82,94 72,96 C 80,90 86,84 88,74 Z" fill="#8CCB3A"/>
+    <ellipse cx="52" cy="40" rx="10" ry="3.4" fill="#FFFFFF" transform="rotate(-25 52 40)"/>
+    <ellipse cx="80" cy="38" rx="4" ry="1.8" fill="#FFFFFF" transform="rotate(-10 80 38)"/>
+    <circle cx="78" cy="74" r="5" fill="#7A3FC0"/>
+    <circle cx="50" cy="82" r="3.4" fill="#7A3FC0"/>
+    <circle cx="92" cy="58" r="2.6" fill="#A774E0"/>
+    <circle cx="66" cy="64" r="4" fill="#C8F070"/>
+    <circle cx="118" cy="106" r="3" fill="#A6E04A"/>
+    <circle cx="16" cy="22" r="2.4" fill="#A6E04A"/>
+  </g>
+</svg>

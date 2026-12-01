@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-330 -30 186 60" data-units="4" data-pivot="-148 0">
+  <!-- Crocodile - long heavy tail with a scute ridge. -->
+  <defs>
+    <path id="sil" d="M -146,-22 C -190,-20 -250,-14 -300,-6 C -310,-4 -314,-2 -314,0 C -314,2 -310,4 -300,6 C -250,14 -190,20 -146,22 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#5E7A3E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-220" cy="-12" rx="80" ry="6" fill="#46602E"/>
+    <ellipse cx="-220" cy="12" rx="80" ry="6" fill="#46602E"/>
+    <ellipse cx="-168" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-186" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-204" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-222" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-240" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-258" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-276" cy="0" rx="7" ry="5" fill="#304420"/>
+    <ellipse cx="-294" cy="0" rx="7" ry="5" fill="#304420"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="11"/>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-150 -84 200 168" data-units="4" data-pivot="0 0">
+  <!-- ELYMON Polar Bear - massive round body, shoulder hump, shaggy flanks. -->
+  <defs>
+    <path id="sil" d="M 40,0 C 40,-44 18,-70 -26,-74 C -80,-78 -124,-56 -136,-22 C -140,-10 -140,10 -136,22 C -124,56 -80,78 -26,74 C 18,70 40,44 40,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#EEE9DC"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-50" cy="-66" rx="104" ry="24" fill="#D3CBB8"/>
+    <ellipse cx="-50" cy="66" rx="104" ry="24" fill="#D3CBB8"/>
+    <ellipse cx="-54" cy="-78" rx="94" ry="10" fill="#A69C88"/>
+    <ellipse cx="-54" cy="78" rx="94" ry="10" fill="#A69C88"/>
+    <ellipse cx="-4" cy="0" rx="40" ry="34" fill="#FAF8F2"/>
+    <ellipse cx="-70" cy="0" rx="56" ry="22" fill="#FAF8F2" opacity="0.6"/>
+    <ellipse cx="-8" cy="-6" rx="18" ry="7" fill="#E6DFCF" opacity="0.8"/>
+    <path d="M -20,-40 q -6,-4 -12,0 M -20,40 q -6,4 -12,0" fill="none" stroke="#A69C88" stroke-width="3"/>
+    <path d="M -58,-50 q -6,-4 -12,0 M -58,50 q -6,4 -12,0" fill="none" stroke="#A69C88" stroke-width="3"/>
+    <path d="M -96,-44 q -6,-4 -12,0 M -96,44 q -6,4 -12,0" fill="none" stroke="#A69C88" stroke-width="3"/>
+    <path d="M -40,-22 q -6,-4 -12,0 M -40,22 q -6,4 -12,0" fill="none" stroke="#A69C88" stroke-width="3"/>
+    <path d="M -80,-26 q -6,-4 -12,0 M -80,26 q -6,4 -12,0" fill="none" stroke="#A69C88" stroke-width="3"/>
+    <ellipse cx="30" cy="0" rx="18" ry="50" fill="#A69C88" opacity="0.45"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="13"/>
+</svg>

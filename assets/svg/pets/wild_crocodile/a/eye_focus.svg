@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 -48 52 52" data-units="4" data-pivot="40 -22">
+  <!-- Crocodile - left eye, alarmed / angry: lowered lid, narrow pupil. -->
+  <ellipse cx="40" cy="-22" rx="10.0" ry="8.5" fill="#2B1D1A"/>
+  <ellipse cx="41.5" cy="-22" rx="6.0" ry="5.0" fill="#B8C23A"/>
+  <ellipse cx="44" cy="-22" rx="3.36" ry="1.44" fill="#2B1D1A"/>
+  <path d="M 18,-36.0 L 39,-28.0 Q 35,-22 39,-16.0 L 18,-8.0 Z" fill="#46602E"/>
+  <path d="M 39,-29.0 Q 35,-22 40,-15.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="48" cy="-17" r="2" fill="#FFFFFF"/>
+</svg>

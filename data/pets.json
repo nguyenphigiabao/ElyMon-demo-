@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "pets": [
+    {
+      "id": "red_fox",
+      "name": "Red Fox",
+      "element": "Fire",
+      "role": "Damage / Burn",
+      "description": "A quick, fiery fox that sets its targets ablaze.",
+      "starter": true,
+      "price": 0,
+      "radius": 27,
+      "stats": { "hp": 110, "atk": 18, "def": 8, "moveSpeed": 230, "attackSpeed": 1.2, "attackRange": 180, "heal": 1, "control": 3 },
+      "mythical": {
+        "id": "phoenix", "name": "Phoenix", "element": "Magma",
+        "stats": { "hp": 950, "atk": 145, "def": 45, "moveSpeed": 270, "attackSpeed": 1.5, "attackRange": 250, "heal": 3, "control": 6 }
+      },
+      "basicAttack": "flame_shot",
+      "passive": "burning_touch",
+      "skills": { "Q": "fireball", "E": "flame_wave", "F": "blazing_dash", "R": "inferno" }
+    },
+    {
+      "id": "snowy_owl",
+      "name": "Snowy Owl",
+      "element": "Ice",
+      "role": "Crowd Control",
+      "description": "A calm owl that slows and freezes anything in its sight.",
+      "starter": true,
+      "price": 0,
+      "radius": 29,
+      "stats": { "hp": 100, "atk": 13, "def": 7, "moveSpeed": 210, "attackSpeed": 1.0, "attackRange": 240, "heal": 1, "control": 10 },
+      "mythical": {
+        "id": "frost_dragon", "name": "Frost Dragon", "element": "Glacial",
+        "stats": { "hp": 900, "atk": 110, "def": 45, "moveSpeed": 240, "attackSpeed": 1.2, "attackRange": 320, "heal": 1, "control": 15 }
+      },
+      "basicAttack": "frost_feather",
+      "passive": "chilling_touch",
+      "skills": { "Q": "ice_shard", "E": "frost_wind", "F": "frozen_field", "R": "glacial_bloom" }
+    },
+    {
+      "id": "otter",
+      "name": "Otter",
+      "element": "Water",
+      "role": "Healing / Support",
+      "description": "A playful water spirit that heals and protects its partner.",
+      "starter": true,
+      "price": 0,
+      "radius": 26,
+      "stats": { "hp": 120, "atk": 8, "def": 10, "moveSpeed": 220, "attackSpeed": 1.0, "attackRange": 180, "heal": 10, "control": 4 },
+      "mythical": {
+        "id": "leviathan", "name": "Leviathan", "element": "Tidal",
+        "stats": { "hp": 1200, "atk": 65, "def": 75, "moveSpeed": 260, "attackSpeed": 1.2, "attackRange": 260, "heal": 15, "control": 8 }
+      },
+      "basicAttack": "water_bubble",
+      "passive": "healing_spring",
+      "skills": { "Q": "aqua_shot", "E": "healing_wave", "F": "bubble_shield", "R": "tidal_surge" }
+    },
+    {
+      "id": "pangolin",
+      "name": "Pangolin",
+      "element": "Earth",
+      "role": "Tank / Farming",
+      "description": "An armored roller that shields its partner and shakes the ground.",
+      "starter": true,
+      "price": 0,
+      "radius": 28,
+      "stats": { "hp": 200, "atk": 12, "def": 25, "moveSpeed": 160, "attackSpeed": 0.8, "attackRange": 100, "heal": 3, "control": 7 },
+      "mythical": {
+        "id": "behemoth", "name": "Behemoth", "element": "Quake",
+        "stats": { "hp": 1800, "atk": 115, "def": 145, "moveSpeed": 190, "attackSpeed": 1.0, "attackRange": 160, "heal": 4, "control": 12 }
+      },
+      "basicAttack": "stone_toss",
+      "passive": "stone_scales",
+      "skills": { "Q": "boulder_shot", "E": "earth_armor", "F": "seismic_pulse", "R": "earthen_rupture" }
+    },
+    {
+      "id": "cheetah",
+      "name": "Cheetah",
+      "element": "Lightning",
+      "role": "Mobility / Burst",
+      "description": "A lightning-fast hunter that dashes in and strikes in bursts.",
+      "starter": true,
+      "price": 0,
+      "radius": 27,
+      "stats": { "hp": 100, "atk": 17, "def": 6, "moveSpeed": 320, "attackSpeed": 1.8, "attackRange": 60, "heal": 1, "control": 6 },
+      "mythical": {
+        "id": "raiju", "name": "Raiju", "element": "Thunder",
+        "stats": { "hp": 850, "atk": 155, "def": 35, "moveSpeed": 380, "attackSpeed": 2.3, "attackRange": 85, "heal": 1, "control": 10 }
+      },
+      "basicAttack": "electric_claw",
+      "passive": "lightning_speed",
+      "skills": { "Q": "thunder_dash", "E": "chain_lightning", "F": "overcharge", "R": "thunderstorm" }
+    },
+    {
+      "id": "cobra",
+      "name": "Cobra",
+      "element": "Poison",
+      "role": "Damage over Time / Debuff",
+      "description": "A hooded serpent whose venom weakens and slowly wears enemies down.",
+      "starter": true,
+      "price": 0,
+      "radius": 30,
+      "stats": { "hp": 100, "atk": 16, "def": 7, "moveSpeed": 210, "attackSpeed": 1.1, "attackRange": 200, "heal": 1, "control": 8 },
+      "mythical": {
+        "id": "hydra", "name": "Hydra", "element": "Blight",
+        "stats": { "hp": 950, "atk": 150, "def": 45, "moveSpeed": 245, "attackSpeed": 1.5, "attackRange": 280, "heal": 1, "control": 13 }
+      },
+      "basicAttack": "venom_shot",
+      "passive": "toxic_touch",
+      "skills": { "Q": "poison_orb", "E": "toxic_pool", "F": "venom_curse", "R": "petrifying_venom" }
+    }
+  ]
+}

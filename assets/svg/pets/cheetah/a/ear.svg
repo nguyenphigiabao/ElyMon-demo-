@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -64 40 36" data-units="4" data-pivot="18 -38">
+  <!-- Cheetah - small round left ear, dark back, electric inner glow (right ear mirrored). -->
+  <defs>
+    <path id="sil" d="M 28,-40 C 28,-52 18,-58 8,-56 C 2,-54 0,-46 4,-40 C 8,-34 26,-32 28,-40 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#F2BE4E"/>
+  <g clip-path="url(#clip)">
+    <path d="M -4,-60 C 10,-58 20,-52 26,-44 L -4,-30 Z" fill="#3A2A20"/>
+    <ellipse cx="16" cy="-44" rx="6" ry="5" fill="#9AEBFF"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>

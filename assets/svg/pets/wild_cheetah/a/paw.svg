@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-26 -20 52 40" data-units="4" data-pivot="0 0">
+  <!-- Cheetah - narrow golden running paw. -->
+  <defs>
+    <path id="sil" d="M -14,0 C -14,-9 -6,-12 3,-11 C 10,-12 16,-9 17,-5 C 20,-3 20,3 17,5 C 16,9 10,12 3,11 C -6,12 -14,9 -14,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#F2BE4E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-2" cy="7" rx="14" ry="5" fill="#D69A30"/>
+    <path d="M 9,-4 Q 13,-3 17,-4 M 9,4 Q 13,3 17,4" fill="none" stroke="#9A6A20" stroke-width="2.2"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>

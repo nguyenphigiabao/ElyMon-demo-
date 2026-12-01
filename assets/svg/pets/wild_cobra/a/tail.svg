@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-170 -22 96 44" data-units="4" data-pivot="-86 0">
+  <!-- Cobra - tail tip slipping out from under the coil, ending in a glowing lime point. -->
+  <defs>
+    <path id="sil" d="M -80,0 C -80,-10 -90,-14 -104,-13 C -124,-11 -144,-6 -158,-2 C -162,-1 -162,1 -158,2
+      C -144,6 -124,11 -104,13 C -90,14 -80,10 -80,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#6A5A30"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-110" cy="0" rx="34" ry="5" fill="#A89058"/>
+    <path d="M -140,-20 L -170,-20 L -170,20 L -140,20 Z" fill="#D8C48A"/>
+    <path d="M -108,-6 L -116,0 L -108,6 M -126,-5 L -132,0 L -126,5" fill="none" stroke="#D8C48A" stroke-width="3"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="10"/>
+</svg>
