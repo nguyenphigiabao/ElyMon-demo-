@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 -50 52 52" data-units="4" data-pivot="64 -24">
+  <!-- Snow Wolf - left eye, open. -->
+  <path d="M 58,-35.0 Q 52,-43.0 44,-43.0" fill="none" stroke="#2B1D1A" stroke-width="4"/>
+  <ellipse cx="64" cy="-24" rx="15.0" ry="13.5" fill="#2B1D1A"/>
+  <ellipse cx="65.5" cy="-24" rx="11.0" ry="10.0" fill="#6FB8E0"/>
+  <ellipse cx="61" cy="-24" rx="5.8500000000000005" ry="8.450000000000001" fill="#B8E4F8"/>
+  <ellipse cx="67" cy="-24" rx="5.46" ry="5.2" fill="#2B1D1A"/>
+  <ellipse cx="58" cy="-29" rx="4.42" ry="3.7699999999999996" fill="#FFFFFF"/>
+  <circle cx="72" cy="-19" r="2.2" fill="#FFFFFF"/>
+</svg>

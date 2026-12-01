@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 -38 52 52" data-units="4" data-pivot="86 -12">
+  <!-- Sea Turtle - left eye, alarmed / angry: lowered lid, narrow pupil. -->
+  <ellipse cx="86" cy="-12" rx="8.0" ry="6.5" fill="#2B1D1A"/>
+  <ellipse cx="87.5" cy="-12" rx="4.0" ry="3.0" fill="#2A1E12"/>
+  <ellipse cx="90" cy="-12" rx="2.52" ry="1.08" fill="#0E0804"/>
+  <path d="M 64,-24.0 L 85,-16.0 Q 81,-12 85,-8.0 L 64,0.0 Z" fill="#2A1E12"/>
+  <path d="M 85,-17.0 Q 81,-12 86,-7.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="94" cy="-7" r="2" fill="#FFFFFF"/>
+</svg>

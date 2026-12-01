@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-34 -30 74 60" data-units="4" data-pivot="0 0">
+  <!-- Bear - heavy paw with pale claws. -->
+  <defs>
+    <path id="sil" d="M -20.7,0 C -20.7,-16.099999999999998 -6.8999999999999995,-19.549999999999997 5.75,-18.4 C 14.95,-19.549999999999997 23.0,-14.95 25.299999999999997,-8.049999999999999 C 28.749999999999996,-3.4499999999999997 28.749999999999996,3.4499999999999997 25.299999999999997,8.049999999999999 C 23.0,14.95 14.95,19.549999999999997 5.75,18.4 C -6.8999999999999995,19.549999999999997 -20.7,16.099999999999998 -20.7,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#573925"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-4.6" cy="-5.75" rx="10.35" ry="4.6" fill="#FFFFFF" opacity="0.16"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+  <path d="M 23.0,-10.35 L 34.5,-12.937499999999998" stroke="#2B1D1A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 23.0,-10.35 L 33.349999999999994,-12.937499999999998" stroke="#EDE2CC" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 23.0,0.0 L 34.5,0.0" stroke="#2B1D1A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 23.0,0.0 L 33.349999999999994,0.0" stroke="#EDE2CC" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 23.0,10.35 L 34.5,12.937499999999998" stroke="#2B1D1A" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 23.0,10.35 L 33.349999999999994,12.937499999999998" stroke="#EDE2CC" stroke-width="3" stroke-linecap="round"/>
+</svg>

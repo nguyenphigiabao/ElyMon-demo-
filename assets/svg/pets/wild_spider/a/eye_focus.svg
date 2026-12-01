@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 -34 52 52" data-units="4" data-pivot="52 -8">
+  <!-- Spider - left eye, alarmed / angry: lowered lid, narrow pupil. -->
+  <ellipse cx="52" cy="-8" rx="8.0" ry="6.5" fill="#2B1D1A"/>
+  <ellipse cx="53.5" cy="-8" rx="4.0" ry="3.0" fill="#C0303A"/>
+  <ellipse cx="56" cy="-8" rx="2.52" ry="1.08" fill="#2B0A0E"/>
+  <path d="M 30,-20.0 L 51,-12.0 Q 47,-8 51,-4.0 L 30,4.0 Z" fill="#C0303A"/>
+  <path d="M 51,-13.0 Q 47,-8 52,-3.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+  <circle cx="60" cy="-3" r="2" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- ELYMON VFX - dust puff: low, wide cloud (earth group dust, footfalls). Two warm tones. -->
+  <defs>
+    <path id="puff" d="M 14,86 C 6,74 18,62 30,66 C 32,52 52,48 60,58 C 68,46 92,48 96,62 C 110,58 122,70 116,82
+      C 120,94 104,100 94,96 C 84,104 64,104 58,98 C 46,104 22,100 14,86 Z"/>
+    <clipPath id="clip"><use href="#puff"/></clipPath>
+  </defs>
+  <use href="#puff" fill="#EADCC6"/>
+  <g clip-path="url(#clip)">
+    <path d="M 0,84 C 40,96 90,98 128,80 L 128,128 L 0,128 Z" fill="#C2AE90"/>
+    <ellipse cx="56" cy="64" rx="12" ry="5" fill="#FFF6E6"/>
+  </g>
+</svg>

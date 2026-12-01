@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 -40 40 40" data-units="4" data-pivot="58 -20">
+  <!-- Cheetah - left eye, focused: hunter's narrowed eye. -->
+  <ellipse cx="58" cy="-20" rx="13.5" ry="12.5" fill="#2B1D1A"/>
+  <ellipse cx="59" cy="-20" rx="10.2" ry="9.6" fill="#4FC8FF"/>
+  <ellipse cx="61" cy="-20" rx="4.2" ry="2.6" fill="#0E1E2E"/>
+  <path d="M 40,-36 L 56,-31 Q 52,-20 56,-9 L 40,-4 Z" fill="#F2BE4E"/>
+  <path d="M 56,-32 Q 52,-20 57,-8" fill="none" stroke="#2B1D1A" stroke-width="4.5"/>
+  <circle cx="64.5" cy="-15.5" r="1.6" fill="#FFFFFF"/>
+</svg>

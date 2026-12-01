@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -66 60 52" data-units="4" data-pivot="20 -34">
+  <!-- Hyena - big round ear, dark rim. -->
+  <defs>
+    <path id="sil" d="M 30,-30 C 30,-46 20,-60 6,-60 C -6,-60 -10,-48 -6,-38 C -2,-30 8,-24 18,-24 C 26,-24 30,-26 30,-30 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#B89E6E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="10" cy="-42" rx="9" ry="10" fill="#E2D2B0"/>
+    <path d="M -12,-50 C -6,-66 14,-70 28,-58 L 34,-70 L -16,-70 Z" fill="#4A3828"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>

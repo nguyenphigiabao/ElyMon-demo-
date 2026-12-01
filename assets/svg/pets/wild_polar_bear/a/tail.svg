@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-170 -22 50 44" data-units="4" data-pivot="-136 0">
+  <!-- Polar Bear - short stub tail. -->
+  <defs>
+    <path id="sil" d="M -134,0 C -134,-10 -142,-16 -152,-15 C -160,-14 -165,-8 -165,0 C -165,8 -160,14 -152,15 C -142,16 -134,10 -134,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#D3CBB8"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-154" cy="4" rx="7" ry="6" fill="#A69C88"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="8"/>
+</svg>

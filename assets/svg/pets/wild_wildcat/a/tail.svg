@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-268 -24 150 48" data-units="4" data-pivot="-128 0">
+  <!-- Wildcat - long tail, dark rings, black tip. -->
+  <defs>
+    <path id="sil" d="M -126,-6 C -170,-10 -214,-10 -248,-8 C -258,-6 -262,-3 -262,0 C -262,3 -258,6 -248,8 C -214,10 -170,10 -126,6 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#A8906E"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-190" cy="-5" rx="64" ry="3" fill="#C4AE8C"/>
+    <path d="M -150,-14 L -156,14 L -163,14 L -157,-14 Z" fill="#4A3A2A"/>
+    <path d="M -174,-14 L -180,14 L -187,14 L -181,-14 Z" fill="#4A3A2A"/>
+    <path d="M -198,-14 L -204,14 L -211,14 L -205,-14 Z" fill="#4A3A2A"/>
+    <path d="M -222,-14 L -228,14 L -235,14 L -229,-14 Z" fill="#4A3A2A"/>
+    <path d="M -246,-14 L -252,14 L -259,14 L -253,-14 Z" fill="#4A3A2A"/>
+    <path d="M -236,-14 L -270,-14 L -270,14 L -236,14 Z" fill="#4A3A2A"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="9"/>
+</svg>

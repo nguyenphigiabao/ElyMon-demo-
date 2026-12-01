@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-176 -56 220 112" data-units="4" data-pivot="0 0">
+  <!-- ELYMON Deer - long tan body, darker spine, white rump patch. -->
+  <defs>
+    <path id="sil" d="M 34,0 C 34,-26 22,-42 -10,-44 C -60,-46 -120,-42 -148,-30 C -162,-22 -168,-10 -168,0 C -168,10 -162,22 -148,30 C -120,42 -60,46 -10,44 C 22,42 34,26 34,0 Z"/>
+    <clipPath id="clip"><use href="#sil"/></clipPath>
+  </defs>
+  <use href="#sil" fill="#C48A52"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="-66" cy="-42" rx="110" ry="15" fill="#A06A3C"/>
+    <ellipse cx="-66" cy="42" rx="110" ry="15" fill="#A06A3C"/>
+    <ellipse cx="-70" cy="-50" rx="100" ry="6" fill="#7A4E2A"/>
+    <ellipse cx="-70" cy="50" rx="100" ry="6" fill="#7A4E2A"/>
+    <ellipse cx="-62" cy="0" rx="92" ry="12" fill="#DEAE78"/>
+    <ellipse cx="-62" cy="0" rx="88" ry="4" fill="#8E5C32" opacity="0.6"/>
+    <ellipse cx="-160" cy="0" rx="18" ry="26" fill="#F2E2C8"/>
+    <ellipse cx="24" cy="0" rx="18" ry="34" fill="#7A4E2A" opacity="0.4"/>
+  </g>
+  <use href="#sil" fill="none" stroke="#2B1D1A" stroke-width="13"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- ELYMON VFX - rock chip (solid group: cel shading + ink). Neutral grey-beige so the tint
+       turns it into stone, earth or ice chips. -->
+  <defs>
+    <polygon id="chip" points="14,20 34,10 52,22 54,40 36,54 14,46 8,32"/>
+    <clipPath id="clip"><use href="#chip"/></clipPath>
+  </defs>
+  <use href="#chip" fill="#C8C2B8"/>
+  <g clip-path="url(#clip)">
+    <polygon points="14,20 34,10 52,22 32,28 12,30" fill="#ECE8E0"/>
+    <polygon points="52,22 54,40 36,54 32,28" fill="#8E887E"/>
+  </g>
+  <use href="#chip" fill="none" stroke="#2B1D1A" stroke-width="5"/>
+</svg>
