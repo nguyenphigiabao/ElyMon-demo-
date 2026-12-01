@@ -134,6 +134,12 @@ void Player::SetLevel(int level) {
     ApplyLevelStats(previousMaxHp);
 }
 
+void Player::RestoreProgress(int level, int experience, float hp, bool dead) {
+    SetLevel(level);
+    experience_ = IsMaxLevel() ? 0 : std::clamp(experience, 0, std::max(0, ExperienceToNextLevel() - 1));
+    hp_ = dead ? 0.0f : Clamp(std::isfinite(hp) ? hp : MaxHp(), 1.0f, MaxHp());
+}
+
 void Player::ApplyLevelStats(float previousMaxHp) {
     // Keep the same share of health when Max HP changes (never drop below 1 or above max).
     const float ratio = previousMaxHp > 0.0f ? hp_ / previousMaxHp : 1.0f;

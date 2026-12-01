@@ -12,14 +12,15 @@ class InputManager;
 // by the phases that implement them.
 class PauseMenu {
 public:
-    enum class Action { None, Resume, Crafting, Settings, MainMenu };
+    enum class Action { None, Resume, Save, Crafting, Settings, SaveAndMenu };
 
     void Reset() { focus_ = 0; }
-    Action Draw(ui::Context& ctx, const InputManager& input);
+    // `canSave` false: Save Game is locked and the last entry is a plain "Main Menu".
+    Action Draw(ui::Context& ctx, const InputManager& input, bool canSave);
 
 private:
     int focus_ = 0;
-    std::array<ui::ButtonAnim, 4> anims_{};
+    std::array<ui::ButtonAnim, 5> anims_{};
 };
 
 }  // namespace elymon

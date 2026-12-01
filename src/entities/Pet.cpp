@@ -126,6 +126,23 @@ void Pet::SetLevel(int level) {
 // ---------------------------------------------------------------------------
 // Skill points
 // ---------------------------------------------------------------------------
+int Pet::RestoreProgress(int experience, const std::array<int, kSkillSlotCount>& ranks, float hp, float knockedOutFor) {
+    experience_ = IsMaxLevel() ? 0 : std::clamp(experience, 0, std::max(0, ExperienceToNextLevel() - 1));
+    ranks_.fill(0);
+    int dropped = 0;
+    for (int i = 0; i < kSkillSlotCount; ++i) {
+        for (int r = 0; r < ranks[static_cast<std::size_t>(i)]; ++r) {
+            if (!Upgrade(static_cast<SkillSlot>(i))) ++dropped;
+        }
+    }
+    if (knockedOutFor > 0.0f) {
+        KnockOut(knockedOutFor);
+    } else {
+        hp_ = Clamp(std::isfinite(hp) ? hp : MaxHp(), 1.0f, MaxHp());
+    }
+    return dropped;
+}
+
 int Pet::MaxRank(SkillSlot slot) const { return rules_.MaxRank(static_cast<int>(slot)); }
 
 int Pet::SkillPointsEarned() const {

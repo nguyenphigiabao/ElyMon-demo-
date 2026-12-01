@@ -38,6 +38,9 @@ namespace {
 //   --bench-frames <n>        quit after n frames and print the profile (works outside the Lab too)
 //   --bench-seconds <s>       quit after s seconds of measuring (after the 120-frame warm-up)
 //   --lab-period <s>          repeat the --lab-cast keys every s seconds (same load capped or not)
+//   --save-dir <dir>          Demo Save System: use this save folder (dev runs only save with it)
+//   --continue                start by loading the save (Main Menu > Continue)
+//   --save-at-frame <n>       save the run at frame n;  --autosave-seconds <s> auto-save period
 //   --window <w> <h>          start with that window size (UI checks; never below the minimum)
 //   --monitor laptop|primary|N  open the window on that screen (extended desktops; laptop = built-in panel)
 //   --bench-uncapped          no VSync / FPS cap while benchmarking
@@ -144,6 +147,18 @@ elymon::LaunchOptions ParseArgs(int argc, char** argv) {
             options.openInventory = true;
         } else if (arg == "--sample-items") {
             options.giveSample = 1;
+        } else if (arg == "--save-dir" && hasValue) {
+            options.saveDir = argv[++i];
+        } else if (arg == "--open-pause") {
+            options.openPause = true;
+        } else if (arg == "--confirm-new-game") {
+            options.openNewGameConfirm = true;
+        } else if (arg == "--continue") {
+            options.continueGame = true;
+        } else if (arg == "--save-at-frame" && hasValue) {
+            options.saveAtFrame = std::atoi(argv[++i]);
+        } else if (arg == "--autosave-seconds" && hasValue) {
+            options.autosaveSeconds = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--open-map") {
             options.openMap = true;
         } else if (arg == "--rotation-interval" && hasValue) {

@@ -127,6 +127,9 @@ Game::Game(GameConfig config, LaunchOptions options)
     startupMs_ = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     TraceLog(LOG_INFO, "STARTUP: total %.1f ms (after the window opened), %d sprites, %d textures %.1f MB",
              startupMs_, assets_.SpriteCount(), assets_.TextureCount(), assets_.TextureBytes() / (1024.0 * 1024.0));
+    // Demo Save System: one slot in %LOCALAPPDATA%/ELYMON (or --save-dir).
+    saves_.SetDirectory(options_.saveDir.empty() ? SaveManager::DefaultDirectory() : std::filesystem::path(options_.saveDir));
+    TraceLog(LOG_INFO, "SAVE: folder '%s' (saving %s)", saves_.Directory().u8string().c_str(), SavingAllowed() ? "on" : "off for this dev run");
     galleryActive_ = options_.gallery;
     if (options_.starterSelect && !galleryActive_) {
         starterSelect_.Reset();
@@ -201,6 +204,12 @@ Game::Game(GameConfig config, LaunchOptions options)
             states_.Push(GameState::Crafting);
         }
     }
+    if (options_.continueGame && !galleryActive_) ContinueGame();
+    if (options_.openPause && states_.Current() == GameState::Playing) {
+        pauseMenu_.Reset();
+        states_.Push(GameState::Paused);
+    }
+    if (options_.openNewGameConfirm && states_.Current() == GameState::MainMenu) mainMenu_.OpenNewGameConfirm();
     if (options_.vfxLab && !galleryActive_) SetUpVfxLab(options_.vfxLabPet);
     if (options_.openSettings && !galleryActive_) {
         settingsMenu_.Reset();
@@ -521,6 +530,8 @@ int Game::Run() {
     }
     if (memFile != nullptr) std::fclose(memFile);
     SaveSettingsNow();
+    // Closing the window during a run keeps the progress (the next Continue starts here).
+    if (states_.Contains(GameState::Playing)) SaveGameNow(false);
     return 0;
 }
 
@@ -676,6 +687,11 @@ void Game::Update(float dt) {
             break;
     }
 
+    // Auto-save on world time (Pause, menus and the Death Screen stop it).
+    if (states_.Current() == GameState::Playing && !labActive_ && SavingAllowed()) {
+        autosaveTimer_ += dt;
+        if (autosaveTimer_ >= (options_.autosaveSeconds > 0.0f ? options_.autosaveSeconds : kAutosaveSeconds)) SaveGameNow(false);
+    }
     if (!states_.Contains(GameState::Playing)) UpdateMenuCamera(dt);
     if (states_.Current() == GameState::Playing) hintTimer_ = std::max(0.0f, hintTimer_ - dt);
     fade_ = std::max(0.0f, fade_ - dt * 2.5f);
@@ -754,6 +770,7 @@ void Game::UpdateGameplay(float dt) {
     // --rotate-at-frame N: start a biome shift at that frame (screenshots of the transition).
     if (options_.rotateAtFrame >= 0 && frameIndex_ == options_.rotateAtFrame) session_.DevForceShift(world_);
     if (options_.dieAtFrame >= 0 && frameIndex_ == options_.dieAtFrame) session_.DevKillPlayer(true);
+    if (options_.saveAtFrame >= 0 && frameIndex_ == options_.saveAtFrame) SaveGameNow(true);
     if (session_.PlayerDead() && states_.Current() == GameState::Playing) {
         // Phase 4B: the world stops under the Death Screen (simulation and world sounds).
         session_.CancelAim();
@@ -765,6 +782,8 @@ void Game::UpdateGameplay(float dt) {
         p.volume = 0.9f;
         p.pitchJitter = 0.0f;
         audio_.Play("ui/death", p);
+        // Saved right after the death penalty: quitting now and loading never brings the lost items back.
+        SaveGameNow(false);
     }
     camera_.Update(dt, session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
 }
@@ -917,8 +936,9 @@ void Game::Render(float dt) {
 
     switch (states_.Current()) {
         case GameState::MainMenu: {
-            const MainMenu::Action action = mainMenu_.Draw(ctx, input_, /*hasSaveGame=*/false);
+            const MainMenu::Action action = mainMenu_.Draw(ctx, input_, SavingAllowed() && saves_.HasSave());
             if (action == MainMenu::Action::NewGame) pending_ = Command::NewGame;
+            if (action == MainMenu::Action::Continue) pending_ = Command::Continue;
             if (action == MainMenu::Action::Settings) pending_ = Command::OpenSettings;
             if (action == MainMenu::Action::Exit) pending_ = Command::Quit;
             break;
@@ -930,11 +950,12 @@ void Game::Render(float dt) {
             break;
         }
         case GameState::Paused: {
-            const PauseMenu::Action action = pauseMenu_.Draw(ctx, input_);
+            const PauseMenu::Action action = pauseMenu_.Draw(ctx, input_, SavingAllowed());
             if (action == PauseMenu::Action::Resume) pending_ = Command::CloseOverlay;
             if (action == PauseMenu::Action::Crafting) pending_ = Command::OpenCrafting;
             if (action == PauseMenu::Action::Settings) pending_ = Command::OpenSettings;
-            if (action == PauseMenu::Action::MainMenu) pending_ = Command::ToMainMenu;
+            if (action == PauseMenu::Action::Save) pending_ = Command::SaveGame;
+            if (action == PauseMenu::Action::SaveAndMenu) pending_ = SavingAllowed() ? Command::SaveAndMenu : Command::ToMainMenu;
             break;
         }
         case GameState::Settings: {
@@ -973,8 +994,9 @@ void Game::Render(float dt) {
             break;
         }
         case GameState::Dead: {
-            const DeathScreen::Action action = deathScreen_.Draw(ctx, input_, session_);
+            const DeathScreen::Action action = deathScreen_.Draw(ctx, input_, session_, SavingAllowed());
             if (action == DeathScreen::Action::Respawn) pending_ = Command::Respawn;
+            if (action == DeathScreen::Action::SaveAndQuit) pending_ = Command::SaveAndMenu;
             break;
         }
         case GameState::Playing:
@@ -1041,6 +1063,17 @@ void Game::ExecuteCommand() {
             audio_.Play("ui/respawn", p);
             break;
         }
+        case Command::SaveGame: SaveGameNow(true); break;
+        case Command::SaveAndMenu:
+            if (!SaveGameNow(true)) break;  // a failed save keeps the player in the run (message shown)
+            session_.SilenceWorld();
+            inventoryOpen_ = false;
+            buildMode_ = BuildMode::Closed;
+            states_.Reset(GameState::MainMenu);
+            mainMenu_.ResetIntro();
+            fade_ = 1.0f;
+            break;
+        case Command::Continue: ContinueGame(); break;
         case Command::ToggleFullscreen: window_.ToggleFullscreen(); break;
         case Command::Quit: quit_ = true; break;
     }
@@ -1056,6 +1089,98 @@ void Game::StartNewGame(const std::string& petId, const std::string& playerName)
     hintTimer_ = config_.ui.controlsHintSeconds;
     fade_ = 1.0f;
     states_.Reset(GameState::Playing);
+    autosaveTimer_ = 0.0f;
+    SaveGameNow(false);  // the new run replaces the old save at once (the old one stays as the backup)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Demo Save System (docs/SAVE_SYSTEM.md): one slot, auto-save every 60 s of play, Save Game and
+// Save & Return to Menu (Pause, Death Screen), Continue (Main Menu), a save right after death.
+// ---------------------------------------------------------------------------------------------
+bool Game::SavingAllowed() const {
+    if (labActive_ || galleryActive_) return false;
+    if (!options_.saveDir.empty()) return true;  // test runs with their own folder
+    // Dev / automatic runs are throw-away: they never overwrite the player's save.
+    const bool devRun = !options_.quickstartPet.empty() || options_.vfxLab || !options_.screenshotPath.empty() ||
+                        options_.benchFrames > 0 || options_.benchSeconds > 0.0f;
+    return !devRun;
+}
+
+bool Game::SaveGameNow(bool announce) {
+    if (!SavingAllowed() || !states_.Contains(GameState::Playing)) return false;
+    autosaveTimer_ = 0.0f;
+    std::string error;
+    const bool ok = saves_.Write(session_.CaptureSave(world_), &error);
+    if (ok) {
+        TraceLog(LOG_INFO, "SAVE: game saved to '%s'", saves_.SavePath().u8string().c_str());
+        if (announce) session_.Notifications().Push("Game saved.", Color{170, 230, 160, 255}, 2.5f);
+    } else {
+        TraceLog(LOG_WARNING, "SAVE: failed - %s", error.c_str());
+        session_.Notifications().Push("Save failed: " + error, Color{255, 150, 120, 255}, 6.0f);
+    }
+    return ok;
+}
+
+bool Game::ApplyLoadedSave(const nlohmann::json& data, std::string* error) {
+    const std::uint32_t seed = GameSession::SavedWorldSeed(data);
+    if (seed == 0u) {
+        if (error != nullptr) *error = "the save has no world seed";
+        return false;
+    }
+    if (seed != world_.Config().seed) {
+        // The world comes from its seed: rebuild it (terrain, props, minimap) before the run is restored.
+        TraceLog(LOG_INFO, "SAVE: world seed %u differs from %u, regenerating", seed, world_.Config().seed);
+        config_.world.seed = seed;
+        world_.Generate(config_.world);
+        session_.Init(config_, equipmentConfig_, &pets_, world_, &audio_);
+        worldRenderer_.InitTerrain(world_, config_.world.terrain);
+        minimap_.Init(world_, config_.world.terrain);
+        mapRevision_ = world_.ShiftRevision();
+    }
+    return session_.RestoreSave(data, world_, error);
+}
+
+void Game::ContinueGame() {
+    if (!SavingAllowed()) return;
+    SaveManager::LoadResult result = saves_.Load();
+    if (!result.Loaded()) {
+        TraceLog(LOG_WARNING, "SAVE: %s", result.message.c_str());
+        mainMenu_.SetNotice(result.message);
+        return;
+    }
+    std::string error;
+    if (!ApplyLoadedSave(result.data, &error)) {
+        // The file was intact but its contents could not be used: try the backup once.
+        TraceLog(LOG_WARNING, "SAVE: could not apply the save (%s)", error.c_str());
+        SaveManager::LoadResult backup;
+        if (result.status == SaveManager::LoadStatus::Ok) backup = saves_.LoadBackup();
+        std::string backupError;
+        if (!backup.Loaded() || !ApplyLoadedSave(backup.data, &backupError)) {
+            mainMenu_.SetNotice("The saved game could not be loaded: " + error);
+            session_.StartNewRun(world_);  // nothing half-loaded stays behind the menu
+            return;
+        }
+        result.message = "The save could not be used. The last good backup was loaded.";
+    }
+    EnterLoadedRun();
+    TraceLog(LOG_INFO, "SAVE: game loaded from '%s'", saves_.Directory().u8string().c_str());
+    if (!result.message.empty()) session_.Notifications().Push(result.message, Color{255, 196, 110, 255}, 7.0f);
+    else session_.Notifications().Push("Welcome back!", Color{170, 230, 160, 255}, 3.0f);
+}
+
+void Game::EnterLoadedRun() {
+    inventoryOpen_ = false;
+    buildMode_ = BuildMode::Closed;
+    autosaveTimer_ = 0.0f;
+    hintTimer_ = 0.0f;
+    camera_.SnapTo(session_.GetPlayer().Position(), world_.Bounds(), GetScreenWidth(), GetScreenHeight());
+    fade_ = 1.0f;
+    states_.Reset(GameState::Playing);
+    if (session_.PlayerDead()) {
+        // Saved on the Death Screen: the penalty is already applied; only Respawn (or leave) remains.
+        deathScreen_.Reset();
+        states_.Push(GameState::Dead);
+    }
 }
 
 void Game::DrawVfxLabOverlay(ui::Context& ctx) {

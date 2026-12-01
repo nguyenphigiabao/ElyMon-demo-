@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json_fwd.hpp>
+
 #include "core/Config.h"
 #include "core/GameTypes.h"
 #include "data/PetDatabase.h"
@@ -72,6 +74,15 @@ public:
     // Back at the camp with full HP and the starter items; the penalty was applied once at death.
     void Respawn(World& world);
     float RespawnProtection() const { return protection_; }
+
+    // --- Demo Save System (Phase 4C-3, docs/SAVE_SYSTEM.md; src/core/SessionSave.cpp) ---
+    // The whole play-through as JSON: player, inventory, pet, buildings + chests + windmills, loot
+    // bags, rotation, exploration and the death state (always after the death penalty).
+    nlohmann::json CaptureSave(const World& world) const;
+    // Validates everything first and only then replaces the current run (a bad save never half-loads).
+    // Wild animals start fresh; a save made mid-shift resumes on the finished layout.
+    bool RestoreSave(const nlohmann::json& data, World& world, std::string* error = nullptr);
+    static std::uint32_t SavedWorldSeed(const nlohmann::json& data);  // 0 when absent
     // Tests / screenshots: dies at once (penalty and Death Screen as usual). `sample`: first a Level 8
     // explorer with resources and two tools, killed by a Wolf (a filled-in Death Screen).
     void DevKillPlayer(bool sample = false);

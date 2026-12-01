@@ -21,7 +21,7 @@ constexpr Color kKept{150, 226, 140, 255};
 std::string Count(int n, const char* what) { return std::to_string(n) + " " + what; }
 }  // namespace
 
-DeathScreen::Action DeathScreen::Draw(ui::Context& ctx, const InputManager& input, const GameSession& session) {
+DeathScreen::Action DeathScreen::Draw(ui::Context& ctx, const InputManager& input, const GameSession& session, bool canSave) {
     time_ += ctx.dt;
     const float in = Clamp(time_ / 0.9f, 0.0f, 1.0f);      // the world dims first,
     const float ui = Clamp((time_ - 0.5f) / 0.6f, 0.0f, 1.0f);  // then the panel fades in
@@ -108,7 +108,10 @@ DeathScreen::Action DeathScreen::Draw(ui::Context& ctx, const InputManager& inpu
     }
 
     // --- Buttons ---
-    if (input.IsPressed(elymon::Action::MenuDown) || input.IsPressed(elymon::Action::MenuUp)) focus_ = 0;  // the only enabled one
+    if (input.IsPressed(elymon::Action::MenuDown) || input.IsPressed(elymon::Action::MenuUp) || IsKeyPressed(KEY_LEFT) ||
+        IsKeyPressed(KEY_RIGHT)) {
+        focus_ = canSave ? 1 - focus_ : 0;
+    }
     const float bw = ctx.S(430.0f);
     const float bh = ctx.S(62.0f);
     const float by = panel.y + panel.height - ctx.S(124.0f);
@@ -116,10 +119,17 @@ DeathScreen::Action DeathScreen::Draw(ui::Context& ctx, const InputManager& inpu
     const Rectangle save{W * 0.5f + ctx.S(14.0f), by, bw, bh};
     Action result = Action::None;
     if (ui >= 1.0f) {
+        if (CheckCollisionPointRec(ctx.mouse, respawn)) focus_ = 0;
+        if (canSave && CheckCollisionPointRec(ctx.mouse, save)) focus_ = 1;
         if (ui::Button(ctx, respawn, "RESPAWN", anims_[0], focus_ == 0, true, nullptr, 30.0f)) result = Action::Respawn;
-        ui::Button(ctx, save, "SAVE GAME & RETURN TO MENU", anims_[1], false, false,
-                   "Saving arrives with the Save Foundation (Phase 4C). Nothing is saved yet.", 22.0f);
-        if (result == Action::None && input.IsPressed(elymon::Action::MenuConfirm)) result = Action::Respawn;
+        // The run was already saved after the death penalty; this saves again and leaves.
+        if (ui::Button(ctx, save, "SAVE GAME & RETURN TO MENU", anims_[1], focus_ == 1, canSave,
+                       canSave ? nullptr : "Saving is off in this test run.", 22.0f)) {
+            result = Action::SaveAndQuit;
+        }
+        if (result == Action::None && input.IsPressed(elymon::Action::MenuConfirm)) {
+            result = focus_ == 1 && canSave ? Action::SaveAndQuit : Action::Respawn;
+        }
     } else {
         // Fading in: drawn but not clickable yet (a held mouse button must not respawn by accident).
         ui::DrawPanel(respawn, ctx.S(14.0f), ctx.S(2.0f), gfx::WithAlpha(ui::theme::kPanel, a), gfx::WithAlpha(ui::theme::kBorder, a));

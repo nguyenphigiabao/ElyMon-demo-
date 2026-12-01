@@ -12,6 +12,7 @@
 #include "core/GameStateManager.h"
 #include "core/GameWindow.h"
 #include "core/InputManager.h"
+#include "core/SaveManager.h"
 #include "data/PetDatabase.h"
 #include "data/WildlifeDatabase.h"
 #include "render/GalleryScene.h"
@@ -96,6 +97,14 @@ struct LaunchOptions {
     int dieAtFrame = -1;
     std::string viewSpot;         // --view NAME: with --quickstart, start at a terrain showcase spot
                                   // (spawn, lake, ford, river, grove, edge) or "X,Y"
+    // Demo Save System. Dev runs (--quickstart, --vfx-lab, --shot, --bench-*) never touch the
+    // player's save unless --save-dir points them at a test folder.
+    std::string saveDir;          // --save-dir DIR: save folder (instead of %LOCALAPPDATA%/ELYMON)
+    bool continueGame = false;    // --continue: start by loading the save (like Continue)
+    int saveAtFrame = -1;         // --save-at-frame N: save the run at frame N
+    float autosaveSeconds = 0.0f; // --autosave-seconds S: auto-save period (default 60)
+    bool openPause = false;       // --open-pause: with --quickstart, open the Pause menu (screenshots)
+    bool openNewGameConfirm = false; // --confirm-new-game: Main Menu with the New Game warning open
 };
 
 // Owns every system and runs the main loop: input -> update -> render.
@@ -116,8 +125,19 @@ private:
         ToMainMenu,
         Respawn,
         ToggleFullscreen,
-        Quit
+        Quit,
+        SaveGame,      // Pause > Save Game
+        SaveAndMenu,   // Pause / Death Screen > Save & Return to Menu
+        Continue       // Main Menu > Continue
     };
+
+    // Demo Save System (docs/SAVE_SYSTEM.md).
+    static constexpr float kAutosaveSeconds = 60.0f;
+    bool SavingAllowed() const;
+    bool SaveGameNow(bool announce);   // false when saving is off or the write failed (message shown)
+    void ContinueGame();
+    bool ApplyLoadedSave(const nlohmann::json& data, std::string* error);
+    void EnterLoadedRun();
 
     void DrawLoadingFrame();
     void SetUpHudDemo();
@@ -156,6 +176,8 @@ private:
 
     World world_;
     GameSession session_;
+    SaveManager saves_;
+    float autosaveTimer_ = 0.0f;
     CameraController camera_;
     CameraController menuCamera_;
     WorldRenderer worldRenderer_;

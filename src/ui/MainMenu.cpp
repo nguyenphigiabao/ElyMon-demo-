@@ -1,5 +1,6 @@
 #include "ui/MainMenu.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "core/InputManager.h"
@@ -32,6 +33,39 @@ float EaseOutBack(float t) {
 void MainMenu::ResetIntro() {
     intro_ = 0.0f;
     focus_ = 0;
+    confirm_ = false;
+}
+
+MainMenu::Action MainMenu::DrawConfirm(ui::Context& ctx, const InputManager& input) {
+    const float W = static_cast<float>(ctx.screenWidth);
+    const float H = static_cast<float>(ctx.screenHeight);
+    ui::DimScreen(ctx, 0.55f);
+    const Rectangle panel{W * 0.5f - ctx.S(330.0f), H * 0.5f - ctx.S(150.0f), ctx.S(660.0f), ctx.S(300.0f)};
+    ui::DrawPanel(panel, ctx.S(24.0f), ctx.S(2.5f), ui::theme::kPanelSolid);
+    ui::DrawTextCentered(*ctx.titleFont, "Start a New Game?", {W * 0.5f, panel.y + ctx.S(54.0f)}, ctx.S(44.0f), ui::theme::kGold,
+                         ui::theme::kOutline, ctx.S(3.0f));
+    ui::DrawTextCentered(*ctx.font, "Your saved game will be replaced by the new one.", {W * 0.5f, panel.y + ctx.S(112.0f)},
+                         ctx.S(22.0f), ui::theme::kText, ui::theme::kOutline, ctx.S(1.5f));
+    ui::DrawTextCentered(*ctx.font, "(The previous save stays in the backup until the next save.)",
+                         {W * 0.5f, panel.y + ctx.S(144.0f)}, ctx.S(18.0f), ui::theme::kTextMuted, ui::theme::kOutline,
+                         ctx.S(1.5f));
+    if (input.IsPressed(elymon::Action::MenuDown) || input.IsPressed(elymon::Action::MenuUp) ||
+        IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_A) || IsKeyPressed(KEY_D)) {
+        confirmFocus_ = 1 - confirmFocus_;
+    }
+    const float bw = ctx.S(270.0f);
+    const float bh = ctx.S(62.0f);
+    const float by = panel.y + panel.height - bh - ctx.S(34.0f);
+    const Rectangle yes{W * 0.5f - bw - ctx.S(12.0f), by, bw, bh};
+    const Rectangle no{W * 0.5f + ctx.S(12.0f), by, bw, bh};
+    if (CheckCollisionPointRec(ctx.mouse, yes)) confirmFocus_ = 0;
+    if (CheckCollisionPointRec(ctx.mouse, no)) confirmFocus_ = 1;
+    bool accept = ui::Button(ctx, yes, "New Game", confirmAnims_[0], confirmFocus_ == 0);
+    bool cancel = ui::Button(ctx, no, "Cancel", confirmAnims_[1], confirmFocus_ == 1);
+    if (!accept && !cancel && input.IsPressed(elymon::Action::MenuConfirm)) (confirmFocus_ == 0 ? accept : cancel) = true;
+    if (input.IsPressed(elymon::Action::MenuBack)) cancel = true;
+    if (accept || cancel) confirm_ = false;
+    return accept ? Action::NewGame : Action::None;
 }
 
 void MainMenu::DrawLogo(ui::Context& ctx, float appear) {
@@ -88,6 +122,7 @@ MainMenu::Action MainMenu::Draw(ui::Context& ctx, const InputManager& input, boo
 
     DrawLogo(ctx, EaseOutBack(intro_));
 
+    const bool modal = confirm_;  // the New Game confirmation owns the input while open
     const bool enabled[kItemCount] = {true, hasSaveGame, true, true};
 
     // Keyboard navigation (skips disabled entries).
@@ -97,8 +132,8 @@ MainMenu::Action MainMenu::Draw(ui::Context& ctx, const InputManager& input, boo
             if (enabled[focus_]) break;
         }
     };
-    if (input.IsPressed(elymon::Action::MenuDown)) step(1);
-    if (input.IsPressed(elymon::Action::MenuUp)) step(-1);
+    if (!modal && input.IsPressed(elymon::Action::MenuDown)) step(1);
+    if (!modal && input.IsPressed(elymon::Action::MenuUp)) step(-1);
     if (!enabled[focus_]) step(1);
 
     const float bw = ctx.S(380.0f);
@@ -111,14 +146,27 @@ MainMenu::Action MainMenu::Draw(ui::Context& ctx, const InputManager& input, boo
         const float appear = EaseOutBack(Clamp(intro_ * 1.6f - 0.15f * static_cast<float>(i), 0.0f, 1.0f));
         const Rectangle r{W * 0.5f - bw * 0.5f + (1.0f - appear) * ctx.S(60.0f),
                           startY + static_cast<float>(i) * (bh + gap), bw, bh};
-        if (CheckCollisionPointRec(ctx.mouse, r) && enabled[i]) focus_ = i;
+        if (!modal && CheckCollisionPointRec(ctx.mouse, r) && enabled[i]) focus_ = i;
         const char* tip = (i == 1 && !hasSaveGame) ? "No saved game found." : nullptr;
         if (ui::Button(ctx, r, kLabels[i], anims_[static_cast<std::size_t>(i)], focus_ == i, enabled[i], tip)) {
             result = static_cast<Action>(i + 1);
         }
     }
-    if (result == Action::None && input.IsPressed(elymon::Action::MenuConfirm) && enabled[focus_]) {
+    if (!modal && result == Action::None && input.IsPressed(elymon::Action::MenuConfirm) && enabled[focus_]) {
         result = static_cast<Action>(focus_ + 1);
+    }
+    if (modal) result = Action::None;  // the dialog owns the input
+    if (result == Action::NewGame && hasSaveGame) {
+        confirm_ = true;  // replacing a save asks first
+        confirmFocus_ = 1;
+        result = Action::None;
+    }
+
+    noticeTime_ = std::max(0.0f, noticeTime_ - ctx.dt);
+    if (noticeTime_ > 0.0f && !notice_.empty()) {
+        const float a = std::min(1.0f, noticeTime_);
+        ui::DrawTextCentered(*ctx.font, notice_, {W * 0.5f, startY + kItemCount * (bh + gap) + ctx.S(16.0f)}, ctx.S(22.0f),
+                             gfx::WithAlpha(Color{255, 190, 140, 255}, a), gfx::WithAlpha(ui::theme::kOutline, a), ctx.S(2.0f));
     }
 
     // Footer
@@ -129,6 +177,7 @@ MainMenu::Action MainMenu::Draw(ui::Context& ctx, const InputManager& input, boo
     ui::DrawTextOutlined(*ctx.font, "W/S or Arrows to navigate  -  Enter to select",
                          {ctx.S(24.0f), H - vm.y - ctx.S(18.0f)}, ctx.S(20.0f), ui::theme::kTextMuted,
                          ui::theme::kOutline, ctx.S(1.5f));
+    if (modal) return DrawConfirm(ctx, input);
     return result;
 }
 

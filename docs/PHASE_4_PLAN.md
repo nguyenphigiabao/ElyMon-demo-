@@ -941,3 +941,29 @@ Storage Chest, vùng bảo vệ công trình khi xoay biome, thú phá công tr�
 - Settings → General → Unlock FPS có hiệu lực ngay khi nhấn. Bật sẽ gỡ giới hạn khung hình và VSync của game. Tắt sẽ khôi phục cấu hình cửa sổ. Tệp settings cũ dùng mặc định Off.
 - Mã chính nằm ở `src/core/BuildingActions.cpp`, `src/ui/BuildMenu.cpp`, `src/render/BuildingArt.cpp`, các hệ thống va chạm, thú hoang và xoay biome. Cờ xem thử với `--quickstart otter --monitor laptop` gồm `--open-build`, `--sample-buildings` và `--open-chest`.
 - Release và Debug đạt 1.015 kiểm tra mỗi bản. Các trường hợp mới gồm tính phí xây, va chạm, rương đầy, gửi/rút, đồ rơi, tử vong, xoay biome, chu kỳ Gold, hồi chiêu gai, đòn cắn công trình và đọc/ghi cài đặt. Trên màn hình Settings của laptop, bộ đếm hiển thị 141 FPS khi khóa và 644 FPS khi mở. Đây là số đọc tại thời điểm chụp.
+
+## 22. Phase 4C-3 — Save/Load cho bản demo (2026-12-01, chờ chơi thử)
+
+Chủ dự án yêu cầu hệ thống Save/Load tối thiểu để phát hành playable demo. Kiểm tra trước: Save Foundation chỉ có
+trong kế hoạch (§14.2), code chưa có SaveManager (chỉ `saves/settings.json`) → viết `core/SaveManager` mới, dùng lại
+nlohmann JSON và cách ghi tạm của Settings. Chi tiết định dạng, quy tắc và hạn chế: `docs/SAVE_SYSTEM.md`.
+
+- Lưu: Player Level/EXP/HP/vị trí/tên, 33 ô túi (hotbar + ba lô = trang bị), Gold, ô đang cầm, pet (loài, Level,
+  EXP, HP, rank Q/E/F/R → Skill Points tính lại, KO), seed, bố cục + index xoay + thời gian còn lại, công trình (vị
+  trí, HP), rương, tiến độ cối xay, túi đồ trên đất, sương mù World Map + biome đã khám phá, số lần chết, trạng thái
+  chết + báo cáo Death Screen.
+- Auto-save 60 s thời gian chơi; Pause: Save Game, Save & Return to Menu; Main Menu: Continue, New Game có cảnh báo;
+  Death Screen: nút lưu đã mở + tự lưu ngay sau hình phạt; đóng cửa sổ khi đang chơi cũng lưu.
+- `%LOCALAPPDATA%\ELYMON\slot1.json`, version 1 + checksum, ghi nguyên tử (tmp → đọc lại → thay thế), `.bak` là
+  save hợp lệ gần nhất, file hỏng/không tương thích dời sang `slot1.corrupt.json` / `slot1.incompatible.json`.
+- Không thời gian trôi khi đóng game: cối xay giữ `millSeconds`, đồng hồ xoay giữ thời gian còn lại.
+- Lượt dev không ghi save thật trừ khi có `--save-dir`. Cờ mới: `--save-dir`, `--continue`, `--save-at-frame`,
+  `--autosave-seconds`, `--open-pause`, `--confirm-new-game`.
+
+Kiểm chứng: Release/Debug **1062 checks/bản, 0 failures** (+70 `TestSaveSystem`: vỏ file, backup, file hỏng/không
+tương thích, chụp → ghi → đọc → khôi phục → chụp lại bằng nhau, tổng item không đổi, load lặp không nhân đôi, save lỗi
+không nạp nửa vời, save giữa lúc xoay, save khi chết). Chạy game thật (`--monitor laptop`, thư mục save tạm): lưu ở
+frame 150 → thoát → `--continue` cho cùng Lv 6, 920 Gold, hotbar, cối xay/rương/gai, đồng hồ 11:59; chết → tự lưu →
+Continue mở lại Death Screen với Lv 1/Gold 0; sửa Gold trong file → checksum bắt, nạp backup; file hỏng không backup
+→ thông báo ở Main Menu, Continue khoá. Thư mục save thật không bị lượt test nào ghi. Ảnh: `Claude outputs/save/`.
+Chưa đo thời gian ghi/Continue riêng; chưa chơi tay phiên dài với auto-save.

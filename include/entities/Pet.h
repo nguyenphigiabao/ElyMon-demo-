@@ -47,6 +47,10 @@ public:
     bool IsMaxLevel() const { return level_ >= rules_.maxLevel; }
     int AddExperience(int amount);      // returns levels gained; keeps the HP ratio
     void SetLevel(int level);
+    // Demo save: EXP, skill ranks (re-applied through the normal upgrade rules, so a save never holds
+    // more ranks than the level allows), HP, and the knock-out timer when `knockedOutFor` > 0.
+    // Returns how many saved ranks could not be applied (0 for a consistent save).
+    int RestoreProgress(int experience, const std::array<int, kSkillSlotCount>& ranks, float hp, float knockedOutFor);
 
     // --- Skill points (Design Update 1, section 5)
     int SkillRank(SkillSlot slot) const { return ranks_[static_cast<std::size_t>(slot)]; }

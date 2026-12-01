@@ -35,6 +35,8 @@ public:
     int ExperienceToNextLevel() const;           // 0 at max level
     int AddExperience(int amount);               // returns the number of levels gained
     void SetLevel(int level);                    // used by saves / dev tools; keeps HP ratio
+    // Demo save: exact level, EXP (kept below the next level) and HP (0 only when `dead`).
+    void RestoreProgress(int level, int experience, float hp, bool dead);
 
     float Hp() const { return hp_; }
     float MaxHp() const;

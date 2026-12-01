@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <random>
 #include <string>
 #include <vector>
@@ -15,6 +18,7 @@
 #include "core/InputManager.h"
 #include "core/MathUtils.h"
 #include "core/Paths.h"
+#include "core/SaveManager.h"
 #include "systems/AudioSystem.h"
 #include "systems/CombatSystem.h"
 #include "systems/EffectsSystem.h"
@@ -2711,6 +2715,243 @@ void TestBuildings(PetDatabase& db) {
     Check(world.Buildings().empty() && session.Bags().empty(),"new game clears structures and dropped contents");
 }
 
+// Demo Save System (Phase 4C-3): SaveManager file handling + GameSession capture / restore.
+int TotalItems(const GameSession& s, const World& w, ItemId id) {
+    int n = s.GetPlayer().Items().Count(id);
+    for (const Building& b : w.Buildings())
+        for (const ItemStack& st : b.contents) n += st.id == id ? st.count : 0;
+    for (const auto& bag : s.Bags())
+        for (const ItemStack& st : bag.items) n += st.id == id ? st.count : 0;
+    return n;
+}
+
+std::string ReadAll(const std::filesystem::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+void WriteAll(const std::filesystem::path& p, const std::string& text) {
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    f << text;
+}
+
+void TestSaveSystem(PetDatabase& db) {
+    std::printf("[SaveSystem]\n");
+    namespace fs = std::filesystem;
+    using nlohmann::json;
+    const fs::path dir = fs::temp_directory_path() / "elymon_save_tests";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+
+    // --- SaveManager: envelope, atomic write, backup, damaged / incompatible files ---
+    SaveManager saves(dir);
+    Check(!saves.HasSave() && saves.Load().status == SaveManager::LoadStatus::Missing, "no save at first");
+    json first{{"value", 1}};
+    Check(saves.Write(first) && saves.HasSave(), "write a save");
+    Check(!fs::exists(dir / "slot1.json.tmp") && !fs::exists(dir / "slot1.json.bak"), "no temp file left; no backup of nothing");
+    Check(saves.Write(json{{"value", 2}}) && fs::exists(saves.BackupPath()), "second write keeps the previous save as backup");
+    SaveManager::LoadResult loaded = saves.Load();
+    Check(loaded.status == SaveManager::LoadStatus::Ok && loaded.data["value"] == 2, "load the newest save");
+    std::string text = ReadAll(saves.SavePath());
+    const std::size_t at = text.find("\"value\": 2");
+    if (at != std::string::npos) text[at + 9] = '7';  // a value edited / damaged on disk
+    WriteAll(saves.SavePath(), text);
+    loaded = saves.Load();
+    Check(loaded.status == SaveManager::LoadStatus::RestoredFromBackup && loaded.data["value"] == 1 && !loaded.message.empty(),
+          "checksum catches a damaged save; the last good backup loads");
+    Check(fs::exists(dir / "slot1.corrupt.json") && !fs::exists(saves.SavePath()), "the damaged file is kept aside, not deleted");
+    Check(saves.Write(json{{"value", 3}}) && saves.Load().data["value"] == 3 && ReadAll(saves.BackupPath()).find("\"value\": 1") != std::string::npos,
+          "after a damaged main file the valid backup is not overwritten by nothing");
+    WriteAll(saves.SavePath(), "{\"format\":\"elymon-save\",\"version\":99,\"checksum\":\"0\",\"data\":{}}");
+    std::string detail;
+    Check(SaveManager::Validate(ReadAll(saves.SavePath()), nullptr, &detail) == SaveManager::LoadStatus::Incompatible,
+          "a newer save version is reported as incompatible");
+    loaded = saves.Load();
+    Check(loaded.status == SaveManager::LoadStatus::RestoredFromBackup && fs::exists(dir / "slot1.incompatible.json"),
+          "incompatible save moved aside, backup used");
+    fs::remove(saves.BackupPath(), ec);
+    WriteAll(saves.SavePath(), "{ not json");
+    loaded = saves.Load();
+    Check(loaded.status == SaveManager::LoadStatus::Corrupt && !loaded.Loaded() && !saves.HasSave(),
+          "garbage with no backup: reported, nothing loads");
+    Check(SaveManager::Validate(SaveManager::Envelope(json{{"a", 0.1f}, {"b", std::vector<int>{1, 2}}}), nullptr, nullptr) ==
+              SaveManager::LoadStatus::Ok, "floats round-trip through the checksum");
+    fs::remove_all(dir, ec);
+
+    // --- A full run: progress, items, pet, buildings, chest, windmill, bags, rotation, fog ---
+    GameConfig cfg;
+    LoadGameConfig(Paths::Data("balance.json"), cfg);
+    LoadBuildingsConfig(Paths::Data("buildings.json"), cfg.buildings);
+    WildlifeDatabase wdb;
+    wdb.Load(Paths::Data("wildlife.json"));
+    World world;
+    world.Generate(cfg.world);
+    GameSession session;
+    session.SetWildlife(&wdb);
+    session.Init(cfg, EquipmentConfig::Defaults(), &db, world, nullptr);
+    session.StartNewRun(world, "red_fox", "Tester");
+    session.DevClearWildlife();
+    session.DevAddLevels(5, world);
+    session.DevAddPetLevels(11);
+    session.UpgradeSkill(SkillSlot::Q);
+    session.UpgradeSkill(SkillSlot::E);
+    session.ActivePet().AddExperience(17);
+    session.GetPlayer().AddExperience(23);
+    session.DevGrantResources(400);
+    session.CraftItem(ItemId::Bow);
+    session.CraftItem(ItemId::Arrow);
+    Player& player = session.GetPlayer();
+    player.Items().Add(ItemId::Meat, 4);
+    player.Items().Add(ItemId::Feather, 7);
+    const Vector2 home = world.SpawnPoint();
+    Check(session.PlaceBuilding(world, BuildingKind::Chest, Add(home, {92, 0})), "save test: place a chest");
+    Check(session.PlaceBuilding(world, BuildingKind::Windmill, Add(home, {0, -150})), "save test: place a windmill");
+    Check(session.PlaceBuilding(world, BuildingKind::Wall, Add(home, {-200, 230})), "save test: place a wall");
+    for (Building& b : world.Buildings()) {
+        if (b.kind == BuildingKind::Chest) b.contents[3] = {ItemId::Hide, 9};
+        if (b.kind == BuildingKind::Windmill) b.millSeconds = 31.5f;
+        if (b.kind == BuildingKind::Wall) b.hp = 123.0f;
+    }
+    player.Items().gold = 321;
+    session.GiveItem(ItemId::Stone, 0, home);  // no-op
+    // A shift, then part of the next interval.
+    session.DevForceShift(world);
+    Run(session, world, {}, 7.0f);
+    Run(session, world, {}, 3.0f);
+    session.DevTeleport(Add(home, {600, 300}), world);
+    Run(session, world, {}, 0.5f);
+    session.SelectSlot(4);
+    const json saved = session.CaptureSave(world);
+
+    // Through the real file.
+    SaveManager files(dir);
+    Check(files.Write(saved), "write the run");
+    const SaveManager::LoadResult back = files.Load();
+    Check(back.status == SaveManager::LoadStatus::Ok && back.data == saved, "the run reads back unchanged");
+
+    World world2;
+    world2.Generate(cfg.world);
+    GameSession other;
+    other.SetWildlife(&wdb);
+    other.Init(cfg, EquipmentConfig::Defaults(), &db, world2, nullptr);
+    std::string error;
+    Check(other.RestoreSave(back.data, world2, &error), "restore the run: " + error);
+    const json again = other.CaptureSave(world2);
+    Check(again == saved, "capture after restore equals the save (nothing lost, nothing added)");
+    if (again != saved) {
+        for (auto it = saved.begin(); it != saved.end(); ++it)
+            if (again.value(it.key(), json()) != it.value()) std::printf("    differs: %s\n", it.key().c_str());
+    }
+    const Player& p2 = other.GetPlayer();
+    Check(p2.Level() == player.Level() && p2.Experience() == player.Experience() && std::abs(p2.Hp() - player.Hp()) < 0.01f,
+          "player level, EXP and HP");
+    Check(Distance(p2.Position(), player.Position()) < 1.0f && p2.Name() == "Tester", "player position and name");
+    Check(p2.Items().gold == 321 && other.SelectedSlot() == 4, "Gold and the hand slot");
+    bool sameSlots = true;
+    for (int i = 0; i < Inventory::kSlots; ++i) {
+        sameSlots = sameSlots && p2.Items().Slot(i).id == player.Items().Slot(i).id && p2.Items().Slot(i).count == player.Items().Slot(i).count;
+    }
+    Check(sameSlots && p2.Items().Has(ItemId::Bow) && p2.Items().Has(ItemId::Arrow), "hotbar and backpack slot by slot (Bow, Arrows)");
+    Check(other.Equipment().Owns(ToolKind::Sword) == session.Equipment().Owns(ToolKind::Sword), "equipment follows the inventory");
+    const Pet& pet2 = other.ActivePet();
+    const Pet& pet1 = session.ActivePet();
+    Check(pet2.Valid() && pet2.Data()->id == "red_fox" && pet2.Level() == pet1.Level() && pet2.Experience() == pet1.Experience(),
+          "pet species, level and EXP");
+    Check(pet2.SkillRank(SkillSlot::Q) == 1 && pet2.SkillRank(SkillSlot::E) == 1 &&
+              pet2.AvailableSkillPoints() == pet1.AvailableSkillPoints() && std::abs(pet2.Hp() - pet1.Hp()) < 0.01f,
+          "pet skill ranks, skill points and HP");
+    Check(world2.Buildings().size() == 3, "three buildings restored");
+    for (const Building& b : world2.Buildings()) {
+        const Building* o = world.FindBuilding(b.id);
+        Check(o != nullptr && o->kind == b.kind && Distance(o->position, b.position) < 0.01f && o->hp == b.hp,
+              std::string("building kept: ") + world2.BuildingSpecOf(b.kind).name);
+    }
+    Check(TotalItems(other, world2, ItemId::Hide) == TotalItems(session, world, ItemId::Hide) &&
+              TotalItems(other, world2, ItemId::Wood) == TotalItems(session, world, ItemId::Wood) &&
+              TotalItems(other, world2, ItemId::Feather) == TotalItems(session, world, ItemId::Feather),
+          "item totals (inventory + chests + bags) unchanged");
+    Check(other.RotationIndex() == 1 && std::abs(other.SecondsToShift() - session.SecondsToShift()) < 0.01f &&
+              world2.GetTerrain().Assignment() == world2.AssignmentFor(1), "biome layout, rotation index and time left");
+    Check(other.Explored() == session.Explored() && other.Discovered(Biome::VerdantForest), "World Map fog and discoveries");
+    for (const WorldProp& prop : world2.Props()) {
+        if (prop.colliderRadius <= 0.0f) continue;
+        for (const Building& b : world2.Buildings()) {
+            if (Distance(prop.position, b.position) < world2.BuildingSpecOf(b.kind).radius + prop.colliderRadius - 1.0f) {
+                Check(false, "a rebuilt prop overlaps a building");
+            }
+        }
+    }
+
+    // Closed game = no time: loading pays nothing and the rotation clock stands still until play resumes.
+    const Building* mill = nullptr;
+    for (const Building& b : world2.Buildings()) if (b.kind == BuildingKind::Windmill) mill = &b;
+    float savedMill = -1.0f;
+    for (const Building& b : world.Buildings()) if (b.kind == BuildingKind::Windmill) savedMill = b.millSeconds;
+    Check(mill != nullptr && savedMill > 31.5f && std::abs(mill->millSeconds - savedMill) < 0.01f && p2.Items().gold == 321,
+          "windmill: progress kept, no income while closed");
+    const float before = other.SecondsToShift();
+    other.Update(0.0f, {}, world2);
+    Check(other.SecondsToShift() == before, "rotation timer does not move without game time");
+    Run(other, world2, {}, 29.0f);
+    Check(other.GetPlayer().Items().gold == 327, "windmill pays once in the next 29 s of play");
+
+    // Loading twice never doubles anything.
+    Check(other.RestoreSave(saved, world2, &error) && other.RestoreSave(saved, world2, &error) &&
+              world2.Buildings().size() == 3 && TotalItems(other, world2, ItemId::Hide) == 9 && other.GetPlayer().Items().gold == 321,
+          "repeated loads do not duplicate buildings, items or Gold");
+
+    // A damaged save never half-loads.
+    json bad = saved;
+    bad["inventory"].push_back(json::array({30, "dragon_egg", 1}));
+    const int levelBefore = other.GetPlayer().Level();
+    Check(!other.RestoreSave(bad, world2, &error) && !error.empty() && other.GetPlayer().Level() == levelBefore &&
+              world2.Buildings().size() == 3, "unknown item: rejected, current run untouched");
+    bad = saved;
+    bad["buildings"].push_back(bad["buildings"][0]);
+    Check(!other.RestoreSave(bad, world2, &error), "a building listed twice is rejected (no duplication)");
+    bad = saved;
+    bad["inventory"][0][2] = 5000;
+    Check(!other.RestoreSave(bad, world2, &error), "a stack above its limit is rejected");
+    bad = saved;
+    bad["world"]["seed"] = 12345u;
+    Check(!other.RestoreSave(bad, world2, &error), "a save of another world seed is not applied to this world");
+    bad = saved;
+    bad["pet"]["ranks"] = json::array({3, 3, 3, 3});
+    {
+        const bool ok = other.RestoreSave(bad, world2, &error);
+        const Pet& pr = other.ActivePet();
+        int spent = 0;
+        for (int i = 0; i < kSkillSlotCount; ++i) spent += pr.SkillRank(static_cast<SkillSlot>(i));
+        Check(ok && spent <= pr.SkillPointsEarned() && pr.SkillRank(SkillSlot::Q) <= 2 &&
+                  pr.AvailableSkillPoints() == 0,
+              "impossible pet ranks are clamped to what the level allows");
+    }
+
+    // Saved mid-shift: resumes calm on the finished layout.
+    session.DevForceShift(world);
+    Run(session, world, {}, 2.0f);
+    const json midShift = session.CaptureSave(world);
+    Check(midShift["world"]["phase"] == "shifting", "capture during a shift");
+    Check(other.RestoreSave(midShift, world2, &error) && other.RotationIndex() == 2 &&
+              other.RotationPhase() == GameSession::ShiftPhase::Calm &&
+              world2.GetTerrain().Assignment() == world2.AssignmentFor(2), "a mid-shift save loads on the target layout");
+
+    // Death: saved after the penalty, the lost items never come back.
+    session.DevKillPlayer(true);
+    const json deadSave = session.CaptureSave(world);
+    Check(other.RestoreSave(deadSave, world2, &error) && other.PlayerDead() && other.GetPlayer().Level() == 1 &&
+              other.GetPlayer().Items().gold == 0 && !other.GetPlayer().Items().Has(ItemId::Bow) &&
+              other.GetPlayer().Items().Has(ItemId::AppleCrossbow), "dead save: penalty kept (Lv 1, Gold 0, starter items)");
+    Check(other.LastDeath().level == 8 && other.Deaths() == session.Deaths() && world2.Buildings().size() == 3,
+          "dead save: Death Screen report and structures kept");
+    other.Respawn(world2);
+    Check(!other.PlayerDead() && other.GetPlayer().Hp() > 0.0f && !other.GetPlayer().Items().Has(ItemId::Bow),
+          "respawn after loading a dead save");
+    fs::remove_all(dir, ec);
+}
+
 int main() {
     TestHexColor();
     TestMoveInput();
@@ -2749,6 +2990,7 @@ int main() {
     TestWildlife(db);
     TestInventory(db);
     TestBuildings(db);
+    TestSaveSystem(db);
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
