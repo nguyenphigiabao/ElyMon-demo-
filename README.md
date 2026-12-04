@@ -28,60 +28,41 @@ Gameplay:
 <tr>
    <td align="center"><img src="https://i.postimg.cc/x1R5vxMP/Elymondem3.png" width="1766" height="989" alt="2DGAME" />
 </tr>
+
 ## 2. Download And Play (Step by step)
 
--Step 1: Download the .ZIP file
+-Step 1: Click the releases tag located in the right side of your screen
 
 <tr>
-   <td align="center"><img src="https://i.postimg.cc/NMMNb5XB/guide1.png" width="589" height="521" alt="Tutor" />
+   <td align="center"><img src="https://i.postimg.cc/mg0Lwyg2/image.png" width="354" height="125" alt="Tutor" />
 </tr>
 
--Step 2: Extract the .ZIP file
+-Step 2: Click the download button
 
 <tr>
-   <td align="center"><img src="https://i.postimg.cc/fLLH5JdM/guide2.png" width="636" height="501" alt="Tutor" />
+   <td align="center"><img src="https://i.postimg.cc/6p0s7V4b/image.png" width="569" height="225" alt="Tutor" />
 </tr>
 
--Step 3: Find the "ELYMON-v0.4.0-alpha-Windows-x64" game folder
+-Step 3: Click right into the folder: "ELYMON-v0.4.0-alpha-Windows-x64"
 
 <tr>
-   <td align="center"><img src="https://i.postimg.cc/LXXyvnPR/guide3.png" width="738" height="380" alt="Tutor" />
+   <td align="center"><img src="https://i.postimg.cc/MTBdBxr8/image.png" width="1216" height="320" alt="Tutor" />
 </tr>
 
--Step 4: Open the .exe game file and enjoy the gameplay 🎉🎉
+-Step 4: Extract the .zip file
 
 <tr>
-   <td align="center"><img src="https://i.postimg.cc/500Pp6zd/guide4.png" width="801" height="349" alt="Tuto" />
+   <td align="center"><img src="https://i.postimg.cc/hj4tzPG5/image.png" width="503" height="253" alt="Tuto" />
 </tr>
 
-In PowerShell, from the project directory:
+-Step 5: Open the extracted folder, click to the .exe file and enjoy the game 🎉🎉
 
-```powershell
-cmake --preset mingw-release          # configure (creates build\release)
-cmake --build --preset release        # build
-.\build\release\ELYMON.exe            # run the game
-ctest --preset release                # run unit tests
-```
+<tr>
+   <td align="center"><img src="https://i.postimg.cc/sXSCgkY8/image.png" width="415" height="273" alt="Tuto" />
+</tr>
 
-For a Debug build, replace `release` with `debug` (`cmake --preset mingw-debug`, `cmake --build --preset debug`, `.\build\debug\ELYMON.exe`).
 
-The game finds the `data/` and `assets/` directories by walking upward from the `.exe` location, so running directly from `build\...` still uses the correct project files. Edit `data/balance.json` and restart the game to see changes without rebuilding.
-
-### Visual Studio Code
-
-1. Install the **C/C++** and **CMake Tools** extensions.
-2. Open the project directory → `Ctrl+Shift+P` → **CMake: Select Configure Preset** → choose *Windows MinGW - Release* (or Debug).
-3. Click **Build** in the status bar, then click **Run** (▶) to launch `ELYMON`.
-
-### Package the game for another computer
-
-```powershell
-cmake --install build\release --prefix dist
-```
-
-The `dist\` directory will contain `ELYMON.exe`, `data\`, and `assets\`. When raylib is used as an MSYS2 DLL, the DLL is copied next to the `.exe` after the build.
-
-## 3. Controls
+## 2. Controls
 
 | Key | Function |
 |---|---|
