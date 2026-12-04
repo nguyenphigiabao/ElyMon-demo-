@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 -34 34 34" data-units="4" data-pivot="47 -17">
-  <!-- Pangolin - left eye, focused (determined, lid lowered). -->
-  <ellipse cx="47" cy="-17" rx="11" ry="10" fill="#2B1D1A"/>
-  <ellipse cx="48" cy="-17" rx="8" ry="7.4" fill="#45C07C"/>
-  <circle cx="50" cy="-17" r="3.6" fill="#102A1C"/>
-  <path d="M 32,-30 L 46,-27 Q 43,-17 46,-7 L 32,-4 Z" fill="#EED2AE"/>
-  <path d="M 46,-28 Q 43,-17 47,-6" fill="none" stroke="#2B1D1A" stroke-width="4"/>
-</svg>

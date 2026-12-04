@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="44 -50 52 52" data-units="4" data-pivot="70 -24">
-  <!-- Bear - left eye, alarmed / angry: lowered lid, narrow pupil. -->
-  <ellipse cx="70" cy="-24" rx="12.0" ry="10.5" fill="#2B1D1A"/>
-  <ellipse cx="71.5" cy="-24" rx="8.0" ry="7.0" fill="#3A2416"/>
-  <ellipse cx="74" cy="-24" rx="4.2" ry="1.7999999999999998" fill="#140C08"/>
-  <path d="M 48,-40.0 L 69,-32.0 Q 65,-24 69,-16.0 L 48,-8.0 Z" fill="#573925"/>
-  <path d="M 69,-33.0 Q 65,-24 70,-15.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
-  <circle cx="78" cy="-19" r="2" fill="#FFFFFF"/>
-</svg>

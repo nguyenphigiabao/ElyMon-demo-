@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 -14 38 28" data-units="4" data-pivot="100 0">
-  <!-- Cobra - forked tongue (flicks out at runtime; crestMode 1). Pivot at the mouth. -->
-  <path d="M 100,0 L 118,0 L 128,-7 M 118,0 L 128,7" fill="none" stroke="#2B1D1A" stroke-width="7"/>
-  <path d="M 100,0 L 118,0 L 128,-7 M 118,0 L 128,7" fill="none" stroke="#F0587A" stroke-width="3.4"/>
-</svg>

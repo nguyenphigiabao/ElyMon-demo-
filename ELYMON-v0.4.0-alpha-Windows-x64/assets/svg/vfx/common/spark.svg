@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 32">
-  <!-- ELYMON VFX - spark streak (energy group: no ink). White, tinted per element; the
-       renderer stretches it along the particle velocity. Bright core inside a softer body. -->
-  <path d="M 2,16 C 40,11 88,9 126,16 C 88,23 40,21 2,16 Z" fill="#FFFFFF" opacity="0.55"/>
-  <path d="M 14,16 C 48,13 92,12 122,16 C 92,20 48,19 14,16 Z" fill="#FFFFFF"/>
-</svg>

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 -34 52 52" data-units="4" data-pivot="52 -8">
-  <!-- Spider - left eye, open. -->
-  <ellipse cx="52" cy="-8" rx="8.0" ry="6.5" fill="#2B1D1A"/>
-  <ellipse cx="53.5" cy="-8" rx="4.0" ry="3.0" fill="#C0303A"/>
-  <ellipse cx="49" cy="-8" rx="2.7" ry="3.9000000000000004" fill="#F07070"/>
-  <ellipse cx="55" cy="-8" rx="2.52" ry="2.4000000000000004" fill="#2B0A0E"/>
-  <ellipse cx="46" cy="-13" rx="2.04" ry="1.7399999999999998" fill="#FFFFFF"/>
-  <circle cx="60" cy="-3" r="2.2" fill="#FFFFFF"/>
-</svg>

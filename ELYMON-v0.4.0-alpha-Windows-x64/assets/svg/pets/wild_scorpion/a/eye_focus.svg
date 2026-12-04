@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 -36 52 52" data-units="4" data-pivot="46 -10">
-  <!-- Scorpion - left eye, alarmed / angry: lowered lid, narrow pupil. -->
-  <ellipse cx="46" cy="-10" rx="8.0" ry="6.5" fill="#2B1D1A"/>
-  <ellipse cx="47.5" cy="-10" rx="4.0" ry="3.0" fill="#1E140C"/>
-  <ellipse cx="50" cy="-10" rx="2.52" ry="1.08" fill="#0A0604"/>
-  <path d="M 24,-22.0 L 45,-14.0 Q 41,-10 45,-6.0 L 24,2.0 Z" fill="#1E140C"/>
-  <path d="M 45,-15.0 Q 41,-10 46,-5.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
-  <circle cx="54" cy="-5" r="2" fill="#FFFFFF"/>
-</svg>

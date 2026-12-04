@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 -46 52 52" data-units="4" data-pivot="62 -20">
-  <!-- Wildcat - left eye, alarmed / angry: lowered lid, narrow pupil. -->
-  <ellipse cx="62" cy="-20" rx="13.0" ry="11.5" fill="#2B1D1A"/>
-  <ellipse cx="63.5" cy="-20" rx="9.0" ry="8.0" fill="#B8C24A"/>
-  <ellipse cx="66" cy="-20" rx="4.62" ry="1.98" fill="#2B1D1A"/>
-  <path d="M 40,-37.0 L 61,-29.0 Q 57,-20 61,-11.0 L 40,-3.0 Z" fill="#A8906E"/>
-  <path d="M 61,-30.0 Q 57,-20 62,-10.0" fill="none" stroke="#2B1D1A" stroke-width="5"/>
-  <circle cx="70" cy="-15" r="2" fill="#FFFFFF"/>
-</svg>

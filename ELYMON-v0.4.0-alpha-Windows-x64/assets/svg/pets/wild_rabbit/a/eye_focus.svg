@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="34 -48 52 52" data-units="4" data-pivot="60 -22">
-  <!-- Rabbit - left eye, alarmed / angry: lowered lid, narrow pupil. -->
-  <ellipse cx="60" cy="-22" rx="17.5" ry="16.0" fill="#2B1D1A"/>
-  <ellipse cx="61.5" cy="-22" rx="13.5" ry="12.5" fill="#4A2E22"/>
-  <ellipse cx="64" cy="-22" rx="6.51" ry="2.79" fill="#1A100C"/>
-  <path d="M 38,-43.5 L 59,-35.5 Q 55,-22 59,-8.5 L 38,-0.5 Z" fill="#4A2E22"/>
-  <path d="M 59,-36.5 Q 55,-22 60,-7.5" fill="none" stroke="#2B1D1A" stroke-width="5"/>
-  <circle cx="68" cy="-17" r="2" fill="#FFFFFF"/>
-</svg>

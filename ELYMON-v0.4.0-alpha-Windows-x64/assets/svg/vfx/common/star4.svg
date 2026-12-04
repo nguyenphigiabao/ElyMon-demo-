@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- ELYMON VFX - four-point twinkle (energy group). White, tinted per element. -->
-  <path d="M 32,2 Q 35.5,28.5 62,32 Q 35.5,35.5 32,62 Q 28.5,35.5 2,32 Q 28.5,28.5 32,2 Z" fill="#FFFFFF" opacity="0.6"/>
-  <path d="M 32,12 Q 34.2,29.8 52,32 Q 34.2,34.2 32,52 Q 29.8,34.2 12,32 Q 29.8,29.8 32,12 Z" fill="#FFFFFF"/>
-</svg>
