@@ -99,7 +99,7 @@ cmake --build --preset debug
 
 Performance measurement (D7): `bash tools/bench_d7.sh "Claude outputs/<folder>" 15` runs scenarios A–F with the Release build. `python tools/bench_table.py <folder> [<later folder>]` prints a comparison table. `--shot` and `--bench-*` runs do not write to `saves/settings.json`. Details: [`docs/PERFORMANCE_BENCHMARK.md`](docs/PERFORMANCE_BENCHMARK.md).
 
-## 4. Project structure
+## 3. Project structure
 
 ```text
 ELYMON/
@@ -126,7 +126,7 @@ ELYMON/
 
 Gameplay logic (`entities/`, `world/`, `systems/`, `combat/`) does not call drawing functions. Rendering lives in `render/` and `ui/`. To change pet or skill values, edit `data/pets.json` and `data/skills.json`, then restart the game without rebuilding.
 
-## 5. Replacing placeholder graphics and audio
+## 4. Replacing placeholder graphics and audio
 
 All current graphics are drawn in code using a cartoon vector style. To replace them with hand-drawn art, place a **transparent-background PNG** with the correct name in `assets/`. The game uses the PNG instead of the procedural art without code changes.
 
@@ -159,7 +159,7 @@ Images should be square, with the object centered and approximately 10% transpar
 
 Add `--shot "<path>.png" --shot-frame 150` to capture a screenshot and exit. Page 5 of Graphics Preview compares Red Fox design variants. Select a variant in the game with `--pet-variant red_fox=a` (or `b`, `c`, `classic`). Pet SVG sources are in `assets/svg/pets/`. Art direction: [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md). Actual progress: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
-## 6. Troubleshooting
+## 5. Troubleshooting
 
 | Symptom | Solution |
 |---|---|
